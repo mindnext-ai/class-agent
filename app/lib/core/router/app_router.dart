@@ -52,26 +52,21 @@ class _MainShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return Stack(
-      children: [
-        // High-contrast vibrant liquid wallpaper so frosted blur, bevels, and
-        // prismatic rim highlights pop clearly through every card, button, and dock.
-        Positioned.fill(
-          child: _AmbientGlassBackdrop(isDark: isDark),
+    return GlassBackdropScope(
+      captureKey: isDark,
+      background: _AmbientGlassBackdrop(isDark: isDark),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        extendBody: true,
+        body: child,
+        bottomNavigationBar: GlassNavBar(
+          currentIndex: _currentIndex,
+          items: [
+            for (final tab in _tabs) GlassNavItem(icon: tab.icon, label: tab.label),
+          ],
+          onTap: (index) => context.go(_tabs[index].path),
         ),
-        Scaffold(
-          backgroundColor: Colors.transparent,
-          extendBody: true,
-          body: child,
-          bottomNavigationBar: GlassNavBar(
-            currentIndex: _currentIndex,
-            items: [
-              for (final tab in _tabs) GlassNavItem(icon: tab.icon, label: tab.label),
-            ],
-            onTap: (index) => context.go(_tabs[index].path),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

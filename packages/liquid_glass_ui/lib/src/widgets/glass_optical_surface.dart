@@ -1,10 +1,12 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../painters/glass_border_painter.dart';
 import '../shader/glass_shader_cache.dart';
 import '../theme/glass_theme.dart';
+import 'glass_backdrop.dart';
 
 /// Lens kind matching Qyin24/qyin-liquid-glass 3.0.1 optical recipes.
 enum GlassLensKind {
@@ -17,10 +19,11 @@ enum GlassLensKind {
   final double uniformValue;
 }
 
-/// Core liquid glass surface combining:
-/// 1) Flutter's live [BackdropFilter] Gaussian blur (100% immune to dirty-rect drift & black boxes),
-/// 2) Qyin24/qyin-liquid-glass GLSL optical shader drawn in exact local widget coordinates
-///    (rolled lip, directional bevel highlights, prism dispersion, meniscus, touch glow).
+/// True optical liquid glass surface mirroring Qyin24/qyin-liquid-glass 3.0.1
+/// (`GlassLens.java` + `GlassShader.java`): samples the full offscreen backdrop
+/// texture from [GlassBackdropScope] and draws real ray-bent refraction, RGB
+/// chromatic dispersion, rolled-lip bevels, and touch highlights directly in
+/// widget-local coordinates — zero Impeller BackdropFilter dirty-rect bugs.
 class GlassOpticalSurface extends StatelessWidget {
   const GlassOpticalSurface({
     super.key,
@@ -53,43 +56,38 @@ class GlassOpticalSurface extends StatelessWidget {
   final double shadowBlur;
   final Offset shadowOffset;
 
-  double _blurSigmaFor(GlassThemeData glass) {
-    if (glass.performanceMode == GlassPerformanceMode.eco) return 0.0;
-    final m = (material ?? glass.surfaceMaterial).clamp(0.0, 1.0);
-    final base = switch (kind) {
-      GlassLensKind.panel => 5.5 + 16.5 * m,
-      GlassLensKind.dockBase => 7.0 + 16.0 * m,
-      GlassLensKind.tabLens => 2.5 + 9.0 * m,
-      GlassLensKind.button => 3.0 + 11.0 * m,
-    };
-    return glass.performanceMode == GlassPerformanceMode.high ? base * 1.15 : base;
-  }
-
   @override
   Widget build(BuildContext context) {
     final glass = GlassThemeData.of(context);
     final brightness = Theme.of(context).brightness;
-    final sigma = _blurSigmaFor(glass);
-    final useShader = glass.performanceMode != GlassPerformanceMode.eco &&
-        GlassShaderCache.program != null;
+    final backdrop = GlassBackdropScope.of(context);
     final effectiveMaterial = (material ?? glass.surfaceMaterial).clamp(0.0, 1.0);
-    final reflectionFactor = 0.42 + 0.58 * glass.reflection.layeredAlpha;
+    final reflectionFactor = 0.48 + 0.52 * glass.reflection.layeredAlpha;
     final effectiveShine = ((shine ?? glass.shine) * reflectionFactor).clamp(0.0, 2.0);
-    final fillFallback = fallbackColor ??
-        glass.effectiveFillColor(brightness, materialOverride: effectiveMaterial);
+    final program = GlassShaderCache.program;
 
-    final Widget glassBody = useShader
-        ? CustomPaint(
-            painter: _QyinGlassOverlayPainter(
-              program: GlassShaderCache.program!,
-              radius: borderRadius.topLeft.x,
-              kind: kind.uniformValue,
-              power: power.clamp(0.0, 1.0),
-              lightOffset: lightOffset,
-              material: effectiveMaterial,
-              shine: effectiveShine,
-              darkInk: brightness == Brightness.light ? 1.0 : 0.0,
-            ),
+    final canRefract = glass.performanceMode != GlassPerformanceMode.eco &&
+        program != null &&
+        backdrop != null &&
+        backdrop.image != null &&
+        backdrop.renderBox != null &&
+        !backdrop.logicalSize.isEmpty;
+
+    final Widget body = canRefract
+        ? _QyinRefractionBox(
+            program: program,
+            backdropImage: backdrop.image!,
+            backdropLogicalSize: backdrop.logicalSize,
+            backdropBox: backdrop.renderBox!,
+            revision: backdrop.revision,
+            radius: borderRadius.topLeft.x,
+            kind: kind.uniformValue,
+            power: power.clamp(0.0, 1.0),
+            lightOffset: lightOffset,
+            material: effectiveMaterial,
+            refraction: refraction,
+            shine: effectiveShine,
+            darkInk: brightness == Brightness.light ? 1.0 : 0.0,
             child: child,
           )
         : CustomPaint(
@@ -100,7 +98,11 @@ class GlassOpticalSurface extends StatelessWidget {
               shine: effectiveShine,
               isPressed: power > 0.25,
             ),
-            child: ColoredBox(color: fillFallback, child: child),
+            child: ColoredBox(
+              color: fallbackColor ??
+                  glass.effectiveFillColor(brightness, materialOverride: effectiveMaterial),
+              child: child,
+            ),
           );
 
     return DecoratedBox(
@@ -109,7 +111,7 @@ class GlassOpticalSurface extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: shadowColor ??
-                Colors.black.withValues(alpha: brightness == Brightness.dark ? 0.30 : 0.11),
+                Colors.black.withValues(alpha: brightness == Brightness.dark ? 0.28 : 0.12),
             blurRadius: shadowBlur,
             offset: shadowOffset,
           ),
@@ -117,68 +119,232 @@ class GlassOpticalSurface extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: borderRadius,
-        child: sigma > 0
-            ? BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-                child: glassBody,
-              )
-            : glassBody,
+        child: body,
       ),
     );
   }
 }
 
-class _QyinGlassOverlayPainter extends CustomPainter {
-  const _QyinGlassOverlayPainter({
+class _QyinRefractionBox extends SingleChildRenderObjectWidget {
+  const _QyinRefractionBox({
     required this.program,
+    required this.backdropImage,
+    required this.backdropLogicalSize,
+    required this.backdropBox,
+    required this.revision,
     required this.radius,
     required this.kind,
     required this.power,
     required this.lightOffset,
     required this.material,
+    required this.refraction,
     required this.shine,
     required this.darkInk,
+    super.child,
   });
 
   final ui.FragmentProgram program;
+  final ui.Image backdropImage;
+  final Size backdropLogicalSize;
+  final RenderBox backdropBox;
+  final int revision;
   final double radius;
   final double kind;
   final double power;
   final Offset lightOffset;
   final double material;
+  final double refraction;
   final double shine;
   final double darkInk;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final shader = program.fragmentShader();
-    shader.setFloat(0, size.width);
-    shader.setFloat(1, size.height);
-    shader.setFloat(2, radius);
-    shader.setFloat(3, kind);
-    shader.setFloat(4, power);
-    shader.setFloat(5, lightOffset.dx.clamp(-1.0, 1.0));
-    shader.setFloat(6, lightOffset.dy.clamp(-1.0, 1.0));
-    shader.setFloat(7, material);
-    shader.setFloat(8, shine);
-    shader.setFloat(9, darkInk);
-
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..shader = shader,
+  _RenderQyinRefractionBox createRenderObject(BuildContext context) {
+    return _RenderQyinRefractionBox(
+      program: program,
+      backdropImage: backdropImage,
+      backdropLogicalSize: backdropLogicalSize,
+      backdropBox: backdropBox,
+      revision: revision,
+      radius: radius,
+      kind: kind,
+      power: power,
+      lightOffset: lightOffset,
+      material: material,
+      refraction: refraction,
+      shine: shine,
+      darkInk: darkInk,
     );
   }
 
   @override
-  bool shouldRepaint(covariant _QyinGlassOverlayPainter oldDelegate) {
-    return oldDelegate.program != program ||
-        oldDelegate.radius != radius ||
-        oldDelegate.kind != kind ||
-        oldDelegate.power != power ||
-        oldDelegate.lightOffset != lightOffset ||
-        oldDelegate.material != material ||
-        oldDelegate.shine != shine ||
-        oldDelegate.darkInk != darkInk;
+  void updateRenderObject(BuildContext context, _RenderQyinRefractionBox renderObject) {
+    renderObject
+      ..program = program
+      ..backdropImage = backdropImage
+      ..backdropLogicalSize = backdropLogicalSize
+      ..backdropBox = backdropBox
+      ..revision = revision
+      ..radius = radius
+      ..kind = kind
+      ..power = power
+      ..lightOffset = lightOffset
+      ..material = material
+      ..refraction = refraction
+      ..shine = shine
+      ..darkInk = darkInk;
+  }
+}
+
+class _RenderQyinRefractionBox extends RenderProxyBox {
+  _RenderQyinRefractionBox({
+    required ui.FragmentProgram program,
+    required ui.Image backdropImage,
+    required Size backdropLogicalSize,
+    required RenderBox backdropBox,
+    required int revision,
+    required double radius,
+    required double kind,
+    required double power,
+    required Offset lightOffset,
+    required double material,
+    required double refraction,
+    required double shine,
+    required double darkInk,
+  })  : _program = program,
+        _backdropImage = backdropImage,
+        _backdropLogicalSize = backdropLogicalSize,
+        _backdropBox = backdropBox,
+        _revision = revision,
+        _radius = radius,
+        _kind = kind,
+        _power = power,
+        _lightOffset = lightOffset,
+        _material = material,
+        _refraction = refraction,
+        _shine = shine,
+        _darkInk = darkInk;
+
+  ui.FragmentProgram _program;
+  set program(ui.FragmentProgram v) {
+    if (_program == v) return;
+    _program = v;
+    markNeedsPaint();
+  }
+
+  ui.Image _backdropImage;
+  set backdropImage(ui.Image v) {
+    if (_backdropImage == v) return;
+    _backdropImage = v;
+    markNeedsPaint();
+  }
+
+  Size _backdropLogicalSize;
+  set backdropLogicalSize(Size v) {
+    if (_backdropLogicalSize == v) return;
+    _backdropLogicalSize = v;
+    markNeedsPaint();
+  }
+
+  RenderBox _backdropBox;
+  set backdropBox(RenderBox v) {
+    if (_backdropBox == v) return;
+    _backdropBox = v;
+    markNeedsPaint();
+  }
+
+  int _revision;
+  set revision(int v) {
+    if (_revision == v) return;
+    _revision = v;
+    markNeedsPaint();
+  }
+
+  double _radius;
+  set radius(double v) {
+    if (_radius == v) return;
+    _radius = v;
+    markNeedsPaint();
+  }
+
+  double _kind;
+  set kind(double v) {
+    if (_kind == v) return;
+    _kind = v;
+    markNeedsPaint();
+  }
+
+  double _power;
+  set power(double v) {
+    if (_power == v) return;
+    _power = v;
+    markNeedsPaint();
+  }
+
+  Offset _lightOffset;
+  set lightOffset(Offset v) {
+    if (_lightOffset == v) return;
+    _lightOffset = v;
+    markNeedsPaint();
+  }
+
+  double _material;
+  set material(double v) {
+    if (_material == v) return;
+    _material = v;
+    markNeedsPaint();
+  }
+
+  double _refraction;
+  set refraction(double v) {
+    if (_refraction == v) return;
+    _refraction = v;
+    markNeedsPaint();
+  }
+
+  double _shine;
+  set shine(double v) {
+    if (_shine == v) return;
+    _shine = v;
+    markNeedsPaint();
+  }
+
+  double _darkInk;
+  set darkInk(double v) {
+    if (_darkInk == v) return;
+    _darkInk = v;
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (!size.isEmpty && _backdropBox.attached) {
+      // Exact widget top-left in the full backdrop's logical coordinate space.
+      // Use global subtraction because the backdrop RepaintBoundary is a sibling inside Stack.
+      final bgOrigin = localToGlobal(Offset.zero) - _backdropBox.localToGlobal(Offset.zero);
+      final shader = _program.fragmentShader();
+      shader.setFloat(0, size.width);
+      shader.setFloat(1, size.height);
+      shader.setFloat(2, _backdropLogicalSize.width);
+      shader.setFloat(3, _backdropLogicalSize.height);
+      shader.setFloat(4, bgOrigin.dx);
+      shader.setFloat(5, bgOrigin.dy);
+      shader.setFloat(6, _radius);
+      shader.setFloat(7, _kind);
+      shader.setFloat(8, _power);
+      shader.setFloat(9, _lightOffset.dx.clamp(-1.0, 1.0));
+      shader.setFloat(10, _lightOffset.dy.clamp(-1.0, 1.0));
+      shader.setFloat(11, _material);
+      shader.setFloat(12, _refraction);
+      shader.setFloat(13, _shine);
+      shader.setFloat(14, _darkInk);
+      shader.setImageSampler(0, _backdropImage);
+
+      final canvas = context.canvas;
+      canvas.save();
+      canvas.translate(offset.dx, offset.dy);
+      canvas.drawRect(Offset.zero & size, Paint()..shader = shader);
+      canvas.restore();
+    }
+    super.paint(context, offset);
   }
 }

@@ -8,6 +8,18 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-26（深夜）· `android-app/` 液态玻璃组件切换为 PrismalAGSL v1.0.9
+
+- **依赖切换**：原生 Compose 客户端 `android-app/` 切换为开源库 [styropyr0/PrismalAGSL](https://github.com/styropyr0/PrismalAGSL)（`v1.0.9`，MIT License，通过 JitPack 引入，升级 `compose-bom:2026.06.01`、`compileSdk = 37`）。
+- **组件替换**：使用官方 `rememberPrismalGlassLayer` / `prismalGlassLayer`、`PrismalGlassSurface`、`PrismalGlassButton`、`PrismalGlassToggle` 与 `PrismalGlassBottomTabs`（带可拖拽液态水滴选区与 RGB 色散开关），移除 `android-app/` 内的旧 Qyin 源码副本（原 Flutter 目录 `app/` 与 `packages/liquid_glass_ui/` 仍完整保留）。
+- **背景还原**：将 `AmbientBackdropPainter` 恢复为极简纯色背景（浅色 `#F8FAFC` / 深色 `#0F172A`），移除所有装饰光球与弧线。
+
+### 2026-12-26（夜）· 转为原生 Android Jetpack Compose（保留原 Flutter 目录）
+
+- **说明**：客户端正式转为原生 **Kotlin + Jetpack Compose** 工程（目录：`android-app/`），**直接接入原仓库 `Qyin24/qyin-liquid-glass` 3.0.1 的 `core/*.java` 与 `compose/*.kt` 官方源码**（AGSL `RuntimeShader` 真折射，默认 **水晶 `material = 0f` + 柔和 `Reflection.SOFT`**）。
+- **原生集成**：复用 `RecordingForegroundService.kt`（前台录音 + WakeLock + 通知栏与 `MediaSessionCompat` 耳机快捷打点），改用 Kotlin `RecordingMarkerBus`（`SharedFlow`）直连 Compose UI，移除跨端 Channel 桥接。
+- **保留目录**：原 Flutter 目录 `app/` 与 `packages/liquid_glass_ui/` 暂不删除，供对比与参考。
+
 ### 2026-12-26（晚）· Android 实机跑通、前台录音权限修复与 Qyin 水晶柔和液态玻璃升级
 
 - **Flutter & Android 工程打通**：完成 `Flutter 3.50.4`（`Dart 3.14.4`）与 `NDK 28.2.13676358` 安装配置；补齐 `app/android/` Gradle 工程文件（`com.classagent.app`、`minSdk = 26`、核心库脱糖、`androidx.media:media:1.7.0`、`kotlin.incremental=false`），升级插件兼容 Flutter 3.50（`record ^7.2.0`、`workmanager ^0.10.11`、`file_picker ^13.6.3`），Drift `build_runner` 生成成功，`ClassAgentApp` 冒烟测试就绪。

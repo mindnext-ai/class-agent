@@ -8,6 +8,13 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27 · 重构为 Muse 式 Personal Agent 对话主屏
+
+- **交互重构 (`android-app/`)**：由工具型 5-Tab 精简为极简 3-Tab（`对话` · `课堂档案` · `我的`），打开即进入 Personal Agent 对话主屏；保持极简纯色背景与 `PrismalAGSL v1.0.9`。
+- **主动服务对话卡片**：在聊天流中直接推送今日简报、临近作业催办（「写入日历」「标记已完成」「回听原句」）、复习提醒（「带我回顾」「今晚再提醒」）与课后总结卡，操作自动写入「我的」中的 Agent 动作日志并支持撤销。
+- **课堂录音入口与灵动条**：录音按钮收归底部输入框右侧「录音」胶囊；录音中顶部自动展开「灵动条」（实时计时 + 一键「没听懂」「重要」「结束」+ 点击展开详情），并持续打通通知栏与耳机按键 `RecordingMarkerBus`。
+- **实机验证**：`./gradlew :app:assembleDebug` `26s` 编译通过，`emulator-5554`（`PID: 9023`）运行稳定并完成截屏目检。
+
 ### 2026-12-26（深夜）· `android-app/` 液态玻璃组件切换为 PrismalAGSL v1.0.9
 
 - **依赖切换**：原生 Compose 客户端 `android-app/` 切换为开源库 [styropyr0/PrismalAGSL](https://github.com/styropyr0/PrismalAGSL)（`v1.0.9`，MIT License，通过 JitPack 引入，升级 `compose-bom:2026.06.01`、`compileSdk = 37`）。

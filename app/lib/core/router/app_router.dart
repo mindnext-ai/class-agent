@@ -51,29 +51,165 @@ class _MainShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final brightness = Theme.of(context).brightness;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    return Stack(
+      children: [
+        // High-contrast vibrant liquid wallpaper so frosted blur, bevels, and
+        // prismatic rim highlights pop clearly through every card, button, and dock.
+        Positioned.fill(
+          child: _AmbientGlassBackdrop(isDark: isDark),
+        ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          extendBody: true,
+          body: child,
+          bottomNavigationBar: GlassNavBar(
+            currentIndex: _currentIndex,
+            items: [
+              for (final tab in _tabs) GlassNavItem(icon: tab.icon, label: tab.label),
+            ],
+            onTap: (index) => context.go(_tabs[index].path),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AmbientGlassBackdrop extends StatelessWidget {
+  const _AmbientGlassBackdrop({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final baseColors = isDark
+        ? const [Color(0xFF071127), Color(0xFF102044), Color(0xFF191133)]
+        : const [Color(0xFF9AC5FF), Color(0xFFC8E2FF), Color(0xFFDFD5FF)];
+
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: brightness == Brightness.dark
-              ? const [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF0B1120)]
-              : const [Color(0xFFE0ECFF), Color(0xFFF3F6FC), Color(0xFFE6EBF8)],
+          colors: baseColors,
         ),
       ),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        extendBody: true,
-        body: child,
-        bottomNavigationBar: GlassNavBar(
-          currentIndex: _currentIndex,
-          items: [
-            for (final tab in _tabs) GlassNavItem(icon: tab.icon, label: tab.label),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            top: -70,
+            left: -60,
+            child: _GlowOrb(
+              size: 340,
+              color: isDark ? const Color(0xFF2563EB) : const Color(0xFF3B82F6),
+              opacity: isDark ? 0.72 : 0.65,
+            ),
+          ),
+          Positioned(
+            top: 120,
+            right: -70,
+            child: _GlowOrb(
+              size: 320,
+              color: isDark ? const Color(0xFF9333EA) : const Color(0xFF8B5CF6),
+              opacity: isDark ? 0.62 : 0.56,
+            ),
+          ),
+          Positioned(
+            top: 320,
+            left: 20,
+            child: _GlowOrb(
+              size: 260,
+              color: isDark ? const Color(0xFF06B6D4) : const Color(0xFF0EA5E9),
+              opacity: isDark ? 0.54 : 0.50,
+            ),
+          ),
+          Positioned(
+            bottom: 40,
+            left: -40,
+            child: _GlowOrb(
+              size: 300,
+              color: isDark ? const Color(0xFF0284C7) : const Color(0xFF38BDF8),
+              opacity: isDark ? 0.62 : 0.56,
+            ),
+          ),
+          Positioned(
+            bottom: -50,
+            right: -30,
+            child: _GlowOrb(
+              size: 290,
+              color: isDark ? const Color(0xFFEC4899) : const Color(0xFFF43F5E),
+              opacity: isDark ? 0.48 : 0.44,
+            ),
+          ),
+          CustomPaint(painter: _RibbonLinesPainter(isDark: isDark)),
+        ],
+      ),
+    );
+  }
+}
+
+class _GlowOrb extends StatelessWidget {
+  const _GlowOrb({
+    required this.size,
+    required this.color,
+    required this.opacity,
+  });
+
+  final double size;
+  final Color color;
+  final double opacity;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          colors: [
+            color.withValues(alpha: opacity),
+            color.withValues(alpha: opacity * 0.42),
+            color.withValues(alpha: 0.0),
           ],
-          onTap: (index) => context.go(_tabs[index].path),
+          stops: const [0.0, 0.55, 1.0],
         ),
       ),
     );
   }
+}
+
+class _RibbonLinesPainter extends CustomPainter {
+  const _RibbonLinesPainter({required this.isDark});
+
+  final bool isDark;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3.0
+      ..color = (isDark ? Colors.white : Colors.white)
+          .withValues(alpha: isDark ? 0.16 : 0.34);
+
+    for (var i = -1; i < 6; i++) {
+      final startY = i * (size.height / 4.2);
+      final path = Path()
+        ..moveTo(-40, startY)
+        ..cubicTo(
+          size.width * 0.30,
+          startY + 110,
+          size.width * 0.70,
+          startY - 85,
+          size.width + 40,
+          startY + 45,
+        );
+      canvas.drawPath(path, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RibbonLinesPainter oldDelegate) => oldDelegate.isDark != isDark;
 }

@@ -1,5 +1,6 @@
 package com.classagent.app
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,8 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -16,8 +19,11 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.support.v4.media.session.MediaSessionCompat
+import android.util.Log
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 
 /**
  * Keeps classroom recording alive while the screen is locked and exposes:
@@ -50,9 +56,29 @@ class RecordingForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
+                if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
+                    != PackageManager.PERMISSION_GRANTED
+                ) {
+                    Log.w("RecordingFGS", "Missing RECORD_AUDIO permission; stopping service safely.")
+                    releaseResources()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
                 acquireWakeLock()
                 setupMediaSession()
-                startForeground(NOTIFICATION_ID, buildNotification())
+                try {
+                    val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                    } else {
+                        0
+                    }
+                    ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), fgsType)
+                } catch (e: SecurityException) {
+                    Log.e("RecordingFGS", "Failed to start microphone foreground service", e)
+                    releaseResources()
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
             }
             ACTION_MARK_IMPORTANT -> emitMarker("important", "notification", vibrateCount = 1)
             ACTION_MARK_CONFUSED -> emitMarker("confused", "notification", vibrateCount = 2)

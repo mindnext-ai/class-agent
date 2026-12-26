@@ -25,6 +25,8 @@ class ClassAgentApp extends ConsumerWidget {
         GlassThemeData(
           performanceMode: glassMode,
           reflection: GlassReflectionStyle.soft,
+          surfaceMaterial: 0.0, // 水晶 (crystal)
+          shine: 1.0,
         ),
       ],
     );
@@ -37,6 +39,8 @@ class ClassAgentApp extends ConsumerWidget {
         GlassThemeData(
           performanceMode: glassMode,
           reflection: GlassReflectionStyle.soft,
+          surfaceMaterial: 0.0, // 水晶 (crystal)
+          shine: 1.0,
         ),
       ],
     );

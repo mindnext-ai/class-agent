@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:liquid_glass_ui/liquid_glass_ui.dart';
 
 import 'recording_native_bridge.dart';
@@ -85,14 +86,30 @@ class _RecordingPageState extends State<RecordingPage> {
       if (!await _ensurePrivacyConsent()) return;
       try {
         await RecordingNativeBridge.startForegroundRecording(sessionId: 'draft-session');
-      } catch (_) {
-        // Native service runs on Android device; ignore on preview/non-Android hosts.
+        if (!mounted) return;
+        setState(() => _isRecording = true);
+      } on MissingPluginException {
+        // Non-Android preview hosts do not register the recording MethodChannel.
+        if (!mounted) return;
+        setState(() => _isRecording = true);
+      } on PlatformException catch (e) {
+        if (!mounted) return;
+        final msg = e.code == 'PERMISSION_DENIED'
+            ? '需要麦克风权限才能开始课堂录音'
+            : (e.message ?? '启动后台录音服务失败');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
       }
-      setState(() => _isRecording = true);
     } else {
       try {
         await RecordingNativeBridge.stopForegroundRecording();
-      } catch (_) {}
+      } on MissingPluginException {
+        // Ignore on preview hosts.
+      } on PlatformException {
+        // Always allow UI to exit recording state.
+      }
+      if (!mounted) return;
       setState(() => _isRecording = false);
     }
   }

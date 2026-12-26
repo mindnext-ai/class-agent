@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-26（晚）· Android 实机跑通、前台录音权限修复与 Qyin 水晶柔和液态玻璃升级
+
+- **Flutter & Android 工程打通**：完成 `Flutter 3.50.4`（`Dart 3.14.4`）与 `NDK 28.2.13676358` 安装配置；补齐 `app/android/` Gradle 工程文件（`com.classagent.app`、`minSdk = 26`、核心库脱糖、`androidx.media:media:1.7.0`、`kotlin.incremental=false`），升级插件兼容 Flutter 3.50（`record ^7.2.0`、`workmanager ^0.10.11`、`file_picker ^13.6.3`），Drift `build_runner` 生成成功，`ClassAgentApp` 冒烟测试就绪。
+- **前台录音崩溃修复**：定位并修复 `targetSDK=36` 下启动 `microphone` 前台服务缺少运行时 `RECORD_AUDIO` 权限导致的 `SecurityException` 闪退。在 `MainActivity.kt` 增加动态权限申请（`RECORD_AUDIO` + Android 13+ `POST_NOTIFICATIONS`），在 `RecordingForegroundService.kt` 增加二次校验与 `ServiceCompat.startForeground` + `SecurityException` 兜底，在 `recording_page.dart` 增加拒权友好提示。
+- **液态玻璃着色器与交互升级 (`packages/liquid_glass_ui/`)**：
+  - 将 `Qyin24/qyin-liquid-glass` 3.0.1（`GlassShader.java`）移植为控件局部坐标 GLSL 片元着色器 `shaders/qyin_liquid_glass.frag`，采用「原生 `BackdropFilter` 实时高斯模糊底层 + 局部坐标 `CustomPaint` 着色器表层」，彻底消除 Android Impeller 局部重绘偏移与黑块问题，编译零警告。
+  - 全局切换为 **水晶（`surfaceMaterial: 0.0`）+ 柔和（`GlassReflectionStyle.soft`，`layeredAlpha: 0.56`）** 档位，下调水晶模糊半径并将 `layeredAlpha` 接入 `uShine`，统一移除各组件硬编码 `material` 覆盖。
+  - 升级 `GlassNavBar` 为可按住横向连续拖动且按邻近度放大图标/文字（`1.18x` / `1.08x`）的折射镜片；升级 `GlassButton` 支持非线性阻尼拖拽、拉伸、追光与弹簧回弹；升级多色柔光弧线壁纸增强通透感。
+- **实机验证**：在 `Pixel_8_API_37`（`emulator-5554`）完成 `flutter build apk --debug`（`29.3s`，零警告）、安装启动与多轮截屏目检确认，无运行时崩溃或 `impeller:E` 错误。
+
 ### 2026-12-26 · Week 1 工程脚手架初始化与 GitHub 仓库上线
 
 - **架构与实施设计**：完成 `docs/architecture-and-mvp-design.md`，明确初赛 MVP 范围边界、复赛预留扩展、双遍转写时间戳锚点对齐、修正闭环、REST/WS 契约与三周冲刺排期。

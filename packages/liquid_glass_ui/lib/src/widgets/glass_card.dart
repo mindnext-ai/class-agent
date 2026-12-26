@@ -1,11 +1,8 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 
-import '../painters/glass_border_painter.dart';
-import '../theme/glass_theme.dart';
+import 'glass_optical_surface.dart';
 
-/// Liquid glass content card wrapped in [RepaintBoundary] to prevent full-page repaints.
+/// Liquid glass content card powered by the Qyin24/qyin-liquid-glass optical shader.
 class GlassCard extends StatelessWidget {
   const GlassCard({
     super.key,
@@ -25,51 +22,20 @@ class GlassCard extends StatelessWidget {
   /// Optional material override in [0.0 crystal .. 1.0 matte].
   final double? material;
 
-  /// True for floating bars/overlays that keep BackdropFilter enabled in `balanced` mode.
+  /// True for elevated hero cards/overlays that keep blur active in `balanced` fallback mode.
   final bool isFloatingSurface;
 
   @override
   Widget build(BuildContext context) {
-    final glass = GlassThemeData.of(context);
-    final brightness = Theme.of(context).brightness;
-    final sigma = glass.effectiveBlurSigma(isFloatingSurface: isFloatingSurface);
-    final fillColor = glass.effectiveFillColor(brightness, materialOverride: material);
-
-    final surfaceContent = DecoratedBox(
-      decoration: BoxDecoration(
-        color: fillColor,
-        borderRadius: borderRadius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: brightness == Brightness.dark ? 0.24 : 0.06),
-            blurRadius: isFloatingSurface ? 26 : 16,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: CustomPaint(
-        foregroundPainter: GlassBorderPainter(
-          borderRadius: borderRadius,
-          brightness: brightness,
-          reflection: glass.reflection,
-          shine: glass.shine,
-        ),
-        child: Padding(padding: padding, child: child),
-      ),
-    );
-
-    final clipped = ClipRRect(
+    final surface = GlassOpticalSurface(
+      kind: GlassLensKind.panel,
       borderRadius: borderRadius,
-      child: sigma > 0
-          ? BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-              child: surfaceContent,
-            )
-          : surfaceContent,
+      isFloatingSurface: isFloatingSurface,
+      material: material,
+      shadowBlur: isFloatingSurface ? 26 : 16,
+      shadowOffset: const Offset(0, 8),
+      child: Padding(padding: padding, child: child),
     );
-
-    return RepaintBoundary(
-      child: margin != null ? Padding(padding: margin!, child: clipped) : clipped,
-    );
+    return margin != null ? Padding(padding: margin!, child: surface) : surface;
   }
 }

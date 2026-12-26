@@ -1,0 +1,17 @@
+name: liquid_glass_ui
+description: Liquid glass UI components for Class Agent, ported from Qyin24/qyin-liquid-glass 3.0 visual and spring-motion specifications for Flutter Impeller.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.5.0 <4.0.0"
+  flutter: ">=3.24.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0

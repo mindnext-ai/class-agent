@@ -1,0 +1,79 @@
+from __future__ import annotations
+
+from functools import lru_cache
+from typing import List
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    app_env: str = "development"
+    app_name: str = "Class Agent API"
+    cors_origins: List[str] = ["*"]
+
+    # Database
+    database_url: str = "postgresql+asyncpg://class_agent:class_agent_dev@localhost:5432/class_agent"
+
+    # Auth
+    jwt_secret_key: str = "dev-insecure-secret-change-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = 60 * 24 * 7
+
+    # OSS
+    oss_endpoint: str = ""
+    oss_bucket: str = ""
+    oss_access_key_id: str = ""
+    oss_access_key_secret: str = ""
+    oss_signed_url_expire_sec: int = 6 * 3600
+
+    # ASR (DashScope)
+    asr_provider: str = "dashscope"
+    asr_api_key: str = ""
+    asr_realtime_model: str = "paraformer-realtime-v2"
+    asr_offline_model: str = "paraformer-v2"
+
+    # LLM_FAST (OpenAI-compatible)
+    llm_fast_base_url: str = ""
+    llm_fast_api_key: str = ""
+    llm_fast_model: str = "agnes"
+    llm_fast_timeout_sec: int = 20
+
+    # LLM_STRONG (OpenAI-compatible)
+    llm_strong_base_url: str = ""
+    llm_strong_api_key: str = ""
+    llm_strong_model: str = "agnes"
+    llm_strong_timeout_sec: int = 60
+
+    # Embedding (OpenAI-compatible)
+    embedding_base_url: str = ""
+    embedding_api_key: str = ""
+    embedding_model: str = "text-embedding-v3"
+    embedding_dim: int = 1024
+
+    # RAG
+    rag_min_score: float = 0.35
+    rag_top_k: int = 6
+
+    def public_ai_summary(self) -> dict:
+        """Non-sensitive summary of active AI providers for health checks."""
+        return {
+            "asr_provider": self.asr_provider,
+            "asr_realtime_model": self.asr_realtime_model,
+            "asr_offline_model": self.asr_offline_model,
+            "llm_fast_model": self.llm_fast_model,
+            "llm_strong_model": self.llm_strong_model,
+            "embedding_model": self.embedding_model,
+            "embedding_dim": self.embedding_dim,
+            "oss_configured": bool(self.oss_bucket and self.oss_endpoint),
+        }
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

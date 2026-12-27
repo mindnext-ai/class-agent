@@ -8,6 +8,11 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续五）· 头像外框保持静止并接入原生多帧 GIF 播放
+
+- 新增 [NativeAnimatedAvatar.kt](android-app/app/src/main/java/com/classagent/app/ui/NativeAnimatedAvatar.kt)，基于 Android 原生 `ImageDecoder` + `AnimatedImageDrawable`（API 28+）直接循环播放多帧 GIF。
+- 导入 4 个原始动态 GIF 至 `android-app/app/src/main/res/raw/`（`avatar_idle.gif`、`avatar_thinking.gif`、`avatar_typing.gif`、`avatar_listening.gif`），移除旧静态 PNG 与外圆圈缩放/晃动动画，外框保持完全静止，动画由 GIF 原帧驱动。
+
 ### 2026-12-27（续四）· 顶部头像升级为四态联动动画头像
 
 - **四态头像资源 (`android-app/app/src/main/res/drawable/`)**：导入 `avatar_idle.png`（待机）、`avatar_thinking.png`（捧水晶球 · 思考中）、`avatar_typing.png`（戴耳机敲电脑 · 输入中）与 `avatar_listening.png`（听课中）。

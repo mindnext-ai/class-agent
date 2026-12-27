@@ -775,10 +775,10 @@ fun ClassAgentComposeApp(
                         agentAvatarState
                     }
                     val avatarRes = when (effectiveAvatarState) {
-                        AgentAvatarState.IDLE -> R.drawable.avatar_idle
-                        AgentAvatarState.THINKING -> R.drawable.avatar_thinking
-                        AgentAvatarState.TYPING -> R.drawable.avatar_typing
-                        AgentAvatarState.RECORDING -> R.drawable.avatar_listening
+                        AgentAvatarState.IDLE -> R.raw.avatar_idle
+                        AgentAvatarState.THINKING -> R.raw.avatar_thinking
+                        AgentAvatarState.TYPING -> R.raw.avatar_typing
+                        AgentAvatarState.RECORDING -> R.raw.avatar_listening
                     }
                     val pillText = when (effectiveAvatarState) {
                         AgentAvatarState.IDLE -> soul.agentName
@@ -786,49 +786,8 @@ fun ClassAgentComposeApp(
                         AgentAvatarState.TYPING -> "输入中…"
                         AgentAvatarState.RECORDING -> "听课中"
                     }
-                    val inf = rememberInfiniteTransition(label = "avatar-motion")
-                    val bobY by inf.animateFloat(
-                        initialValue = 0f,
-                        targetValue = when (effectiveAvatarState) {
-                            AgentAvatarState.TYPING -> -2.2f
-                            AgentAvatarState.THINKING -> -1.4f
-                            else -> -0.6f
-                        },
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(
-                                durationMillis = when (effectiveAvatarState) {
-                                    AgentAvatarState.TYPING -> 320
-                                    AgentAvatarState.THINKING -> 900
-                                    else -> 1800
-                                },
-                                easing = FastOutSlowInEasing,
-                            ),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                        label = "avatar-bob",
-                    )
-                    val pulseScale by inf.animateFloat(
-                        initialValue = 1.0f,
-                        targetValue = when (effectiveAvatarState) {
-                            AgentAvatarState.THINKING -> 1.055f
-                            AgentAvatarState.RECORDING -> 1.045f
-                            AgentAvatarState.TYPING -> 1.025f
-                            AgentAvatarState.IDLE -> 1.015f
-                        },
-                        animationSpec = infiniteRepeatable(
-                            animation = tween(
-                                durationMillis = when (effectiveAvatarState) {
-                                    AgentAvatarState.THINKING -> 800
-                                    AgentAvatarState.RECORDING -> 900
-                                    else -> 1800
-                                },
-                                easing = FastOutSlowInEasing,
-                            ),
-                            repeatMode = RepeatMode.Reverse,
-                        ),
-                        label = "avatar-scale",
-                    )
 
+                    // Keep the outer circle 100% still — animation comes strictly from the GIF frames itself
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -840,25 +799,15 @@ fun ClassAgentComposeApp(
                                 modifier = Modifier
                                     .padding(bottom = 10.dp)
                                     .size(56.dp)
-                                    .graphicsLayer {
-                                        translationY = bobY * density
-                                        scaleX = pulseScale
-                                        scaleY = pulseScale
-                                    }
                                     .shadow(4.dp, CircleShape, clip = false)
                                     .clip(CircleShape)
                                     .background(Color.White)
-                                    .border(
-                                        width = if (effectiveAvatarState == AgentAvatarState.IDLE) 1.5.dp else 2.dp,
-                                        color = if (effectiveAvatarState == AgentAvatarState.IDLE) Color.White else accentColor.copy(alpha = 0.72f),
-                                        shape = CircleShape,
-                                    ),
+                                    .border(1.5.dp, Color.White, CircleShape),
                             ) {
-                                Crossfade(targetState = avatarRes, animationSpec = tween(220), label = "avatar-swap") { resId ->
-                                    Image(
-                                        painter = painterResource(id = resId),
+                                Crossfade(targetState = avatarRes, animationSpec = tween(200), label = "avatar-swap") { resId ->
+                                    NativeAnimatedAvatar(
+                                        resId = resId,
                                         contentDescription = soul.agentName,
-                                        contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }

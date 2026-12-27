@@ -8,6 +8,10 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十二）· 快捷语音提问改为长按输入框直接触发
+
+- 将快捷语音提问（`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`）从 `+` 菜单移出，改为**长按底部输入框**直接触发（含震动反馈 `HapticFeedbackType.LongPress`），占位提示更新为「发消息或长按说话……」；`+` 菜单精简为「相册选图 / 相机拍照 / 选择文件」。
+
 ### 2026-12-27（续十一）· 输入栏 `+` 多模态入口、一键导出 Markdown、快捷语音提问与深色精修
 
 - **新增工具模块 ([AttachmentAndExportHelpers.kt](android-app/app/src/main/java/com/classagent/app/ui/AttachmentAndExportHelpers.kt))**：封装 `shareMarkdown()` 系统分享导出（`ACTION_SEND`）与 `queryDisplayName()` 附件文件名读取。

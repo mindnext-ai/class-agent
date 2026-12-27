@@ -21,9 +21,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,9 +54,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -575,6 +579,15 @@ fun ClassAgentComposeApp(
         }
     }
 
+    fun launchVoiceQuery() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "说出你想问的问题……")
+        }
+        runCatching { voiceQueryLauncher.launch(intent) }
+            .onFailure { Toast.makeText(context, "当前设备未安装语音识别服务", Toast.LENGTH_SHORT).show() }
+    }
+
     if (showAttachMenu) {
         AlertDialog(
             onDismissRequest = { showAttachMenu = false },
@@ -591,14 +604,6 @@ fun ClassAgentComposeApp(
                         },
                         Triple(Icons.Rounded.AttachFile, "选择文件", "添加 PDF、文档或笔记文件") to {
                             filePickerLauncher.launch(arrayOf("*/*"))
-                        },
-                        Triple(Icons.Rounded.GraphicEq, "快捷语音提问", "说话转文字（与后台课堂录音区分）") to {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "说出你想问的问题……")
-                            }
-                            runCatching { voiceQueryLauncher.launch(intent) }
-                                .onFailure { Toast.makeText(context, "当前设备未安装语音识别服务", Toast.LENGTH_SHORT).show() }
                         },
                     ).forEach { (meta, action) ->
                         Row(
@@ -1315,6 +1320,7 @@ fun ClassAgentComposeApp(
                     onInputChange = { inputText = it },
                     onSend = { sendUserMessage() },
                     onOpenAttachMenu = { showAttachMenu = true },
+                    onLongPressVoiceQuery = { launchVoiceQuery() },
                     isRecording = isRecording,
                     onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
                     studyModeEnabled = studyModeEnabled,
@@ -1630,6 +1636,7 @@ private fun AgentBubble(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ComposerBar(
     backdrop: PrismalBackdrop,
@@ -1638,6 +1645,7 @@ private fun ComposerBar(
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onOpenAttachMenu: () -> Unit,
+    onLongPressVoiceQuery: () -> Unit,
     isRecording: Boolean,
     onToggleRecording: () -> Unit,
     studyModeEnabled: Boolean,
@@ -1650,6 +1658,7 @@ private fun ComposerBar(
 ) {
     val barTint = if (darkTheme) Color(0xFF1E293B) else Color.White
     val barBorder = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val haptic = LocalHapticFeedback.current
 
     Row(
         modifier = Modifier
@@ -1658,13 +1667,20 @@ private fun ComposerBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Heavy-blur composer pill so scrolling text dissolves cleanly instead of bleeding through
+        // Heavy-blur composer pill; long-pressing anywhere on the pill triggers quick voice query
         PrismalGlassSurface(
             backdrop = backdrop,
             modifier = Modifier
                 .weight(1f)
                 .height(50.dp)
-                .border(0.5.dp, barBorder, RoundedCornerShape(25.dp)),
+                .border(0.5.dp, barBorder, RoundedCornerShape(25.dp))
+                .combinedClickable(
+                    onClick = {},
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onLongPressVoiceQuery()
+                    },
+                ),
             shape = { PrismalRoundedRectangle(25.dp) },
             blurRadius = 28.dp,
             tint = barTint,
@@ -1720,13 +1736,24 @@ private fun ComposerBar(
                     )
                 }
 
-                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                onLongPressVoiceQuery()
+                            },
+                        ),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
                     if (inputText.isEmpty()) {
                         Text(
                             when {
                                 feynmanModeEnabled -> "用自己的话讲给我听……"
                                 studyModeEnabled -> "说说卡在哪里……"
-                                else -> "发消息或安排今晚……"
+                                else -> "发消息或长按说话……"
                             },
                             fontSize = 14.5.sp,
                             color = subInkColor,

@@ -198,7 +198,7 @@ fun SoulAndMemoryCards(
                         Text("${item.type.label} · ${item.source}", fontSize = 11.sp, color = subInkColor)
                     }
                     Icon(
-                        imageVector = Icons.Rounded.PushPin,
+                        imageVector = TablerIcons.Pin,
                         contentDescription = "置顶记忆",
                         tint = if (item.pinned) accentColor else subInkColor.copy(alpha = 0.5f),
                         modifier = Modifier
@@ -206,7 +206,7 @@ fun SoulAndMemoryCards(
                             .clickable { onTogglePin(item.id) },
                     )
                     Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                        imageVector = TablerIcons.Trash,
                         contentDescription = "忘记这条记忆",
                         tint = Color(0xFFDC2626).copy(alpha = 0.8f),
                         modifier = Modifier
@@ -255,7 +255,7 @@ fun SoulAndMemoryCards(
                     specular = { PrismalSpecular.Ambient },
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "添加记忆", tint = accentColor, modifier = Modifier.size(18.dp))
+                    Icon(TablerIcons.Plus, contentDescription = "添加记忆", tint = accentColor, modifier = Modifier.size(18.dp))
                     Text("记住", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
                 }
             }

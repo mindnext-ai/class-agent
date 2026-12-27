@@ -229,7 +229,7 @@ private fun StyledCodeBlockCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                imageVector = Icons.Rounded.Code,
+                imageVector = TablerIcons.Code,
                 contentDescription = null,
                 tint = headerInk,
                 modifier = Modifier.size(16.dp),
@@ -254,7 +254,7 @@ private fun StyledCodeBlockCard(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.ContentCopy,
+                    imageVector = TablerIcons.Copy,
                     contentDescription = "复制代码",
                     tint = headerInk,
                     modifier = Modifier.size(14.dp),

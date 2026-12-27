@@ -281,7 +281,7 @@ private fun FlowDiagramBlock(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ArrowDownward,
+                            imageVector = TablerIcons.ArrowDown,
                             contentDescription = null,
                             tint = subInk,
                             modifier = Modifier.size(14.dp),
@@ -316,7 +316,7 @@ private fun FlowDiagramBlock(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(Icons.Rounded.ArrowDownward, contentDescription = null, tint = subInk, modifier = Modifier.size(14.dp))
+                        Icon(TablerIcons.ArrowDown, contentDescription = null, tint = subInk, modifier = Modifier.size(14.dp))
                         if (arrowLabel.isNotBlank()) {
                             Spacer(Modifier.width(4.dp))
                             Text(arrowLabel, fontSize = 11.sp, color = subInk)
@@ -574,7 +574,7 @@ private fun ChecklistBlock(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (checked) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                        Icon(TablerIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
                     }
                 }
                 Text(
@@ -698,7 +698,7 @@ private fun FlashcardBlock(
                         lineHeight = 20.sp,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Rounded.Flip, contentDescription = null, tint = subInk, modifier = Modifier.size(13.dp))
+                        Icon(TablerIcons.Refresh, contentDescription = null, tint = subInk, modifier = Modifier.size(13.dp))
                         Text(if (isBack) "点击返回正面" else "点击翻看答案", fontSize = 11.sp, color = subInk)
                     }
                 }

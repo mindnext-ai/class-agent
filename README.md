@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续二十一）· 全量接入官方 Tabler Icons（保留学习模式 `✨` 图标不变）
+
+- **官方矢量资源拉取与封装**：从 [tabler/tabler-icons](https://github.com/tabler/tabler-icons) 仓库拉取 40 个官方 SVG（含 3 个 `filled` 激活态图标：`message-circle`、`folder`、`user`），转换为原生 24×24 Android Vector Drawable（`android-app/app/src/main/res/drawable/ic_tabler_*.xml`），并新增 [TablerIcons.kt](android-app/app/src/main/java/com/classagent/app/ui/TablerIcons.kt) 统一提供 Compose `ImageVector`。
+- **全页面替换**：更新 `ClassAgentComposeApp.kt`、`SideDrawerOverlay.kt`、`CreativeFeatureCards.kt`、`IntelligentUiBlocks.kt`、`MarkdownText.kt`、`SoulMemorySection.kt`，全应用图标统一为 Tabler 2px 圆头几何线宽风格；严格保留右上角**学习模式**切换按钮原图标 `Icons.Rounded.AutoAwesome`（`✨`）不变。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过（零报错），在 `Pixel_8_API_37` 模拟器截图复核主界面与侧边栏全部图标渲染清晰、线宽统一。
+
 ### 2026-12-27（续二十）· Muse 风格线性推进动画与主界面圆角卡片化
 
 - **线性推进交互 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：

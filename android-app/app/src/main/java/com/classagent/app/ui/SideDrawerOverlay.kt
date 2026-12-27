@@ -114,7 +114,7 @@ fun GlassSideDrawerContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Rounded.Close,
+                        TablerIcons.X,
                         contentDescription = "关闭侧边栏",
                         tint = inkColor,
                         modifier = Modifier.size(20.dp),
@@ -178,21 +178,21 @@ fun GlassSideDrawerContent(
                         modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
                     )
                     DrawerNavRow(
-                        icon = if (selectedTab == 0) Icons.Rounded.ChatBubble else Icons.Rounded.ChatBubbleOutline,
+                        icon = if (selectedTab == 0) TablerIcons.MessageCircleFilled else TablerIcons.MessageCircle,
                         label = "主对话",
                         active = selectedTab == 0,
                         activePill = activePill,
                         inkColor = inkColor,
                     ) { onSelectTab(0); onDismiss() }
                     DrawerNavRow(
-                        icon = if (selectedTab == 1) Icons.Rounded.Folder else Icons.Rounded.FolderOpen,
+                        icon = if (selectedTab == 1) TablerIcons.FolderFilled else TablerIcons.Folder,
                         label = "课堂档案",
                         active = selectedTab == 1,
                         activePill = activePill,
                         inkColor = inkColor,
                     ) { onSelectTab(1); onDismiss() }
                     DrawerNavRow(
-                        icon = if (selectedTab == 2) Icons.Rounded.Person else Icons.Rounded.PersonOutline,
+                        icon = if (selectedTab == 2) TablerIcons.UserFilled else TablerIcons.User,
                         label = "灵魂与记忆",
                         active = selectedTab == 2,
                         activePill = activePill,
@@ -208,25 +208,25 @@ fun GlassSideDrawerContent(
                         color = subInkColor,
                         modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
                     )
-                    DrawerShortcutRow(Icons.AutoMirrored.Rounded.MenuBook, "错题本重练（$wrongCount）", inkColor) {
+                    DrawerShortcutRow(TablerIcons.Book, "错题本重练（$wrongCount）", inkColor) {
                         onQuickAction("retry_wrong"); onDismiss()
                     }
-                    DrawerShortcutRow(Icons.Rounded.AutoGraph, "本周学习周报", inkColor) {
+                    DrawerShortcutRow(TablerIcons.ChartLine, "本周学习周报", inkColor) {
                         onQuickAction("weekly_report"); onDismiss()
                     }
-                    DrawerShortcutRow(Icons.Rounded.Timer, "25 分钟番茄钟", inkColor) {
+                    DrawerShortcutRow(TablerIcons.Clock, "25 分钟番茄钟", inkColor) {
                         onQuickAction("pomodoro"); onDismiss()
                     }
-                    DrawerShortcutRow(Icons.Rounded.Hub, "思维导图梳理", inkColor) {
+                    DrawerShortcutRow(TablerIcons.Topology, "思维导图梳理", inkColor) {
                         onQuickAction("mindmap"); onDismiss()
                     }
-                    DrawerShortcutRow(Icons.Rounded.Quiz, "随堂小测 · Python", inkColor) {
+                    DrawerShortcutRow(TablerIcons.HelpSquare, "随堂小测 · Python", inkColor) {
                         onQuickAction("quiz_python"); onDismiss()
                     }
-                    DrawerShortcutRow(Icons.Rounded.Psychology, "陪学引导模式", inkColor) {
+                    DrawerShortcutRow(TablerIcons.Brain, "陪学引导模式", inkColor) {
                         onQuickAction("study_mode"); onDismiss()
                     }
-                    DrawerShortcutRow(Icons.Rounded.RecordVoiceOver, "费曼教学模式", inkColor) {
+                    DrawerShortcutRow(TablerIcons.Message2, "费曼教学模式", inkColor) {
                         onQuickAction("feynman_mode"); onDismiss()
                     }
                 }
@@ -250,7 +250,7 @@ fun GlassSideDrawerContent(
                         .clickable { onSelectTab(2); onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = inkColor, modifier = Modifier.size(22.dp))
+                    Icon(TablerIcons.Settings, contentDescription = "设置", tint = inkColor, modifier = Modifier.size(22.dp))
                 }
 
                 Row(
@@ -263,7 +263,7 @@ fun GlassSideDrawerContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = subInkColor, modifier = Modifier.size(20.dp))
+                    Icon(TablerIcons.Search, contentDescription = null, tint = subInkColor, modifier = Modifier.size(20.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (searchQuery.isEmpty()) {
                             Text("搜索", fontSize = 16.sp, color = subInkColor)
@@ -279,7 +279,7 @@ fun GlassSideDrawerContent(
                     }
                     if (searchQuery.isNotEmpty()) {
                         Icon(
-                            Icons.Rounded.Close,
+                            TablerIcons.X,
                             contentDescription = "清除",
                             tint = subInkColor,
                             modifier = Modifier
@@ -301,7 +301,7 @@ fun GlassSideDrawerContent(
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Rounded.EditNote, contentDescription = "回到对话", tint = inkColor, modifier = Modifier.size(21.dp))
+                    Icon(TablerIcons.Edit, contentDescription = "回到对话", tint = inkColor, modifier = Modifier.size(21.dp))
                 }
             }
         }

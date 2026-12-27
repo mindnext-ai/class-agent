@@ -124,7 +124,7 @@ fun AutoMemoryChip(
         horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Icon(
-            imageVector = if (saved) Icons.Rounded.CheckCircle else Icons.Rounded.BookmarkAdd,
+            imageVector = if (saved) TablerIcons.CircleCheck else TablerIcons.BookmarkPlus,
             contentDescription = null,
             tint = if (saved) accentColor else subInkColor,
             modifier = Modifier.size(13.dp),
@@ -181,7 +181,7 @@ fun FocusTimerCardView(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(Icons.Rounded.Timer, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
+            Icon(TablerIcons.Clock, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
             Text(
                 text = if (completed) "专注完成 · ${entry.taskTitle}" else "陪学番茄钟 · ${entry.taskTitle}",
                 fontSize = 14.sp,
@@ -224,7 +224,7 @@ fun FocusTimerCardView(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(
-                        imageVector = if (running) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        imageVector = if (running) TablerIcons.PlayerPause else TablerIcons.PlayerPlay,
                         contentDescription = null,
                         tint = inkColor,
                         modifier = Modifier.size(16.dp),
@@ -327,7 +327,7 @@ fun WeeklyReportCardView(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                Icon(Icons.Rounded.Share, contentDescription = "导出周报", tint = accentColor, modifier = Modifier.size(14.dp))
+                Icon(TablerIcons.Share, contentDescription = "导出周报", tint = accentColor, modifier = Modifier.size(14.dp))
                 Text("导出 Markdown 周报", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
             }
         }

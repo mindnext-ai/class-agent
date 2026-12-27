@@ -1072,7 +1072,7 @@ fun ClassAgentComposeApp(
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Rounded.Search,
+                                imageVector = TablerIcons.Search,
                                 contentDescription = "搜索",
                                 tint = inkColor,
                                 modifier = Modifier.size(22.dp),
@@ -1192,7 +1192,7 @@ fun ClassAgentComposeApp(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
-                                    imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                    imageVector = if (isMuted) TablerIcons.VolumeOff else TablerIcons.Volume,
                                     contentDescription = if (isMuted) "已静音" else "声音提醒",
                                     tint = if (isMuted) subInkColor else inkColor,
                                     modifier = Modifier.size(20.dp),
@@ -1335,7 +1335,7 @@ fun ClassAgentComposeApp(
                             )
                         } else {
                             Icon(
-                                imageVector = if (att.isImage) Icons.Rounded.Image else Icons.Rounded.AttachFile,
+                                imageVector = if (att.isImage) TablerIcons.Photo else TablerIcons.Paperclip,
                                 contentDescription = null,
                                 tint = accentColor,
                                 modifier = Modifier.size(18.dp),
@@ -1343,7 +1343,7 @@ fun ClassAgentComposeApp(
                         }
                         Text(att.label, fontSize = 12.sp, color = inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         Icon(
-                            imageVector = Icons.Rounded.Close,
+                            imageVector = TablerIcons.X,
                             contentDescription = "移除附件",
                             tint = subInkColor,
                             modifier = Modifier
@@ -1392,9 +1392,7 @@ fun ClassAgentComposeApp(
                 )
             }
 
-            val tabIcons = remember {
-                listOf(Icons.Rounded.ChatBubbleOutline, Icons.Rounded.FolderOpen, Icons.Rounded.PersonOutline)
-            }
+            val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Folder, TablerIcons.User)
             val tabLabels = remember { listOf("对话", "课堂档案", "我的") }
 
             Box(
@@ -1459,7 +1457,7 @@ fun ClassAgentComposeApp(
                 text = "相机",
                 textColor = menuTextColor,
                 selectedColor = accentColor,
-                leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                leadingIcon = { Icon(TablerIcons.Camera, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
                 onClick = {
                     showAttachMenu = false
                     runCatching { cameraLauncher.launch(null) }
@@ -1470,7 +1468,7 @@ fun ClassAgentComposeApp(
                 text = "照片",
                 textColor = menuTextColor,
                 selectedColor = accentColor,
-                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                leadingIcon = { Icon(TablerIcons.Photo, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
                 onClick = {
                     showAttachMenu = false
                     imagePickerLauncher.launch("image/*")
@@ -1480,7 +1478,7 @@ fun ClassAgentComposeApp(
                 text = "文件",
                 textColor = menuTextColor,
                 selectedColor = accentColor,
-                leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                leadingIcon = { Icon(TablerIcons.Paperclip, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
                 onClick = {
                     showAttachMenu = false
                     filePickerLauncher.launch(arrayOf("*/*"))
@@ -1671,7 +1669,7 @@ private fun ProactiveCardView(
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
+                    imageVector = TablerIcons.Sparkles,
                     contentDescription = null,
                     tint = subInkColor,
                     modifier = Modifier.size(13.dp),
@@ -1688,7 +1686,7 @@ private fun ProactiveCardView(
 
             if (entry.handledLabel != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
+                    Icon(TablerIcons.CircleCheck, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
                     Text(entry.handledLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = accentColor)
                     if (entry.canUndo) {
                         Text(
@@ -1754,7 +1752,7 @@ private fun UserBubble(entry: ChatEntry.UserMessage, accentColor: Color) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Icon(TablerIcons.Paperclip, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
                     Text(entry.attachmentLabel, color = Color.White, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -1809,7 +1807,7 @@ private fun AgentBubble(
                     ) {
                         if (entry.citationLabel != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
+                                Icon(TablerIcons.WaveSine, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
                                 Text("原文 [${entry.citationLabel}]", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
                             }
                         }
@@ -1823,7 +1821,7 @@ private fun AgentBubble(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
-                                Icon(Icons.Rounded.Share, contentDescription = "导出笔记", tint = subInkColor, modifier = Modifier.size(13.dp))
+                                Icon(TablerIcons.Share, contentDescription = "导出笔记", tint = subInkColor, modifier = Modifier.size(13.dp))
                                 Text("导出", fontSize = 11.sp, color = subInkColor)
                             }
                         }
@@ -1904,7 +1902,7 @@ private fun ComposerBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Add,
+                        imageVector = TablerIcons.Plus,
                         contentDescription = "添加图片/文件/拍照",
                         tint = inkColor,
                         modifier = Modifier.size(18.dp),
@@ -1953,7 +1951,7 @@ private fun ComposerBar(
                             .clickable { onSend() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送", tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(TablerIcons.Send, contentDescription = "发送", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
                 } else {
                     // Clean inline classroom recording trigger inside composer pill
@@ -1967,7 +1965,7 @@ private fun ComposerBar(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Icon(
-                            imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            imageVector = if (isRecording) TablerIcons.PlayerStop else TablerIcons.Microphone,
                             contentDescription = if (isRecording) "结束录音" else "课堂录音",
                             tint = if (isRecording) accentColor else inkColor,
                             modifier = Modifier.size(20.dp),

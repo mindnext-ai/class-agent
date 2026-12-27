@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十六）· 全量替换原生 `AlertDialog` 为应用内 `PrismalGlassModalDialog` 液态玻璃弹窗
+
+- **新增组件 ([GlassModalOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/GlassModalOverlay.kt))**：封装 `PrismalGlassModalDialog` 与 `GlassDialogButton`，直接在应用根层采样 `contentBackdrop` 渲染液态玻璃弹层（`blurRadius = 24.dp`、`chromaticAberration = 0.18f`），彻底告别系统 `Dialog` 紫灰底与背景压暗。
+- **全量替换 (`ClassAgentComposeApp.kt`)**：将全部 5 处原生 `AlertDialog`（添加内容、档案详情、搜索对话与记忆、录音与隐私说明、课堂记录详情）统一替换为应用内液态玻璃弹窗，完整适配深色/浅色双主题。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器点击 `+` 截图复核，背景 100% 通透明亮、液态玻璃折射自然。
+
 ### 2026-12-27（续十五）· 修复暗黑模式下底部 TabBar 泛白与状态栏图标反色
 
 - **根因**：`PrismalGlassBottomTabs` 内部读取 `isSystemInDarkTheme()`（浅色 `0xFFFAFAFA` / 深色 `0xFF121212`），应用内切换深色时系统仍为浅色导致底栏沿用浅色玻璃。

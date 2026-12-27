@@ -602,185 +602,6 @@ fun ClassAgentComposeApp(
             .onFailure { Toast.makeText(context, "当前设备未安装语音识别服务", Toast.LENGTH_SHORT).show() }
     }
 
-    if (showAttachMenu) {
-        AlertDialog(
-            onDismissRequest = { showAttachMenu = false },
-            title = { Text("添加内容") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(
-                        Triple(Icons.Rounded.Image, "相册选图", "选择课件截图或习题照片") to {
-                            imagePickerLauncher.launch("image/*")
-                        },
-                        Triple(Icons.Rounded.CameraAlt, "相机拍照", "直接拍摄黑板、板书或题目") to {
-                            runCatching { cameraLauncher.launch(null) }
-                                .onFailure { Toast.makeText(context, "当前设备无法打开相机", Toast.LENGTH_SHORT).show() }
-                        },
-                        Triple(Icons.Rounded.AttachFile, "选择文件", "添加 PDF、文档或笔记文件") to {
-                            filePickerLauncher.launch(arrayOf("*/*"))
-                        },
-                    ).forEach { (meta, action) ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6))
-                                .clickable {
-                                    showAttachMenu = false
-                                    action()
-                                }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Icon(meta.first, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(meta.second, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                                Text(meta.third, fontSize = 11.5.sp, color = subInkColor)
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAttachMenu = false }) { Text("取消", color = subInkColor) }
-            },
-        )
-    }
-
-    selectedArchiveDetail?.let { item ->
-        AlertDialog(
-            onDismissRequest = { selectedArchiveDetail = null },
-            title = { Text("${item.courseName} · ${item.topic}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("日期：${item.dateLabel}  ·  时长：${item.durationLabel}", fontSize = 13.sp, color = subInkColor)
-                    Text("快捷标记数：${item.markerCount} 条${if (item.hasPendingTodo) "（含待办）" else ""}", fontSize = 13.sp, color = inkColor)
-                    Text(
-                        "隐私说明：该节课堂记录默认仅保存在本机/个人授权空间内，可随时一键删除全部关联数据。",
-                        fontSize = 12.sp,
-                        color = subInkColor,
-                        lineHeight = 18.sp,
-                    )
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        archives.removeAll { it.id == item.id }
-                        actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
-                        selectedArchiveDetail = null
-                        Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
-                    },
-                ) { Text("删除此节课", color = inkColor) }
-            },
-            dismissButton = {
-                TextButton(onClick = { selectedArchiveDetail = null }) { Text("关闭", color = accentColor) }
-            },
-        )
-    }
-
-    if (showSearchDialog) {
-        AlertDialog(
-            onDismissRequest = { showSearchDialog = false },
-            title = { Text("搜索对话与记忆") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (darkTheme) Color(0xFF334155) else Color(0xFFF1F5F9))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        if (searchQuery.isEmpty()) {
-                            Text("输入课程名、作业或知识点……", fontSize = 14.sp, color = subInkColor)
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            singleLine = true,
-                            textStyle = TextStyle(color = inkColor, fontSize = 14.sp),
-                            cursorBrush = SolidColor(accentColor),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    val q = searchQuery.trim()
-                    val matched = if (q.isEmpty()) memories.take(3).map { "记忆：${it.content}" }
-                    else buildList {
-                        feed.forEach { entry ->
-                            when (entry) {
-                                is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
-                                is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
-                                is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
-                                is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
-                                is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
-                                is ChatEntry.FocusTimerCard -> if (entry.taskTitle.contains(q, true)) add("专注：${entry.taskTitle}")
-                                is ChatEntry.WeeklyReportCard -> add("本周学习周报")
-                            }
-                        }
-                        memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
-                    }
-                    if (matched.isEmpty()) {
-                        Text("未找到相关内容", fontSize = 13.sp, color = subInkColor)
-                    } else {
-                        matched.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showSearchDialog = false }) { Text("关闭") }
-            },
-        )
-    }
-
-    if (showConsentDialog) {
-        AlertDialog(
-            onDismissRequest = { showConsentDialog = false },
-            title = { Text("录音与隐私说明") },
-            text = {
-                Text("录音仅用于本节课实时转写、重点标记与复习问答，传输全程加密且默认仅本人可见。请在开始前确认已征得授课教师同意；可随时一键删除单节课全部数据。")
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    consentAccepted = true
-                    showConsentDialog = false
-                    onRequestStartRecording(
-                        {
-                            isRecording = true
-                            liveMarkers.clear()
-                        },
-                        { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
-                    )
-                }) { Text("已知晓并开始") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showConsentDialog = false }) { Text("取消") }
-            },
-        )
-    }
-
-    if (showLiveSheet && isRecording) {
-        AlertDialog(
-            onDismissRequest = { showLiveSheet = false },
-            title = { Text("正在记录课堂 · ${formatDuration(recordingSeconds)}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("实时字幕将于 DashScope 流式 ASR 接入后在此滚动显示。当前已支持锁屏通知栏与耳机按键（单击=重要，双击=没听懂）。")
-                    if (liveMarkers.isNotEmpty()) {
-                        liveMarkers.take(5).forEach { Text("• $it", fontSize = 13.sp) }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { stopRecordingFlow() }) { Text("结束录音", color = Color(0xFFDC2626)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showLiveSheet = false }) { Text("收起") }
-            },
-        )
-    }
-
     // Ensure in-app darkTheme toggle drives isSystemInDarkTheme() inside all PrismalAGSL components
     val baseConfig = LocalConfiguration.current
     val themedConfig = remember(baseConfig, darkTheme) {
@@ -1497,6 +1318,201 @@ fun ClassAgentComposeApp(
                         }
                     }
                 }
+            }
+        }
+
+        // Layer 4: In-app liquid-glass modal dialogs (replacing ALL native Android AlertDialogs)
+        PrismalGlassModalDialog(
+            visible = showAttachMenu,
+            backdrop = contentBackdrop,
+            darkTheme = darkTheme,
+            title = "添加内容",
+            inkColor = inkColor,
+            onDismissRequest = { showAttachMenu = false },
+            buttons = {
+                GlassDialogButton("取消", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    showAttachMenu = false
+                }
+            },
+        ) {
+            listOf(
+                Triple(Icons.Rounded.Image, "相册选图", "选择课件截图或习题照片") to {
+                    imagePickerLauncher.launch("image/*")
+                },
+                Triple(Icons.Rounded.CameraAlt, "相机拍照", "直接拍摄黑板、板书或题目") to {
+                    runCatching { cameraLauncher.launch(null) }
+                        .onFailure { Toast.makeText(context, "当前设备无法打开相机", Toast.LENGTH_SHORT).show() }
+                },
+                Triple(Icons.Rounded.AttachFile, "选择文件", "添加 PDF、文档或笔记文件") to {
+                    filePickerLauncher.launch(arrayOf("*/*"))
+                },
+            ).forEach { (meta, action) ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f))
+                        .clickable {
+                            showAttachMenu = false
+                            action()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(meta.first, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(meta.second, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text(meta.third, fontSize = 11.5.sp, color = subInkColor)
+                    }
+                }
+            }
+        }
+
+        PrismalGlassModalDialog(
+            visible = selectedArchiveDetail != null,
+            backdrop = contentBackdrop,
+            darkTheme = darkTheme,
+            title = selectedArchiveDetail?.let { "${it.courseName} · ${it.topic}" } ?: "",
+            inkColor = inkColor,
+            onDismissRequest = { selectedArchiveDetail = null },
+            buttons = {
+                selectedArchiveDetail?.let { item ->
+                    GlassDialogButton("删除此节课", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                        archives.removeAll { it.id == item.id }
+                        actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
+                        selectedArchiveDetail = null
+                        Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
+                    }
+                }
+                GlassDialogButton("关闭", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    selectedArchiveDetail = null
+                }
+            },
+        ) {
+            selectedArchiveDetail?.let { item ->
+                Text("日期：${item.dateLabel}  ·  时长：${item.durationLabel}", fontSize = 13.sp, color = subInkColor)
+                Text("快捷标记数：${item.markerCount} 条${if (item.hasPendingTodo) "（含待办）" else ""}", fontSize = 13.sp, color = inkColor)
+                Text(
+                    "隐私说明：该节课堂记录默认仅保存在本机/个人授权空间内，可随时一键删除全部关联数据。",
+                    fontSize = 12.sp,
+                    color = subInkColor,
+                    lineHeight = 18.sp,
+                )
+            }
+        }
+
+        PrismalGlassModalDialog(
+            visible = showSearchDialog,
+            backdrop = contentBackdrop,
+            darkTheme = darkTheme,
+            title = "搜索对话与记忆",
+            inkColor = inkColor,
+            onDismissRequest = { showSearchDialog = false },
+            buttons = {
+                GlassDialogButton("关闭", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    showSearchDialog = false
+                }
+            },
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                if (searchQuery.isEmpty()) {
+                    Text("输入课程名、作业或知识点……", fontSize = 14.sp, color = subInkColor)
+                }
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    textStyle = TextStyle(color = inkColor, fontSize = 14.sp),
+                    cursorBrush = SolidColor(accentColor),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            val q = searchQuery.trim()
+            val matched = if (q.isEmpty()) memories.take(3).map { "记忆：${it.content}" }
+            else buildList {
+                feed.forEach { entry ->
+                    when (entry) {
+                        is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
+                        is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
+                        is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
+                        is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
+                        is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
+                        is ChatEntry.FocusTimerCard -> if (entry.taskTitle.contains(q, true)) add("专注：${entry.taskTitle}")
+                        is ChatEntry.WeeklyReportCard -> add("本周学习周报")
+                    }
+                }
+                memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
+            }
+            if (matched.isEmpty()) {
+                Text("未找到相关内容", fontSize = 13.sp, color = subInkColor)
+            } else {
+                matched.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+
+        PrismalGlassModalDialog(
+            visible = showConsentDialog,
+            backdrop = contentBackdrop,
+            darkTheme = darkTheme,
+            title = "录音与隐私说明",
+            inkColor = inkColor,
+            onDismissRequest = { showConsentDialog = false },
+            buttons = {
+                GlassDialogButton("取消", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    showConsentDialog = false
+                }
+                GlassDialogButton("已知晓并开始", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    consentAccepted = true
+                    showConsentDialog = false
+                    onRequestStartRecording(
+                        {
+                            isRecording = true
+                            liveMarkers.clear()
+                        },
+                        { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
+                    )
+                }
+            },
+        ) {
+            Text(
+                "录音仅用于本节课实时转写、重点标记与复习问答，传输全程加密且默认仅本人可见。请在开始前确认已征得授课教师同意；可随时一键删除单节课全部数据。",
+                fontSize = 13.5.sp,
+                color = inkColor.copy(alpha = 0.88f),
+                lineHeight = 20.sp,
+            )
+        }
+
+        PrismalGlassModalDialog(
+            visible = showLiveSheet && isRecording,
+            backdrop = contentBackdrop,
+            darkTheme = darkTheme,
+            title = "正在记录课堂 · ${formatDuration(recordingSeconds)}",
+            inkColor = inkColor,
+            onDismissRequest = { showLiveSheet = false },
+            buttons = {
+                GlassDialogButton("收起", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    showLiveSheet = false
+                }
+                GlassDialogButton("结束录音", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    stopRecordingFlow()
+                }
+            },
+        ) {
+            Text(
+                "实时字幕将于 DashScope 流式 ASR 接入后在此滚动显示。当前已支持锁屏通知栏与耳机按键（单击=重要，双击=没听懂）。",
+                fontSize = 13.sp,
+                color = subInkColor,
+                lineHeight = 19.sp,
+            )
+            if (liveMarkers.isNotEmpty()) {
+                liveMarkers.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor) }
             }
         }
     }

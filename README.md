@@ -8,6 +8,10 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十）· 统一 `pills` / `layers` 默认配色为中性灰，高亮改为显式 `highlight: true`
+
+- 调整 [IntelligentUiBlocks.kt](android-app/app/src/main/java/com/classagent/app/ui/IntelligentUiBlocks.kt)：移除 `LayersBlock` 对首项（`i == 0`）的默认标蓝逻辑，并将 `PillsBlock` 改为仅在显式传 `"highlight": true` 或用户手动点选时才切换蓝色，消除并列条目色彩不一的违和感。
+
 ### 2026-12-27（续九）· `pills` 标签升级为可点击单选 / 多选互动发送
 
 - **互动升级 (`IntelligentUiBlocks.kt`)**：`PillsBlock` 支持点击切换选中状态（主色蓝高亮）；选中 1 项或多项后下方自动出现「确认选择：…」/「发送已选（N 项）」与「清空」按钮，一键将选择回传对话流供小研继续引导。

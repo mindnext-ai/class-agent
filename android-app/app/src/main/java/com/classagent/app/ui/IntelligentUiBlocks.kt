@@ -132,15 +132,15 @@ private fun PillsBlock(
             for (i in 0 until rawItems.length()) {
                 val raw = rawItems.opt(i)
                 val label: String
-                val tone: String
+                val highlighted: Boolean
                 if (raw is JSONObject) {
                     label = raw.optString("label")
-                    tone = raw.optString("tone", "neutral")
+                    highlighted = raw.optBoolean("highlight", false)
                 } else {
                     label = raw.toString()
-                    tone = "neutral"
+                    highlighted = false
                 }
-                if (label.isNotBlank()) add(label to tone)
+                if (label.isNotBlank()) add(label to highlighted)
             }
         }
     }
@@ -153,9 +153,9 @@ private fun PillsBlock(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            parsedItems.forEach { (label, tone) ->
+            parsedItems.forEach { (label, highlighted) ->
                 val isPicked = label in selected
-                val isAccent = isPicked || tone == "accent" || tone == "positive"
+                val isAccent = isPicked || highlighted
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -377,6 +377,7 @@ private fun LayersBlock(
         for (i in 0 until items.length()) {
             val it = items.optJSONObject(i) ?: continue
             if (i > 0) HorizontalDivider(thickness = 0.5.dp, color = border)
+            val isHighlighted = it.optBoolean("highlight", false)
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -388,7 +389,7 @@ private fun LayersBlock(
                         text = listOf(label, itemTitle).filter { s -> s.isNotBlank() }.joinToString("："),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (i == 0) accentColor else textColor,
+                        color = if (isHighlighted) accentColor else textColor,
                         modifier = Modifier.weight(1f),
                     )
                     val badge = it.optString("badge")
@@ -398,12 +399,12 @@ private fun LayersBlock(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    if (i == 0) accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f)
+                                    if (isHighlighted) accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f)
                                     else if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6),
                                 )
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
-                            Text(badge, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = if (i == 0) accentColor else subInk)
+                            Text(badge, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = if (isHighlighted) accentColor else subInk)
                         }
                     }
                 }

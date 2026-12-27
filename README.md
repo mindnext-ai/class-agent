@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十八）· 搜索按钮改为 Muse 风格左侧液态玻璃侧边栏
+
+- **新增组件 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：封装 `GlassSideDrawerOverlay`，占屏宽 80%、圆角液态玻璃滑出面板（`blurRadius = 26.dp`、`chromaticAberration = 0.12f`），内置：
+  - 顶部 `小研` 标题与关闭按钮（`Row(height = 40.dp)` + `SpaceBetween` 严格水平居中对齐）；
+  - 页面导航（主对话 / 课堂档案 / 灵魂与记忆）；
+  - 快捷学习入口（错题本重练、本周学习周报、25 分钟番茄钟、思维导图梳理、来 3 道 Python 选择题）；
+  - 底部 `设置 | 搜索 | 回到对话` 停靠栏，支持实时搜索对话与长期记忆；
+  - 右侧留白轻遮罩保持背景通透，点击即收起；同时将 `MenuBook` 迁移至 `Icons.AutoMirrored.Rounded.MenuBook` 消除弃用警告。
+- **接线与实机验证 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：将左上角搜索按钮的居中弹窗替换为 `GlassSideDrawerOverlay`；`./gradlew :app:assembleDebug` 零报错零新增警告编译通过，并在 `Pixel_8_API_37` 模拟器截图复核确认标题对齐、圆角玻璃、导航间距与底部停靠栏渲染无误。
+
 ### 2026-12-27（续十七）· `+` 菜单改为从按钮正上方锚定弹出的 `PrismalGlassMenu`
 
 - **锚定弹层 (`ClassAgentComposeApp.kt`)**：将 `+` 按钮的居中弹窗改为官方 `PrismalGlassMenu` + `Modifier.prismalMenuAnchor`，直接从 `+` 按钮正上方展开 `相机 / 照片 / 文件` 液态玻璃菜单（含图标、透明背景无压暗、清除 `FLAG_DIM_BEHIND`），对齐 Muse 交互手感。

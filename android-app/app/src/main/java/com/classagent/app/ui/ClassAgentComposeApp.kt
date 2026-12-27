@@ -1407,60 +1407,66 @@ fun ClassAgentComposeApp(
             }
         }
 
-        PrismalGlassModalDialog(
+        val drawerSearchResults = if (searchQuery.trim().isEmpty()) emptyList()
+        else buildList {
+            val q = searchQuery.trim()
+            feed.forEach { entry ->
+                when (entry) {
+                    is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
+                    is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
+                    is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
+                    is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
+                    is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
+                    is ChatEntry.FocusTimerCard -> if (entry.taskTitle.contains(q, true)) add("专注：${entry.taskTitle}")
+                    is ChatEntry.WeeklyReportCard -> add("本周学习周报")
+                }
+            }
+            memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
+        }.take(8)
+
+        GlassSideDrawerOverlay(
             visible = showSearchDialog,
             backdrop = contentBackdrop,
             darkTheme = darkTheme,
-            title = "搜索对话与记忆",
+            agentName = soul.agentName,
+            selectedTab = selectedTab,
+            wrongCount = wrongQuestions.size,
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            searchResults = drawerSearchResults,
             inkColor = inkColor,
-            onDismissRequest = { showSearchDialog = false },
-            buttons = {
-                GlassDialogButton("关闭", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    showSearchDialog = false
+            subInkColor = subInkColor,
+            accentColor = accentColor,
+            onSelectTab = { selectedTab = it },
+            onQuickAction = { action ->
+                selectedTab = 0
+                when (action) {
+                    "retry_wrong" -> {
+                        if (wrongQuestions.isNotEmpty()) {
+                            val retryQs = wrongQuestions.take(5).mapIndexed { i, w ->
+                                QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
+                            }
+                            feed.add(
+                                ChatEntry.QuizCard(
+                                    id = "quiz-retry-${System.currentTimeMillis()}",
+                                    title = "错题本重练（${retryQs.size} 题）",
+                                    subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
+                                    questions = retryQs,
+                                ),
+                            )
+                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                        } else {
+                            Toast.makeText(context, "错题本目前是空的", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    "weekly_report" -> sendUserMessage("生成本周学习周报")
+                    "pomodoro" -> sendUserMessage("陪我开启 25 分钟番茄钟")
+                    "mindmap" -> sendUserMessage("用思维导图梳理一下微分中值定理家族")
+                    "quiz_python" -> sendUserMessage("用 3 道选择题测试一下我的 Python")
                 }
             },
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                if (searchQuery.isEmpty()) {
-                    Text("输入课程名、作业或知识点……", fontSize = 14.sp, color = subInkColor)
-                }
-                BasicTextField(
-                    value = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    singleLine = true,
-                    textStyle = TextStyle(color = inkColor, fontSize = 14.sp),
-                    cursorBrush = SolidColor(accentColor),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-            val q = searchQuery.trim()
-            val matched = if (q.isEmpty()) memories.take(3).map { "记忆：${it.content}" }
-            else buildList {
-                feed.forEach { entry ->
-                    when (entry) {
-                        is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
-                        is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
-                        is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
-                        is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
-                        is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
-                        is ChatEntry.FocusTimerCard -> if (entry.taskTitle.contains(q, true)) add("专注：${entry.taskTitle}")
-                        is ChatEntry.WeeklyReportCard -> add("本周学习周报")
-                    }
-                }
-                memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
-            }
-            if (matched.isEmpty()) {
-                Text("未找到相关内容", fontSize = 13.sp, color = subInkColor)
-            } else {
-                matched.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-            }
-        }
+            onDismiss = { showSearchDialog = false },
+        )
 
         PrismalGlassModalDialog(
             visible = showConsentDialog,

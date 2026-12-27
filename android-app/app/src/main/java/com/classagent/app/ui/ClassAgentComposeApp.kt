@@ -11,8 +11,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -27,6 +29,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -623,7 +626,120 @@ fun ClassAgentComposeApp(
     }
 
     CompositionLocalProvider(LocalConfiguration provides themedConfig) {
-    Box(modifier = Modifier.fillMaxSize()) {
+    // Muse-style linear push reveal: 0f = closed, 1f = drawer open & main screen rounded + pushed right
+    val drawerProgress by animateFloatAsState(
+        targetValue = if (showSearchDialog) 1f else 0f,
+        animationSpec = tween(durationMillis = 240, easing = LinearEasing),
+        label = "museDrawerLinearProgress",
+    )
+    val drawerSearchResults = if (searchQuery.trim().isEmpty()) emptyList()
+    else buildList {
+        val q = searchQuery.trim()
+        feed.forEach { entry ->
+            when (entry) {
+                is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
+                is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
+                is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
+                is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
+                is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
+                is ChatEntry.FocusTimerCard -> if (entry.taskTitle.contains(q, true)) add("专注：${entry.taskTitle}")
+                is ChatEntry.WeeklyReportCard -> add("本周学习周报")
+            }
+        }
+        memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
+    }.take(8)
+
+    val drawerOuterBg = if (darkTheme) Color(0xFF0A0B0E) else Color(0xFFF3F4F6)
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(drawerOuterBg),
+    ) {
+        val drawerWidthPx = with(LocalDensity.current) { (maxWidth * 0.80f).toPx() }
+        val mainCornerRadius = (28f * drawerProgress).dp
+
+        // Layer 0: Muse-proportioned side drawer revealed underneath the main screen
+        if (drawerProgress > 0.001f) {
+            GlassSideDrawerContent(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(0.80f)
+                    .graphicsLayer {
+                        translationX = -drawerWidthPx * (1f - drawerProgress) * 0.22f
+                    },
+                darkTheme = darkTheme,
+                agentName = soul.agentName,
+                selectedTab = selectedTab,
+                wrongCount = wrongQuestions.size,
+                searchQuery = searchQuery,
+                onSearchQueryChange = { searchQuery = it },
+                searchResults = drawerSearchResults,
+                inkColor = inkColor,
+                subInkColor = subInkColor,
+                accentColor = accentColor,
+                onSelectTab = { selectedTab = it },
+                onQuickAction = { action ->
+                    selectedTab = 0
+                    when (action) {
+                        "retry_wrong" -> {
+                            if (wrongQuestions.isNotEmpty()) {
+                                val retryQs = wrongQuestions.take(5).mapIndexed { i, w ->
+                                    QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
+                                }
+                                feed.add(
+                                    ChatEntry.QuizCard(
+                                        id = "quiz-retry-${System.currentTimeMillis()}",
+                                        title = "错题本重练（${retryQs.size} 题）",
+                                        subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
+                                        questions = retryQs,
+                                    ),
+                                )
+                                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                            } else {
+                                Toast.makeText(context, "错题本目前是空的", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        "weekly_report" -> sendUserMessage("生成本周学习周报")
+                        "pomodoro" -> sendUserMessage("陪我开启 25 分钟番茄钟")
+                        "mindmap" -> sendUserMessage("用思维导图梳理一下微分中值定理家族")
+                        "quiz_python" -> sendUserMessage("用 3 道选择题测试一下我的 Python")
+                        "study_mode" -> {
+                            studyModeEnabled = true
+                            feynmanModeEnabled = false
+                            Toast.makeText(context, "已切换为陪学引导模式", Toast.LENGTH_SHORT).show()
+                        }
+                        "feynman_mode" -> {
+                            feynmanModeEnabled = true
+                            studyModeEnabled = false
+                            Toast.makeText(context, "已切换为费曼教学模式", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+                onDismiss = { showSearchDialog = false },
+            )
+        }
+
+        // Layer 1+: Main screen pushes right linearly & rounds its corners (0dp -> 28dp)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    translationX = drawerWidthPx * drawerProgress
+                    shape = RoundedCornerShape(mainCornerRadius)
+                    clip = drawerProgress > 0.001f
+                    shadowElevation = if (drawerProgress > 0.001f) 18.dp.toPx() * drawerProgress else 0f
+                }
+                .then(
+                    if (drawerProgress > 0.001f) {
+                        Modifier.border(
+                            width = 0.6.dp,
+                            color = if (darkTheme) Color.White.copy(alpha = 0.14f * drawerProgress)
+                            else Color.Black.copy(alpha = 0.09f * drawerProgress),
+                            shape = RoundedCornerShape(mainCornerRadius),
+                        )
+                    } else Modifier,
+                ),
+        ) {
         // Layer 1: Recorded scrolling content layer (plain background + scrollable pages)
         // EdgeProgressiveBlur & floating bottom dock sample THIS layer so cards/text
         // visibly blur and fade underneath the status bar, header, and bottom dock.
@@ -1407,77 +1523,6 @@ fun ClassAgentComposeApp(
             }
         }
 
-        val drawerSearchResults = if (searchQuery.trim().isEmpty()) emptyList()
-        else buildList {
-            val q = searchQuery.trim()
-            feed.forEach { entry ->
-                when (entry) {
-                    is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
-                    is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
-                    is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
-                    is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
-                    is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
-                    is ChatEntry.FocusTimerCard -> if (entry.taskTitle.contains(q, true)) add("专注：${entry.taskTitle}")
-                    is ChatEntry.WeeklyReportCard -> add("本周学习周报")
-                }
-            }
-            memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
-        }.take(8)
-
-        GlassSideDrawerOverlay(
-            visible = showSearchDialog,
-            backdrop = contentBackdrop,
-            darkTheme = darkTheme,
-            agentName = soul.agentName,
-            selectedTab = selectedTab,
-            wrongCount = wrongQuestions.size,
-            searchQuery = searchQuery,
-            onSearchQueryChange = { searchQuery = it },
-            searchResults = drawerSearchResults,
-            inkColor = inkColor,
-            subInkColor = subInkColor,
-            accentColor = accentColor,
-            onSelectTab = { selectedTab = it },
-            onQuickAction = { action ->
-                selectedTab = 0
-                when (action) {
-                    "retry_wrong" -> {
-                        if (wrongQuestions.isNotEmpty()) {
-                            val retryQs = wrongQuestions.take(5).mapIndexed { i, w ->
-                                QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
-                            }
-                            feed.add(
-                                ChatEntry.QuizCard(
-                                    id = "quiz-retry-${System.currentTimeMillis()}",
-                                    title = "错题本重练（${retryQs.size} 题）",
-                                    subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
-                                    questions = retryQs,
-                                ),
-                            )
-                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                        } else {
-                            Toast.makeText(context, "错题本目前是空的", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                    "weekly_report" -> sendUserMessage("生成本周学习周报")
-                    "pomodoro" -> sendUserMessage("陪我开启 25 分钟番茄钟")
-                    "mindmap" -> sendUserMessage("用思维导图梳理一下微分中值定理家族")
-                    "quiz_python" -> sendUserMessage("用 3 道选择题测试一下我的 Python")
-                    "study_mode" -> {
-                        studyModeEnabled = true
-                        feynmanModeEnabled = false
-                        Toast.makeText(context, "已切换为陪学引导模式", Toast.LENGTH_SHORT).show()
-                    }
-                    "feynman_mode" -> {
-                        feynmanModeEnabled = true
-                        studyModeEnabled = false
-                        Toast.makeText(context, "已切换为费曼教学模式", Toast.LENGTH_SHORT).show()
-                    }
-                }
-            },
-            onDismiss = { showSearchDialog = false },
-        )
-
         PrismalGlassModalDialog(
             visible = showConsentDialog,
             backdrop = contentBackdrop,
@@ -1536,6 +1581,20 @@ fun ClassAgentComposeApp(
                 liveMarkers.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor) }
             }
         }
+
+        // Transparent tap-to-close catcher over the peeking rounded main screen while drawer is open
+        if (showSearchDialog) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showSearchDialog = false },
+                    ),
+            )
+        }
+    }
     }
     }
 }

@@ -8,6 +8,15 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续二十）· Muse 风格线性推进动画与主界面圆角卡片化
+
+- **线性推进交互 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 使用 `animateFloatAsState` + `tween(durationMillis = 240, easing = LinearEasing)` 统一驱动侧边栏与主界面联动；
+  - 展开时主界面**线性右推** 80% 屏宽，并同步将边缘圆角由 `0.dp` 过渡至 `28.dp`（附柔和阴影与细描边），点击右侧露出的圆角主界面即可线性收起；
+  - 底层侧边栏同步做轻视差线性滑入（`-22%` 偏移），保持 60fps 顺滑观感。
+- **侧边栏底层重构 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：重构为 `GlassSideDrawerContent`，置于主界面下方，浅色 `#F3F4F6` / 深色 `#0A0B0E` 纯净底衬托浮起的圆角主界面，完整保留 Muse 间距、字号、图标与 `46.dp` 底部停靠栏比例。
+- **实机验证**：`./gradlew :app:assembleDebug` 零报错零新增警告编译通过，在 `Pixel_8_API_37` 模拟器截图复核确认圆角右推形态与比例精准。
+
 ### 2026-12-27（续十九）· 严格对齐 Muse 侧边栏间距、字号、图标比例与重心平衡
 
 - **排版与比例精修 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：

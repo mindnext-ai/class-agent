@@ -8,6 +8,14 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十一）· 输入栏 `+` 多模态入口、一键导出 Markdown、快捷语音提问与深色精修
+
+- **新增工具模块 ([AttachmentAndExportHelpers.kt](android-app/app/src/main/java/com/classagent/app/ui/AttachmentAndExportHelpers.kt))**：封装 `shareMarkdown()` 系统分享导出（`ACTION_SEND`）与 `queryDisplayName()` 附件文件名读取。
+- **输入框左侧 `+` 菜单 (`ClassAgentComposeApp.kt`)**：新增圆形 `+` 入口，支持 **相册选图**（`GetContent`）、**相机拍照**（`TakePicturePreview` 缩略图预览）、**选择文件**（`OpenDocument`）及 **快捷语音提问**（`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`，与后台长课堂录音区分）；输入栏上方自动显示待发附件预览胶囊并支持 `×` 移除，发送后在用户气泡内展示附件标签。
+- **一键导出笔记与周报**：AI 回复气泡底部（非流式且超过 18 字）与「本周学习周报」卡片均新增「导出」/「导出 Markdown 周报」按钮。
+- **深色模式精修**：适配深色下的头像外圈边框、单选圆点中心底色与附件预览/弹窗对比度，保持全页视觉统一。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器（`PID: 11433`）截图复核确认 `+` 按钮对齐与功能菜单正常。
+
 ### 2026-12-27（续十）· 统一 `pills` / `layers` 默认配色为中性灰，高亮改为显式 `highlight: true`
 
 - 调整 [IntelligentUiBlocks.kt](android-app/app/src/main/java/com/classagent/app/ui/IntelligentUiBlocks.kt)：移除 `LayersBlock` 对首项（`i == 0`）的默认标蓝逻辑，并将 `PillsBlock` 改为仅在显式传 `"highlight": true` 或用户手动点选时才切换蓝色，消除并列条目色彩不一的违和感。

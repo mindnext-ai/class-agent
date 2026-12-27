@@ -1,8 +1,12 @@
 package com.classagent.app.ui
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -111,6 +115,8 @@ fun ClassAgentComposeApp(
     var showLiveSheet by remember { mutableStateOf(false) }
     var consentAccepted by remember { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
+    var showAttachMenu by remember { mutableStateOf(false) }
+    var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var isMuted by remember { mutableStateOf(false) }
@@ -143,6 +149,46 @@ fun ClassAgentComposeApp(
     val rapport = AgentSoulEngine.computeRapport(memories, acceptedCount, undoneCount, dismissedCount)
     val liveMarkers = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri ->
+        if (uri != null) {
+            val name = AttachmentAndExportHelpers.queryDisplayName(context, uri, "已选图片")
+            pendingAttachment = PendingAttachment(label = name, isImage = true)
+            Toast.makeText(context, "已添加图片：$name", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview(),
+    ) { bitmap ->
+        if (bitmap != null) {
+            pendingAttachment = PendingAttachment(label = "相机拍照.jpg", isImage = true, previewBitmap = bitmap)
+            Toast.makeText(context, "已拍摄照片，输入问题后发送", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val name = AttachmentAndExportHelpers.queryDisplayName(context, uri, "已选文件")
+            pendingAttachment = PendingAttachment(label = name, isImage = false)
+            Toast.makeText(context, "已添加文件：$name", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val voiceQueryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                inputText = if (inputText.isBlank()) spoken else "$inputText $spoken"
+            }
+        }
+    }
 
     val icsPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
@@ -299,9 +345,14 @@ fun ClassAgentComposeApp(
     }
 
     fun sendUserMessage(overrideText: String? = null) {
-        val q = (overrideText ?: inputText).trim()
-        if (q.isEmpty()) return
-        if (overrideText == null) inputText = ""
+        val attached = if (overrideText == null) pendingAttachment else null
+        val rawQ = (overrideText ?: inputText).trim()
+        if (rawQ.isEmpty() && attached == null) return
+        val q = if (rawQ.isEmpty() && attached != null) "请帮我分析这份${if (attached.isImage) "图片" else "文件"}：${attached.label}" else rawQ
+        if (overrideText == null) {
+            inputText = ""
+            pendingAttachment = null
+        }
 
         // Capture multi-turn conversation history BEFORE appending the new turn
         // Include FULL quiz questions, options, user answers, and wrong explanations so the Agent can explain accurately!
@@ -344,7 +395,14 @@ fun ClassAgentComposeApp(
             }
         }.takeLast(12)
 
-        feed.add(ChatEntry.UserMessage("u-${System.currentTimeMillis()}", q, "现在"))
+        feed.add(
+            ChatEntry.UserMessage(
+                id = "u-${System.currentTimeMillis()}",
+                text = q,
+                timeLabel = "现在",
+                attachmentLabel = attached?.label,
+            ),
+        )
 
         // Creative Widget 1: Weekly Learning Report card
         if (CreativeIntentHelpers.wantsWeeklyReport(q)) {
@@ -515,6 +573,60 @@ fun ClassAgentComposeApp(
                 feed[idx] = entry.copy(handledLabel = "已阅", canUndo = false)
             }
         }
+    }
+
+    if (showAttachMenu) {
+        AlertDialog(
+            onDismissRequest = { showAttachMenu = false },
+            title = { Text("添加内容") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(
+                        Triple(Icons.Rounded.Image, "相册选图", "选择课件截图或习题照片") to {
+                            imagePickerLauncher.launch("image/*")
+                        },
+                        Triple(Icons.Rounded.CameraAlt, "相机拍照", "直接拍摄黑板、板书或题目") to {
+                            runCatching { cameraLauncher.launch(null) }
+                                .onFailure { Toast.makeText(context, "当前设备无法打开相机", Toast.LENGTH_SHORT).show() }
+                        },
+                        Triple(Icons.Rounded.AttachFile, "选择文件", "添加 PDF、文档或笔记文件") to {
+                            filePickerLauncher.launch(arrayOf("*/*"))
+                        },
+                        Triple(Icons.Rounded.GraphicEq, "快捷语音提问", "说话转文字（与后台课堂录音区分）") to {
+                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                putExtra(RecognizerIntent.EXTRA_PROMPT, "说出你想问的问题……")
+                            }
+                            runCatching { voiceQueryLauncher.launch(intent) }
+                                .onFailure { Toast.makeText(context, "当前设备未安装语音识别服务", Toast.LENGTH_SHORT).show() }
+                        },
+                    ).forEach { (meta, action) ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6))
+                                .clickable {
+                                    showAttachMenu = false
+                                    action()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(meta.first, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(meta.second, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                                Text(meta.third, fontSize = 11.5.sp, color = subInkColor)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAttachMenu = false }) { Text("取消", color = subInkColor) }
+            },
+        )
     }
 
     selectedArchiveDetail?.let { item ->
@@ -695,6 +807,9 @@ fun ClassAgentComposeApp(
                                         accentColor = accentColor,
                                         chromatic = chromatic,
                                         onUiNodeClick = { prompt -> sendUserMessage(prompt) },
+                                        onShare = {
+                                            AttachmentAndExportHelpers.shareMarkdown(context, "${soul.agentName} · 学习笔记", entry.text)
+                                        },
                                     )
                                     entry.suggestedMemory?.let { memText ->
                                         AutoMemoryChip(
@@ -844,6 +959,10 @@ fun ClassAgentComposeApp(
                                     inkColor = inkColor,
                                     subInkColor = subInkColor,
                                     accentColor = accentColor,
+                                    onExport = {
+                                        val md = "默契分：${entry.rapportScore} 分\n已录课堂：${entry.archiveCount} 节\n长期记忆：${entry.memoryCount} 条\n待重练错题：${entry.wrongCount} 道\n\n${entry.summaryNote}"
+                                        AttachmentAndExportHelpers.shareMarkdown(context, "本周学习周报", md)
+                                    },
                                 )
                             }
                         }
@@ -1004,6 +1123,7 @@ fun ClassAgentComposeApp(
                     }
 
                     // Keep the outer circle 100% still — animation comes strictly from the GIF frames itself
+                    val avatarBorderColor = if (darkTheme) Color(0xFF334155) else Color.White
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -1017,8 +1137,8 @@ fun ClassAgentComposeApp(
                                     .size(56.dp)
                                     .shadow(4.dp, CircleShape, clip = false)
                                     .clip(CircleShape)
-                                    .background(Color.White)
-                                    .border(1.5.dp, Color.White, CircleShape),
+                                    .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
+                                    .border(1.5.dp, avatarBorderColor, CircleShape),
                             ) {
                                 Crossfade(targetState = avatarRes, animationSpec = tween(200), label = "avatar-swap") { resId ->
                                     NativeAnimatedAvatar(
@@ -1149,12 +1269,52 @@ fun ClassAgentComposeApp(
                 .navigationBarsPadding(),
         ) {
             if (selectedTab == 0) {
+                pendingAttachment?.let { att ->
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
+                            .border(0.6.dp, if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E7EB), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (att.previewBitmap != null) {
+                            Image(
+                                bitmap = att.previewBitmap.asImageBitmap(),
+                                contentDescription = att.label,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .clip(RoundedCornerShape(6.dp)),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (att.isImage) Icons.Rounded.Image else Icons.Rounded.AttachFile,
+                                contentDescription = null,
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Text(att.label, fontSize = 12.sp, color = inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "移除附件",
+                            tint = subInkColor,
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clickable { pendingAttachment = null },
+                        )
+                    }
+                }
                 ComposerBar(
                     backdrop = contentBackdrop,
                     darkTheme = darkTheme,
                     inputText = inputText,
                     onInputChange = { inputText = it },
                     onSend = { sendUserMessage() },
+                    onOpenAttachMenu = { showAttachMenu = true },
                     isRecording = isRecording,
                     onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
                     studyModeEnabled = studyModeEnabled,
@@ -1373,13 +1533,27 @@ private fun ProactiveCardView(
 @Composable
 private fun UserBubble(entry: ChatEntry.UserMessage, accentColor: Color) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        Box(
+        Column(
             modifier = Modifier
                 .widthIn(max = 304.dp)
                 .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
                 .background(accentColor)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
+            if (!entry.attachmentLabel.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White.copy(alpha = 0.18f))
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
+                    Text(entry.attachmentLabel, color = Color.White, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
             Text(entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
         }
     }
@@ -1395,6 +1569,7 @@ private fun AgentBubble(
     accentColor: Color,
     chromatic: Float,
     onUiNodeClick: ((String) -> Unit)? = null,
+    onShare: (() -> Unit)? = null,
 ) {
     val bubbleBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
     val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
@@ -1423,10 +1598,31 @@ private fun AgentBubble(
                     lineHeight = 22.sp,
                     onUiNodeClick = onUiNodeClick,
                 )
-                if (entry.citationLabel != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
-                        Text("原文 [${entry.citationLabel}]", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                if (entry.citationLabel != null || (onShare != null && !entry.text.endsWith("▍") && entry.text.length > 18)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (entry.citationLabel != null) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
+                                Text("原文 [${entry.citationLabel}]", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (onShare != null && !entry.text.endsWith("▍") && entry.text.length > 18) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onShare() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(Icons.Rounded.Share, contentDescription = "导出笔记", tint = subInkColor, modifier = Modifier.size(13.dp))
+                                Text("导出", fontSize = 11.sp, color = subInkColor)
+                            }
+                        }
                     }
                 }
             }
@@ -1441,6 +1637,7 @@ private fun ComposerBar(
     inputText: String,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
+    onOpenAttachMenu: () -> Unit,
     isRecording: Boolean,
     onToggleRecording: () -> Unit,
     studyModeEnabled: Boolean,
@@ -1481,6 +1678,23 @@ private fun ComposerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                // Left '+' button: pick image, take photo, attach file, or quick voice question
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(CircleShape)
+                        .background(if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6))
+                        .clickable { onOpenAttachMenu() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "添加图片/文件/拍照",
+                        tint = inkColor,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
                 // Single sleek mode capsule cycling: 陪学 -> 费曼 -> 普通
                 val modeActive = studyModeEnabled || feynmanModeEnabled
                 val modeLabel = when {

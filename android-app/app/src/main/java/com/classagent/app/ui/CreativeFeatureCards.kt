@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -264,6 +265,7 @@ fun WeeklyReportCardView(
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
+    onExport: (() -> Unit)? = null,
 ) {
     val cardBg = if (darkTheme) Color(0xFF1E293B) else Color.White
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
@@ -315,5 +317,19 @@ fun WeeklyReportCardView(
 
         HorizontalDivider(thickness = 0.5.dp, color = border)
         Text(entry.summaryNote, fontSize = 13.5.sp, color = inkColor, lineHeight = 20.sp)
+        if (onExport != null) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.10f))
+                    .clickable { onExport() }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Icon(Icons.Rounded.Share, contentDescription = "导出周报", tint = accentColor, modifier = Modifier.size(14.dp))
+                Text("导出 Markdown 周报", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+            }
+        }
     }
 }

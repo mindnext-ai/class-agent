@@ -218,7 +218,10 @@ fun InteractiveQuizCardView(
                                     color = if (selected) accentColor else subInkColor.copy(alpha = 0.45f),
                                     shape = CircleShape,
                                 )
-                                .background(if (selected) Color.White else Color.Transparent),
+                                .background(
+                                    if (selected) (if (darkTheme) Color(0xFF0F172A) else Color.White)
+                                    else Color.Transparent,
+                                ),
                         )
                         Text(
                             text = "${opt.key}. ${opt.label}",

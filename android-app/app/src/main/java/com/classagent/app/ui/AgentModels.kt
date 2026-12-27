@@ -23,6 +23,7 @@ sealed interface ChatEntry {
         override val id: String,
         val text: String,
         val timeLabel: String,
+        val attachmentLabel: String? = null,
     ) : ChatEntry
 
     data class AgentText(

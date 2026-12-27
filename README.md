@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续二）· 随堂小测支持按需出现「解释你的思路」开放输入框
+
+- **后端 (`server/app/api/v1/chat.py`)**：出题 JSON 协议新增可选字段 `open_prompt`，仅当题目涉及原理/设计/较难易混淆时由模型生成追问，简单记忆题留空保持极简。
+- **Android (`android-app/`)**：`QuizCard` 新增 `openPrompt` / `openAnswer`，`QuizModelsAndViews.kt` 仅在 `openPrompt` 非空时于提交按钮上方渲染多行思路输入框；提交后将用户思路同时写入汇总气泡与多轮 `historyTurns` 上下文，供模型点评判断依据。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器截图复核确认显示与交互正常。
+
 ### 2026-12-27（晚）· 豆包式沉浸渐进模糊 UI、SSE 流式打字机与 Intelligent UI 原生互动卡片体系
 
 - **视觉与交互重构 (`android-app/`)**：

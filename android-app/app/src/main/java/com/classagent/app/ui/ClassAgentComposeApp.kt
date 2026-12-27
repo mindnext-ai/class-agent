@@ -211,6 +211,9 @@ fun ClassAgentComposeApp(
                             appendLine("正确答案：${q.correctKey}；解析：${q.explanation}")
                             entry.selectedAnswers[q.id]?.let { appendLine("用户选择：$it") }
                         }
+                        if (entry.openAnswer.isNotBlank()) {
+                            appendLine("用户思路解释（${entry.openPrompt ?: "开放作答"}）：${entry.openAnswer}")
+                        }
                     }.trim()
                     ChatHistoryItem("assistant", detail)
                 }
@@ -526,15 +529,28 @@ fun ClassAgentComposeApp(
                                             feed[i] = entry.copy(selectedAnswers = updated)
                                         }
                                     },
+                                    onOpenAnswerChange = { text ->
+                                        val i = feed.indexOfFirst { it.id == entry.id }
+                                        if (i >= 0) {
+                                            feed[i] = entry.copy(openAnswer = text)
+                                        }
+                                    },
                                     onSubmit = {
                                         val i = feed.indexOfFirst { it.id == entry.id }
                                         if (i >= 0) {
                                             feed[i] = entry.copy(submitted = true)
                                             val answerSummary = entry.questions.joinToString("、") { q -> entry.selectedAnswers[q.id] ?: "-" }
+                                            val userBubbleText = buildString {
+                                                append("已完成「${entry.title}」答案：$answerSummary。")
+                                                if (entry.openAnswer.isNotBlank()) {
+                                                    append("\n我的思路：${entry.openAnswer.trim()}")
+                                                }
+                                                append("请批改。")
+                                            }
                                             feed.add(
                                                 ChatEntry.UserMessage(
                                                     id = "qa-${System.currentTimeMillis()}",
-                                                    text = "已完成「${entry.title}」答案：$answerSummary。请批改。",
+                                                    text = userBubbleText,
                                                     timeLabel = "现在",
                                                 ),
                                             )

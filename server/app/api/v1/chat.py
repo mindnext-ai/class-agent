@@ -124,10 +124,12 @@ def _normalize_quiz_payload(raw: dict[str, Any]) -> Optional[dict[str, Any]]:
             })
     if not normalized_qs:
         return None
+    open_prompt = str(raw.get("open_prompt", "")).strip()
     return {
         "title": str(raw.get("title", "随堂小测")).strip() or "随堂小测",
         "subtitle": str(raw.get("subtitle", f"共 {len(normalized_qs)} 题，全部作答后提交自动批改")).strip(),
         "questions": normalized_qs,
+        "open_prompt": open_prompt if open_prompt else None,
     }
 
 
@@ -234,6 +236,7 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                     "（例如上一轮在聊 Python，就必须出 Python 题，不要跑题）。\n"
                     "严格输出如下 JSON 对象（3 道高质量单选题）：\n"
                     '{"intro":"一句简短鼓励开场白","title":"主题 · 随堂小测","subtitle":"共 3 题，全部作答后提交自动批改",'
+                    '"open_prompt":"可选：仅当题目涉及原理/设计/较难易混淆时才填写一句简短追问（如：请用自己的话解释你选某题的原因），简单记忆题必须留空字符串",'
                     '"questions":[{"prompt":"题干","options":[{"key":"A","label":"选项A"},{"key":"B","label":"选项B"},'
                     '{"key":"C","label":"选项C"},{"key":"D","label":"选项D"}],"correct_key":"B","explanation":"简明解析"}]}'
                 )

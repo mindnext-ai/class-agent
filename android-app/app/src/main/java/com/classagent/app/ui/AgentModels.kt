@@ -50,6 +50,8 @@ sealed interface ChatEntry {
         val subtitle: String,
         val questions: List<QuizQuestion>,
         val selectedAnswers: Map<String, String> = emptyMap(),
+        val openPrompt: String? = null,
+        val openAnswer: String = "",
         val submitted: Boolean = false,
     ) : ChatEntry
 

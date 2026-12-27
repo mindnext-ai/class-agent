@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -23,6 +24,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -69,6 +72,7 @@ object QuizSampleData {
             id = id,
             title = "拉格朗日中值定理 · 随堂小测",
             subtitle = "共 3 题，全部作答后提交自动批改",
+            openPrompt = "选填：用自己的话解释为什么端点处不需要可导？",
             questions = listOf(
                 QuizQuestion(
                     id = "q1",
@@ -121,6 +125,7 @@ fun InteractiveQuizCardView(
     subInkColor: Color,
     accentColor: Color,
     onSelectOption: (questionId: String, optionKey: String) -> Unit,
+    onOpenAnswerChange: (String) -> Unit = {},
     onSubmit: () -> Unit,
 ) {
     val cardBg = if (darkTheme) Color(0xFF1E293B) else Color.White
@@ -223,6 +228,45 @@ fun InteractiveQuizCardView(
                             lineHeight = 19.sp,
                         )
                     }
+                }
+            }
+        }
+
+        // On-demand open-ended reasoning box (only shown for deeper / harder questions)
+        if (!entry.openPrompt.isNullOrBlank()) {
+            HorizontalDivider(thickness = 0.5.dp, color = border)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = entry.openPrompt,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = inkColor,
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (darkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC))
+                        .border(0.7.dp, border, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    if (entry.openAnswer.isEmpty()) {
+                        Text(
+                            text = if (entry.submitted) "未填写思路说明" else "写下你的思路或判断依据（选填）……",
+                            fontSize = 13.sp,
+                            color = subInkColor.copy(alpha = 0.72f),
+                        )
+                    }
+                    BasicTextField(
+                        value = entry.openAnswer,
+                        onValueChange = { if (!entry.submitted) onOpenAnswerChange(it) },
+                        enabled = !entry.submitted,
+                        textStyle = TextStyle(color = inkColor, fontSize = 13.5.sp, lineHeight = 19.sp),
+                        cursorBrush = SolidColor(accentColor),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp),
+                    )
                 }
             }
         }

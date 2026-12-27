@@ -255,11 +255,13 @@ object ClassAgentApiClient {
             }
         }
         if (questions.isEmpty()) return null
+        val openPrompt = if (json.isNull("open_prompt")) null else json.optString("open_prompt").takeIf { it.isNotBlank() }
         return ChatEntry.QuizCard(
             id = "quiz-ai-${System.currentTimeMillis()}",
             title = json.optString("title", "随堂小测"),
             subtitle = json.optString("subtitle", "共 ${questions.size} 题，全部作答后提交自动批改"),
             questions = questions,
+            openPrompt = openPrompt,
         )
     }
 }

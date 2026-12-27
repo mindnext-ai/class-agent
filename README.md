@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续四）· 顶部头像升级为四态联动动画头像
+
+- **四态头像资源 (`android-app/app/src/main/res/drawable/`)**：导入 `avatar_idle.png`（待机）、`avatar_thinking.png`（捧水晶球 · 思考中）、`avatar_typing.png`（戴耳机敲电脑 · 输入中）与 `avatar_listening.png`（听课中）。
+- **状态驱动动效 (`ClassAgentComposeApp.kt`)**：新增 `AgentAvatarState` 联动流式对话与录音状态，叠加 `Crossfade` 过渡、呼吸/敲键盘律动/水晶球脉动缩放与动态边框色及状态胶囊文案（`小研` / `思考中…` / `输入中…` / `听课中`）。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器（`PID: 8368`）截图复核确认显示与对齐正常。
+
 ### 2026-12-27（续三）· 本地持久化存储、陪学引导模式（Study Mode）与录音自动归档
 
 - **Android 本地持久化 (`AgentLocalStore.kt`)**：新增零依赖原子 JSON 持久化，自动保存并恢复灵魂设定（`soul`）、长期记忆（`memories`）、课堂档案（`archives`）、动作日志（`actionLogs`）、默契统计（采纳/撤销/忽略）、陪学模式开关与后端地址配置。

@@ -2,6 +2,13 @@ package com.classagent.app.ui
 
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -37,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +78,13 @@ import com.styropyr0.prismal.specular.PrismalSpecular
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private enum class AgentAvatarState {
+    IDLE,
+    THINKING,
+    TYPING,
+    RECORDING,
+}
+
 @Composable
 fun ClassAgentComposeApp(
     onRequestStartRecording: (onStarted: () -> Unit, onDenied: () -> Unit) -> Unit,
@@ -87,6 +102,7 @@ fun ClassAgentComposeApp(
     var enableHomeworkPrompt by remember { mutableStateOf(true) }
 
     var isRecording by remember { mutableStateOf(false) }
+    var agentAvatarState by remember { mutableStateOf(AgentAvatarState.IDLE) }
     var recordingSeconds by remember { mutableIntStateOf(0) }
     var showLiveSheet by remember { mutableStateOf(false) }
     var consentAccepted by remember { mutableStateOf(false) }
@@ -301,6 +317,7 @@ fun ClassAgentComposeApp(
 
         scope.launch {
             listState.animateScrollToItem(feed.lastIndex)
+            agentAvatarState = AgentAvatarState.THINKING
             try {
                 ClassAgentApiClient.streamChat(
                     question = q,
@@ -320,6 +337,7 @@ fun ClassAgentComposeApp(
                         }
                         is ChatStreamEvent.Delta -> {
                             receivedAny = true
+                            agentAvatarState = AgentAvatarState.TYPING
                             // Strip leading whitespace/newlines from first chunk; append immediately without blocking socket reader
                             val chunk = if (accumulated.isEmpty()) event.text.trimStart() else event.text
                             if (chunk.isNotEmpty()) {
@@ -331,6 +349,7 @@ fun ClassAgentComposeApp(
                             event.quizCard?.let { card ->
                                 receivedQuizCard = true
                                 receivedAny = true
+                                agentAvatarState = AgentAvatarState.TYPING
                                 if (accumulated.isNotEmpty()) {
                                     updateReply(accumulated)
                                 } else {
@@ -349,6 +368,7 @@ fun ClassAgentComposeApp(
                 }
             } finally {
                 // Guarantee the streaming cursor never hangs forever even if connection ends abruptly
+                agentAvatarState = AgentAvatarState.IDLE
                 if (!receivedAny && !receivedQuizCard) {
                     val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
                     timeLabel = "本地演示"
@@ -748,7 +768,67 @@ fun ClassAgentComposeApp(
                         }
                     }
 
-                    // Center: circular 3D AI avatar + overlapping clean white name pill
+                    // Center: state-driven animated mascot avatar + overlapping clean white name/status pill
+                    val effectiveAvatarState = if (isRecording && agentAvatarState == AgentAvatarState.IDLE) {
+                        AgentAvatarState.RECORDING
+                    } else {
+                        agentAvatarState
+                    }
+                    val avatarRes = when (effectiveAvatarState) {
+                        AgentAvatarState.IDLE -> R.drawable.avatar_idle
+                        AgentAvatarState.THINKING -> R.drawable.avatar_thinking
+                        AgentAvatarState.TYPING -> R.drawable.avatar_typing
+                        AgentAvatarState.RECORDING -> R.drawable.avatar_listening
+                    }
+                    val pillText = when (effectiveAvatarState) {
+                        AgentAvatarState.IDLE -> soul.agentName
+                        AgentAvatarState.THINKING -> "思考中…"
+                        AgentAvatarState.TYPING -> "输入中…"
+                        AgentAvatarState.RECORDING -> "听课中"
+                    }
+                    val inf = rememberInfiniteTransition(label = "avatar-motion")
+                    val bobY by inf.animateFloat(
+                        initialValue = 0f,
+                        targetValue = when (effectiveAvatarState) {
+                            AgentAvatarState.TYPING -> -2.2f
+                            AgentAvatarState.THINKING -> -1.4f
+                            else -> -0.6f
+                        },
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(
+                                durationMillis = when (effectiveAvatarState) {
+                                    AgentAvatarState.TYPING -> 320
+                                    AgentAvatarState.THINKING -> 900
+                                    else -> 1800
+                                },
+                                easing = FastOutSlowInEasing,
+                            ),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                        label = "avatar-bob",
+                    )
+                    val pulseScale by inf.animateFloat(
+                        initialValue = 1.0f,
+                        targetValue = when (effectiveAvatarState) {
+                            AgentAvatarState.THINKING -> 1.055f
+                            AgentAvatarState.RECORDING -> 1.045f
+                            AgentAvatarState.TYPING -> 1.025f
+                            AgentAvatarState.IDLE -> 1.015f
+                        },
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(
+                                durationMillis = when (effectiveAvatarState) {
+                                    AgentAvatarState.THINKING -> 800
+                                    AgentAvatarState.RECORDING -> 900
+                                    else -> 1800
+                                },
+                                easing = FastOutSlowInEasing,
+                            ),
+                            repeatMode = RepeatMode.Reverse,
+                        ),
+                        label = "avatar-scale",
+                    )
+
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -756,29 +836,45 @@ fun ClassAgentComposeApp(
                             .clickable { selectedTab = 2 },
                     ) {
                         Box(contentAlignment = Alignment.BottomCenter) {
-                            Image(
-                                painter = painterResource(id = R.drawable.agent_avatar),
-                                contentDescription = soul.agentName,
-                                contentScale = ContentScale.Crop,
+                            Box(
                                 modifier = Modifier
                                     .padding(bottom = 10.dp)
                                     .size(56.dp)
+                                    .graphicsLayer {
+                                        translationY = bobY * density
+                                        scaleX = pulseScale
+                                        scaleY = pulseScale
+                                    }
                                     .shadow(4.dp, CircleShape, clip = false)
                                     .clip(CircleShape)
-                                    .border(1.5.dp, Color.White, CircleShape),
-                            )
+                                    .background(Color.White)
+                                    .border(
+                                        width = if (effectiveAvatarState == AgentAvatarState.IDLE) 1.5.dp else 2.dp,
+                                        color = if (effectiveAvatarState == AgentAvatarState.IDLE) Color.White else accentColor.copy(alpha = 0.72f),
+                                        shape = CircleShape,
+                                    ),
+                            ) {
+                                Crossfade(targetState = avatarRes, animationSpec = tween(220), label = "avatar-swap") { resId ->
+                                    Image(
+                                        painter = painterResource(id = resId),
+                                        contentDescription = soul.agentName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
                             Box(
                                 modifier = Modifier
                                     .shadow(3.dp, RoundedCornerShape(999.dp))
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
-                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                                    .padding(horizontal = 11.dp, vertical = 2.dp),
                             ) {
                                 Text(
-                                    text = soul.agentName,
-                                    fontSize = 12.sp,
+                                    text = pillText,
+                                    fontSize = 11.5.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = inkColor,
+                                    color = if (effectiveAvatarState == AgentAvatarState.IDLE) inkColor else accentColor,
                                     maxLines = 1,
                                 )
                             }

@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -31,18 +34,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.data.BackendHealth
+import com.classagent.app.data.ChatHistoryItem
+import com.classagent.app.data.ChatStreamEvent
 import com.classagent.app.data.ClassAgentApiClient
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlass
@@ -80,6 +89,9 @@ fun ClassAgentComposeApp(
     var showLiveSheet by remember { mutableStateOf(false) }
     var consentAccepted by remember { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
+    var showSearchDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var isMuted by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
 
     val feed = remember { mutableStateListOf<ChatEntry>().apply { addAll(AgentSampleData.initialFeed()) } }
@@ -130,7 +142,11 @@ fun ClassAgentComposeApp(
     }
 
     val backdrop = rememberPrismalGlassLayer()
+    val contentBackdrop = rememberPrismalGlassLayer()
     val backdropPainter = remember(darkTheme) { AmbientBackdropPainter(darkTheme) }
+    val bgColor = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val inkColor = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
     val subInkColor = if (darkTheme) Color(0xB8E2E8F0) else Color(0xB8334155)
     val accentColor = if (darkTheme) Color(0xFF60A5FA) else Color(0xFF2563EB)
@@ -174,29 +190,120 @@ fun ClassAgentComposeApp(
         scope.launch { listState.animateScrollToItem(feed.lastIndex) }
     }
 
-    fun sendUserMessage() {
-        val q = inputText.trim()
+    fun sendUserMessage(overrideText: String? = null) {
+        val q = (overrideText ?: inputText).trim()
         if (q.isEmpty()) return
-        inputText = ""
+        if (overrideText == null) inputText = ""
+
+        // Capture multi-turn conversation history BEFORE appending the new turn
+        // Include FULL quiz questions, options, user answers, and wrong explanations so the Agent can explain accurately!
+        val historyTurns = feed.mapNotNull { entry ->
+            when (entry) {
+                is ChatEntry.UserMessage -> ChatHistoryItem("user", entry.text)
+                is ChatEntry.AgentText -> entry.text.removeSuffix("▍").takeIf { it.isNotBlank() }?.let { ChatHistoryItem("assistant", it) }
+                is ChatEntry.QuizCard -> {
+                    val detail = buildString {
+                        appendLine("已生成互动小测《${entry.title}》：")
+                        entry.questions.forEach { q ->
+                            appendLine("${q.index}. ${q.prompt}")
+                            val opts = q.options.joinToString(" | ") { "${it.key}.${it.label}" }
+                            appendLine("选项：$opts")
+                            appendLine("正确答案：${q.correctKey}；解析：${q.explanation}")
+                            entry.selectedAnswers[q.id]?.let { appendLine("用户选择：$it") }
+                        }
+                    }.trim()
+                    ChatHistoryItem("assistant", detail)
+                }
+                is ChatEntry.QuizResultCard -> {
+                    val detail = buildString {
+                        appendLine("已批改《${entry.title}》：得分 ${entry.correctCount}/${entry.totalCount}")
+                        entry.rows.forEach { r ->
+                            appendLine("第${r.index}题：用户选 ${r.userKey}，正确 ${r.correctKey}（${if (r.isCorrect) "正确" else "错误"}）")
+                        }
+                        if (entry.wrongExplanations.isNotEmpty()) {
+                            appendLine("错题详情：")
+                            entry.wrongExplanations.forEach { ex ->
+                                appendLine("第${ex.index}题 ${ex.prompt} -> 正确 ${ex.correctKey}.${ex.correctLabel}（用户选 ${ex.userKey}）；解析：${ex.detail}")
+                            }
+                        }
+                    }.trim()
+                    ChatHistoryItem("assistant", detail)
+                }
+                else -> null
+            }
+        }.takeLast(12)
+
         feed.add(ChatEntry.UserMessage("u-${System.currentTimeMillis()}", q, "现在"))
+        val replyId = "a-${System.currentTimeMillis()}"
+        var accumulated = ""
+        var timeLabel = "正在思考……"
+        var citationLabel: String? = null
+        var receivedAny = false
+        var receivedQuizCard = false
+        feed.add(ChatEntry.AgentText(replyId, "▍", timeLabel, null))
+
+        fun updateReply(displayText: String, label: String = timeLabel, citation: String? = citationLabel) {
+            val idx = feed.indexOfFirst { it.id == replyId }
+            if (idx >= 0) {
+                feed[idx] = ChatEntry.AgentText(replyId, displayText, label, citation)
+            }
+        }
+
         scope.launch {
             listState.animateScrollToItem(feed.lastIndex)
-            val remote = ClassAgentApiClient.sendChat(q, soul, memories.toList())
-            if (remote != null) {
-                backendHealth = BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${remote.model}")
-                feed.add(
-                    ChatEntry.AgentText(
-                        id = "a-${System.currentTimeMillis()}",
-                        text = remote.answer,
-                        timeLabel = if (remote.provider == "llm_strong") remote.model else "后端联调",
-                        citationLabel = remote.citationLabel,
-                    ),
-                )
-            } else {
-                val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
-                feed.add(ChatEntry.AgentText("a-${System.currentTimeMillis()}", reply, "本地演示", citation))
+            try {
+                ClassAgentApiClient.streamChat(q, soul, memories.toList(), historyTurns).collect { event ->
+                    when (event) {
+                        is ChatStreamEvent.Meta -> {
+                            timeLabel = if (event.provider == "llm_strong") event.model else "后端联调"
+                            citationLabel = event.citationLabel
+                            if (event.provider == "llm_strong") {
+                                backendHealth = BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${event.model}")
+                            }
+                        }
+                        is ChatStreamEvent.Delta -> {
+                            receivedAny = true
+                            // Strip leading whitespace/newlines from first chunk; append immediately without blocking socket reader
+                            val chunk = if (accumulated.isEmpty()) event.text.trimStart() else event.text
+                            if (chunk.isNotEmpty()) {
+                                accumulated += chunk
+                                updateReply("$accumulated▍")
+                            }
+                        }
+                        is ChatStreamEvent.UiCard -> {
+                            event.quizCard?.let { card ->
+                                receivedQuizCard = true
+                                receivedAny = true
+                                if (accumulated.isNotEmpty()) {
+                                    updateReply(accumulated)
+                                } else {
+                                    feed.removeAll { it.id == replyId }
+                                }
+                                feed.add(card)
+                                listState.animateScrollToItem(feed.lastIndex)
+                            }
+                        }
+                        is ChatStreamEvent.Done -> {
+                            if (accumulated.isNotEmpty()) {
+                                updateReply(accumulated)
+                            }
+                        }
+                    }
+                }
+            } finally {
+                // Guarantee the streaming cursor never hangs forever even if connection ends abruptly
+                if (!receivedAny && !receivedQuizCard) {
+                    val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
+                    timeLabel = "本地演示"
+                    citationLabel = citation
+                    updateReply(reply)
+                } else if (accumulated.isNotEmpty()) {
+                    updateReply(accumulated)
+                } else if (receivedQuizCard) {
+                    feed.removeAll { it.id == replyId }
+                }
+                listState.animateScrollToItem(feed.lastIndex)
             }
-            listState.animateScrollToItem(feed.lastIndex)
         }
     }
 
@@ -230,15 +337,9 @@ fun ClassAgentComposeApp(
             }
             "start_review" -> {
                 acceptedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已开始回顾", canUndo = false)
-                feed.add(
-                    ChatEntry.AgentText(
-                        id = "rev-msg-${System.currentTimeMillis()}",
-                        text = "先看关键原句：「若函数在闭区间连续、开区间可导，则至少存在一点导数等于平均变化率。」需要我出 2 道随堂巩固题吗？",
-                        timeLabel = "刚刚",
-                        citationLabel = "28:14",
-                    ),
-                )
+                feed[idx] = entry.copy(handledLabel = "已生成随堂小测", canUndo = false)
+                feed.add(QuizSampleData.lagrangeQuiz())
+                actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "发起随堂复习小测", "拉格朗日中值定理（3 题）"))
                 scope.launch { listState.animateScrollToItem(feed.lastIndex) }
             }
             "play_source" -> Toast.makeText(context, "将在接入精转音频后跳转 [42:18] 回听", Toast.LENGTH_SHORT).show()
@@ -254,6 +355,58 @@ fun ClassAgentComposeApp(
                 feed[idx] = entry.copy(handledLabel = "已阅", canUndo = false)
             }
         }
+    }
+
+    if (showSearchDialog) {
+        AlertDialog(
+            onDismissRequest = { showSearchDialog = false },
+            title = { Text("搜索对话与记忆") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (darkTheme) Color(0xFF334155) else Color(0xFFF1F5F9))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        if (searchQuery.isEmpty()) {
+                            Text("输入课程名、作业或知识点……", fontSize = 14.sp, color = subInkColor)
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = TextStyle(color = inkColor, fontSize = 14.sp),
+                            cursorBrush = SolidColor(accentColor),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    val q = searchQuery.trim()
+                    val matched = if (q.isEmpty()) memories.take(3).map { "记忆：${it.content}" }
+                    else buildList {
+                        feed.forEach { entry ->
+                            when (entry) {
+                                is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
+                                is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
+                                is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
+                                is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
+                                is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
+                            }
+                        }
+                        memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
+                    }
+                    if (matched.isEmpty()) {
+                        Text("未找到相关内容", fontSize = 13.sp, color = subInkColor)
+                    } else {
+                        matched.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor, maxLines = 2, overflow = TextOverflow.Ellipsis) }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showSearchDialog = false }) { Text("关闭") }
+            },
+        )
     }
 
     if (showConsentDialog) {
@@ -304,128 +457,126 @@ fun ClassAgentComposeApp(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Plain solid background (no orbs/ribbons)
-        Canvas(
+        // Layer 1: Recorded scrolling content layer (plain background + scrollable pages)
+        // EdgeProgressiveBlur & floating bottom dock sample THIS layer so cards/text
+        // visibly blur and fade underneath the status bar, header, and bottom dock.
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .prismalGlassLayer(backdrop),
+                .prismalGlassLayer(contentBackdrop),
         ) {
-            backdropPainter.draw(drawContext.canvas.nativeCanvas, size.width, size.height, density)
-        }
+            Canvas(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .prismalGlassLayer(backdrop),
+            ) {
+                backdropPainter.draw(drawContext.canvas.nativeCanvas, size.width, size.height, density)
+            }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-        ) {
             when (selectedTab) {
                 0 -> {
-                    // Top minimal Agent header
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(CircleShape)
-                                .background(accentColor.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "学习 Agent",
-                                tint = accentColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(soul.agentName, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = inkColor)
-                            Text(
-                                if (isRecording) "正在听课记录 · 可随时提问或打点"
-                                else "${soul.preset.label} · ${rapport.level}（${rapport.score} 分）· 记住 ${rapport.totalMemories} 件事",
-                                fontSize = 12.sp,
-                                color = if (isRecording) Color(0xFFDC2626) else subInkColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    // Expandable live recording capsule ("灵动条") while recording
-                    AnimatedVisibility(
-                        visible = isRecording,
-                        enter = fadeIn() + slideInVertically(),
-                        exit = fadeOut() + slideOutVertically(),
-                    ) {
-                        LiveRecordingBar(
-                            backdrop = backdrop,
-                            durationLabel = formatDuration(recordingSeconds),
-                            inkColor = inkColor,
-                            chromatic = chromatic,
-                            onExpand = { showLiveSheet = true },
-                            onMarkConfused = {
-                                val stamp = formatDuration(recordingSeconds)
-                                liveMarkers.add(0, "[$stamp] 没听懂 · 应用内")
-                                feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「没听懂」，课后我会自动帮你挑出这段重点。", "刚刚", stamp))
-                                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                            },
-                            onMarkImportant = {
-                                val stamp = formatDuration(recordingSeconds)
-                                liveMarkers.add(0, "[$stamp] 重要 · 应用内")
-                                feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「重要」，课后会优先归入重点清单。", "刚刚", stamp))
-                                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                            },
-                            onStop = { stopRecordingFlow() },
-                        )
-                    }
-
-                    // Main conversational feed with proactive Agent cards
+                    val chatTopPad = statusTop + if (isRecording) 144.dp else 94.dp
+                    val chatBottomPad = navBottom + 156.dp
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 16.dp),
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = chatTopPad,
+                            bottom = chatBottomPad,
+                        ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         items(feed, key = { it.id }) { entry ->
                             when (entry) {
                                 is ChatEntry.UserMessage -> UserBubble(entry, accentColor)
-                                is ChatEntry.AgentText -> AgentBubble(entry, backdrop, inkColor, subInkColor, accentColor, chromatic)
-                                is ChatEntry.ProactiveCard -> ProactiveCardView(
+                                is ChatEntry.AgentText -> AgentBubble(entry, backdrop, darkTheme, inkColor, subInkColor, accentColor, chromatic)
+                                is ChatEntry.ProactiveCard -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        text = entry.timeHint,
+                                        fontSize = 11.sp,
+                                        color = subInkColor.copy(alpha = 0.72f),
+                                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                                    )
+                                    ProactiveCardView(
+                                        entry = entry,
+                                        backdrop = backdrop,
+                                        darkTheme = darkTheme,
+                                        inkColor = inkColor,
+                                        subInkColor = subInkColor,
+                                        accentColor = accentColor,
+                                        onAction = { handleCardAction(entry, it) },
+                                        onUndo = {
+                                            val i = feed.indexOfFirst { it.id == entry.id }
+                                            if (i >= 0) feed[i] = entry.copy(handledLabel = null, canUndo = false)
+                                        },
+                                    )
+                                }
+                                is ChatEntry.QuizCard -> InteractiveQuizCardView(
                                     entry = entry,
-                                    backdrop = backdrop,
+                                    darkTheme = darkTheme,
                                     inkColor = inkColor,
                                     subInkColor = subInkColor,
                                     accentColor = accentColor,
-                                    chromatic = chromatic,
-                                    onAction = { handleCardAction(entry, it) },
-                                    onUndo = {
+                                    onSelectOption = { qId, optKey ->
                                         val i = feed.indexOfFirst { it.id == entry.id }
-                                        if (i >= 0) feed[i] = entry.copy(handledLabel = null, canUndo = false)
+                                        if (i >= 0) {
+                                            val updated = entry.selectedAnswers.toMutableMap().apply { put(qId, optKey) }
+                                            feed[i] = entry.copy(selectedAnswers = updated)
+                                        }
                                     },
+                                    onSubmit = {
+                                        val i = feed.indexOfFirst { it.id == entry.id }
+                                        if (i >= 0) {
+                                            feed[i] = entry.copy(submitted = true)
+                                            val answerSummary = entry.questions.joinToString("、") { q -> entry.selectedAnswers[q.id] ?: "-" }
+                                            feed.add(
+                                                ChatEntry.UserMessage(
+                                                    id = "qa-${System.currentTimeMillis()}",
+                                                    text = "已完成「${entry.title}」答案：$answerSummary。请批改。",
+                                                    timeLabel = "现在",
+                                                ),
+                                            )
+                                            val rows = entry.questions.map { q ->
+                                                val userKey = entry.selectedAnswers[q.id] ?: "-"
+                                                QuizGradingRow(q.index, userKey, q.correctKey, userKey == q.correctKey)
+                                            }
+                                            val wrongExplanations = entry.questions.mapNotNull { q ->
+                                                val userKey = entry.selectedAnswers[q.id] ?: "-"
+                                                if (userKey == q.correctKey) null
+                                                else {
+                                                    val correctLabel = q.options.firstOrNull { it.key == q.correctKey }?.label ?: ""
+                                                    QuizExplanation(q.index, q.prompt, userKey, q.correctKey, correctLabel, q.explanation)
+                                                }
+                                            }
+                                            val correctCount = rows.count { it.isCorrect }
+                                            feed.add(
+                                                ChatEntry.QuizResultCard(
+                                                    id = "qr-${System.currentTimeMillis()}",
+                                                    title = entry.title,
+                                                    correctCount = correctCount,
+                                                    totalCount = entry.questions.size,
+                                                    rows = rows,
+                                                    wrongExplanations = wrongExplanations,
+                                                ),
+                                            )
+                                            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "批改随堂小测", "${entry.title}：$correctCount/${entry.questions.size}"))
+                                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                                        }
+                                    },
+                                )
+                                is ChatEntry.QuizResultCard -> QuizGradingResultCardView(
+                                    entry = entry,
+                                    darkTheme = darkTheme,
+                                    inkColor = inkColor,
+                                    subInkColor = subInkColor,
+                                    accentColor = accentColor,
+                                    onAskFollowUp = { followUp -> sendUserMessage(followUp) },
                                 )
                             }
                         }
                     }
-
-                    // Bottom glass composer bar with right-side Classroom Recording button
-                    ComposerBar(
-                        backdrop = backdrop,
-                        inputText = inputText,
-                        onInputChange = { inputText = it },
-                        onSend = { sendUserMessage() },
-                        isRecording = isRecording,
-                        onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
-                        inkColor = inkColor,
-                        subInkColor = subInkColor,
-                        accentColor = accentColor,
-                        chromatic = chromatic,
-                    )
                 }
 
                 1 -> ArchivesTab(
@@ -435,6 +586,8 @@ fun ClassAgentComposeApp(
                     subInkColor = subInkColor,
                     accentColor = accentColor,
                     chromatic = chromatic,
+                    topPadding = statusTop + 24.dp,
+                    bottomPadding = navBottom + 104.dp,
                 )
 
                 else -> ProfileTab(
@@ -474,10 +627,212 @@ fun ClassAgentComposeApp(
                             undoneCount += 1
                         }
                     },
+                    topPadding = statusTop + 24.dp,
+                    bottomPadding = navBottom + 104.dp,
+                )
+            }
+        }
+
+        // Layer 2: Top progressive Gaussian blur + floating 3-part Agent header (Tab 0)
+        EdgeProgressiveBlur(
+            backdrop = contentBackdrop,
+            height = statusTop + if (selectedTab == 0 && isRecording) 156.dp else if (selectedTab == 0) 114.dp else 22.dp,
+            edgeColor = bgColor,
+            isTop = true,
+            blurRadiusDp = 18.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
+
+        if (selectedTab == 0) {
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .statusBarsPadding(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                ) {
+                    // Left: circular liquid-glass Search button
+                    PrismalGlassSurface(
+                        backdrop = contentBackdrop,
+                        onClick = { showSearchDialog = true },
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .size(44.dp),
+                        shape = { PrismalRoundedRectangle(22.dp) },
+                        blurRadius = 10.dp,
+                        tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                        tintAlpha = if (darkTheme) 0.72f else 0.70f,
+                        chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = "搜索",
+                                tint = inkColor,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+
+                    // Center: circular 3D AI avatar + overlapping clean white name pill
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .clickable { selectedTab = 2 },
+                    ) {
+                        Box(contentAlignment = Alignment.BottomCenter) {
+                            Image(
+                                painter = painterResource(id = R.drawable.agent_avatar),
+                                contentDescription = soul.agentName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .padding(bottom = 10.dp)
+                                    .size(56.dp)
+                                    .shadow(4.dp, CircleShape, clip = false)
+                                    .clip(CircleShape)
+                                    .border(1.5.dp, Color.White, CircleShape),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .shadow(3.dp, RoundedCornerShape(999.dp))
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
+                                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                            ) {
+                                Text(
+                                    text = soul.agentName,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = inkColor,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+
+                    // Right: dual-icon liquid-glass capsule (Soul/Memory + Mute/Focus)
+                    PrismalGlassSurface(
+                        backdrop = contentBackdrop,
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .height(44.dp),
+                        shape = { PrismalRoundedRectangle(22.dp) },
+                        blurRadius = 10.dp,
+                        tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                        tintAlpha = if (darkTheme) 0.72f else 0.70f,
+                        chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable { selectedTab = 2 },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = "灵魂与记忆",
+                                    tint = inkColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        isMuted = !isMuted
+                                        Toast.makeText(
+                                            context,
+                                            if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (isMuted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = if (isMuted) "已静音" else "声音提醒",
+                                    tint = if (isMuted) subInkColor else inkColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = isRecording,
+                    enter = fadeIn() + slideInVertically(),
+                    exit = fadeOut() + slideOutVertically(),
+                ) {
+                    LiveRecordingBar(
+                        backdrop = contentBackdrop,
+                        durationLabel = formatDuration(recordingSeconds),
+                        inkColor = inkColor,
+                        chromatic = chromatic,
+                        onExpand = { showLiveSheet = true },
+                        onMarkConfused = {
+                            val stamp = formatDuration(recordingSeconds)
+                            liveMarkers.add(0, "[$stamp] 没听懂 · 应用内")
+                            feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「没听懂」，课后我会自动帮你挑出这段重点。", "刚刚", stamp))
+                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                        },
+                        onMarkImportant = {
+                            val stamp = formatDuration(recordingSeconds)
+                            liveMarkers.add(0, "[$stamp] 重要 · 应用内")
+                            feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「重要」，课后会优先归入重点清单。", "刚刚", stamp))
+                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                        },
+                        onStop = { stopRecordingFlow() },
+                    )
+                }
+            }
+        }
+
+        // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
+        EdgeProgressiveBlur(
+            backdrop = contentBackdrop,
+            height = navBottom + if (selectedTab == 0) 176.dp else 118.dp,
+            edgeColor = bgColor,
+            isTop = false,
+            blurRadiusDp = 22.dp,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
+            if (selectedTab == 0) {
+                ComposerBar(
+                    backdrop = contentBackdrop,
+                    darkTheme = darkTheme,
+                    inputText = inputText,
+                    onInputChange = { inputText = it },
+                    onSend = { sendUserMessage() },
+                    isRecording = isRecording,
+                    onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
+                    inkColor = inkColor,
+                    subInkColor = subInkColor,
+                    accentColor = accentColor,
+                    chromatic = chromatic,
                 )
             }
 
-            // Minimal 3-Tab PrismalGlassBottomTabs (对话 / 课堂档案 / 我的)
             val tabIcons = remember {
                 listOf(Icons.Rounded.ChatBubbleOutline, Icons.Rounded.FolderOpen, Icons.Rounded.PersonOutline)
             }
@@ -485,21 +840,20 @@ fun ClassAgentComposeApp(
 
             Box(
                 modifier = Modifier
-                    .navigationBarsPadding()
                     .padding(horizontal = 24.dp, vertical = 10.dp)
                     .fillMaxWidth(),
             ) {
                 PrismalGlassBottomTabs(
                     selectedTabIndex = { selectedTab },
                     onTabSelected = { selectedTab = it },
-                    backdrop = backdrop,
+                    backdrop = contentBackdrop,
                     tabsCount = tabLabels.size,
                     tintDropletContent = true,
                     dropletContentTint = accentColor,
                     specular = { PrismalSpecular.Ambient },
-                    blurRadius = 3.dp,
-                    refractionHeight = 14.dp,
-                    refractionAmount = 24.dp,
+                    blurRadius = 6.dp,
+                    refractionHeight = 16.dp,
+                    refractionAmount = 26.dp,
                     dropletChromaticAberration = if (chromaticEnabled) 0.45f else 0f,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -577,56 +931,54 @@ private fun LiveRecordingBar(
 private fun ProactiveCardView(
     entry: ChatEntry.ProactiveCard,
     backdrop: PrismalBackdrop,
+    darkTheme: Boolean,
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
-    chromatic: Float,
     onAction: (AgentCardAction) -> Unit,
     onUndo: () -> Unit,
 ) {
-    val badgeColor = when (entry.kind) {
-        AgentCardKind.DAILY_BRIEF -> accentColor
-        AgentCardKind.HOMEWORK_ALERT -> Color(0xFFDC2626)
-        AgentCardKind.REVIEW_REMINDER -> Color(0xFFD97706)
-        AgentCardKind.CLASS_SUMMARY -> Color(0xFF059669)
-    }
+    // Strict dual-tone design: neutral frosted-gray card surface + single accent blue for emphasis.
+    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+    val chipPrimaryBg = accentColor.copy(alpha = if (darkTheme) 0.20f else 0.10f)
+    val chipNeutralBg = if (darkTheme) Color(0xFF334155) else Color.White
 
-    PrismalGlassSurface(
-        backdrop = backdrop,
-        modifier = Modifier.fillMaxWidth(),
-        shape = { PrismalRoundedRectangle(22.dp) },
-        blurRadius = 4.dp,
-        refractionHeightPx = 18f,
-        refractionAmountPx = 30f,
-        chromaticAberration = chromatic,
-        tint = badgeColor,
-        tintAlpha = 0.06f,
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(22.dp))
+            .background(cardBg)
+            .border(0.5.dp, hairline, RoundedCornerShape(22.dp)),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .background(badgeColor.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
-                ) {
-                    Text(entry.badge, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = badgeColor)
-                }
-                Spacer(Modifier.weight(1f))
-                Text(entry.timeHint, fontSize = 11.sp, color = subInkColor)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = subInkColor,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = "主动推送 · ${entry.badge}",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = subInkColor,
+                )
             }
-            Text(entry.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor, lineHeight = 21.sp)
-            Text(entry.body, fontSize = 13.sp, color = subInkColor, lineHeight = 19.sp)
+            Text(entry.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor, lineHeight = 22.sp)
+            Text(entry.body, fontSize = 14.sp, color = inkColor.copy(alpha = 0.84f), lineHeight = 21.sp)
 
             if (entry.handledLabel != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = Color(0xFF059669), modifier = Modifier.size(16.dp))
-                    Text(entry.handledLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = Color(0xFF059669))
+                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
+                    Text(entry.handledLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = accentColor)
                     if (entry.canUndo) {
                         Text(
                             "撤销",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = accentColor,
+                            color = subInkColor,
                             modifier = Modifier.clickable { onUndo() },
                         )
                     }
@@ -639,23 +991,23 @@ private fun ProactiveCardView(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     entry.actions.forEach { action ->
-                        PrismalGlassButton(
-                            onClick = { onAction(action) },
-                            backdrop = backdrop,
-                            height = 36.dp,
-                            blurRadius = 2.dp,
-                            refractionHeight = 10.dp,
-                            refractionAmount = 16.dp,
-                            tint = if (action.isPrimary) badgeColor else Color.Unspecified,
-                            tintAlpha = if (action.isPrimary) 0.16f else 0f,
-                            specular = { PrismalSpecular.Ambient },
-                            contentPadding = PaddingValues(horizontal = 14.dp),
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (action.isPrimary) chipPrimaryBg else chipNeutralBg)
+                                .border(
+                                    0.5.dp,
+                                    if (action.isPrimary) accentColor.copy(alpha = 0.14f) else hairline,
+                                    RoundedCornerShape(999.dp),
+                                )
+                                .clickable { onAction(action) }
+                                .padding(horizontal = 14.dp, vertical = 7.dp),
                         ) {
                             Text(
                                 action.label,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 fontWeight = if (action.isPrimary) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (action.isPrimary) badgeColor else inkColor,
+                                color = if (action.isPrimary) accentColor else inkColor,
                             )
                         }
                     }
@@ -670,12 +1022,12 @@ private fun UserBubble(entry: ChatEntry.UserMessage, accentColor: Color) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Box(
             modifier = Modifier
-                .widthIn(max = 280.dp)
+                .widthIn(max = 304.dp)
                 .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
                 .background(accentColor)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         ) {
-            Text(entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 20.sp)
+            Text(entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
         }
     }
 }
@@ -684,21 +1036,38 @@ private fun UserBubble(entry: ChatEntry.UserMessage, accentColor: Color) {
 private fun AgentBubble(
     entry: ChatEntry.AgentText,
     backdrop: PrismalBackdrop,
+    darkTheme: Boolean,
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
     chromatic: Float,
 ) {
+    val bubbleBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+    // Match Doubao / Muse: rich, multi-line, or code/UI-card replies expand full content width
+    // so cards & code blocks breathe comfortably; short 1-line replies wrap naturally.
+    val isRichOrLong = entry.text.contains("```") || entry.text.contains('\n') || entry.text.length > 26
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-        PrismalGlassSurface(
-            backdrop = backdrop,
-            modifier = Modifier.widthIn(max = 300.dp),
-            shape = { PrismalRoundedRectangle(18.dp) },
-            blurRadius = 3.dp,
-            chromaticAberration = chromatic,
+        Box(
+            modifier = Modifier
+                .then(if (isRichOrLong) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                .clip(RoundedCornerShape(20.dp))
+                .background(bubbleBg)
+                .border(0.5.dp, hairline, RoundedCornerShape(20.dp))
+                .padding(
+                    horizontal = if (isRichOrLong) 16.dp else 14.dp,
+                    vertical = if (isRichOrLong) 14.dp else 11.dp,
+                ),
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(entry.text, color = inkColor, fontSize = 14.sp, lineHeight = 20.sp)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                MarkdownText(
+                    markdown = entry.text,
+                    textColor = inkColor,
+                    accentColor = accentColor,
+                    darkTheme = darkTheme,
+                    fontSize = 14.sp,
+                    lineHeight = 22.sp,
+                )
                 if (entry.citationLabel != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
@@ -713,6 +1082,7 @@ private fun AgentBubble(
 @Composable
 private fun ComposerBar(
     backdrop: PrismalBackdrop,
+    darkTheme: Boolean,
     inputText: String,
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
@@ -723,21 +1093,28 @@ private fun ComposerBar(
     accentColor: Color,
     chromatic: Float,
 ) {
+    val barTint = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val barBorder = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        // Heavy-blur composer pill so scrolling text dissolves cleanly instead of bleeding through
         PrismalGlassSurface(
             backdrop = backdrop,
             modifier = Modifier
                 .weight(1f)
-                .height(48.dp),
-            shape = { PrismalRoundedRectangle(24.dp) },
-            blurRadius = 3.dp,
-            chromaticAberration = chromatic,
+                .height(50.dp)
+                .border(0.5.dp, barBorder, RoundedCornerShape(25.dp)),
+            shape = { PrismalRoundedRectangle(25.dp) },
+            blurRadius = 28.dp,
+            tint = barTint,
+            tintAlpha = if (darkTheme) 0.84f else 0.82f,
+            chromaticAberration = 0f,
         ) {
             Row(
                 modifier = Modifier
@@ -747,13 +1124,13 @@ private fun ComposerBar(
             ) {
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (inputText.isEmpty()) {
-                        Text("问问 Agent 或安排今晚……", fontSize = 14.sp, color = subInkColor)
+                        Text("发消息或安排今晚……", fontSize = 15.sp, color = subInkColor)
                     }
                     BasicTextField(
                         value = inputText,
                         onValueChange = onInputChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = inkColor, fontSize = 14.sp),
+                        textStyle = TextStyle(color = inkColor, fontSize = 15.sp),
                         cursorBrush = SolidColor(accentColor),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -761,7 +1138,7 @@ private fun ComposerBar(
                 if (inputText.isNotBlank()) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(38.dp)
                             .clip(CircleShape)
                             .background(accentColor)
                             .clickable { onSend() },
@@ -769,55 +1146,52 @@ private fun ComposerBar(
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = "发送", tint = Color.White, modifier = Modifier.size(18.dp))
                     }
+                } else {
+                    // Clean inline classroom recording trigger inside composer pill
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(if (isRecording) accentColor.copy(alpha = 0.14f) else Color.Transparent)
+                            .clickable { onToggleRecording() }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
+                            contentDescription = if (isRecording) "结束录音" else "课堂录音",
+                            tint = if (isRecording) accentColor else inkColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Text(
+                            text = if (isRecording) "结束" else "录音",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (isRecording) accentColor else inkColor,
+                        )
+                    }
                 }
             }
-        }
-
-        // Right-side classroom recording capsule button
-        PrismalGlassButton(
-            onClick = onToggleRecording,
-            backdrop = backdrop,
-            height = 48.dp,
-            blurRadius = 3.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 22.dp,
-            chromaticAberration = chromatic,
-            tint = if (isRecording) Color(0xFFDC2626) else accentColor,
-            tintAlpha = if (isRecording) 0.18f else 0.12f,
-            specular = { PrismalSpecular.Ambient },
-            contentPadding = PaddingValues(horizontal = 14.dp),
-        ) {
-            Icon(
-                imageVector = if (isRecording) Icons.Rounded.Stop else Icons.Rounded.Mic,
-                contentDescription = if (isRecording) "结束录音" else "课堂录音",
-                tint = if (isRecording) Color(0xFFDC2626) else accentColor,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                if (isRecording) "结束" else "录音",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isRecording) Color(0xFFDC2626) else accentColor,
-            )
         }
     }
 }
 
 @Composable
-private fun ColumnScope.ArchivesTab(
+private fun ArchivesTab(
     archives: List<ClassArchiveItem>,
     backdrop: PrismalBackdrop,
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
     chromatic: Float,
+    topPadding: androidx.compose.ui.unit.Dp,
+    bottomPadding: androidx.compose.ui.unit.Dp,
 ) {
     Column(
         modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("课堂档案", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = inkColor)
@@ -848,7 +1222,7 @@ private fun ColumnScope.ArchivesTab(
 }
 
 @Composable
-private fun ColumnScope.ProfileTab(
+private fun ProfileTab(
     soul: AgentSoulConfig,
     backendHealth: BackendHealth,
     onRecheckBackend: () -> Unit,
@@ -874,13 +1248,14 @@ private fun ColumnScope.ProfileTab(
     onToggleDailyBrief: (Boolean) -> Unit,
     onToggleHomeworkPrompt: (Boolean) -> Unit,
     onUndoLog: (String) -> Unit,
+    topPadding: androidx.compose.ui.unit.Dp,
+    bottomPadding: androidx.compose.ui.unit.Dp,
 ) {
     Column(
         modifier = Modifier
-            .weight(1f)
-            .fillMaxWidth()
+            .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("我的", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = inkColor)

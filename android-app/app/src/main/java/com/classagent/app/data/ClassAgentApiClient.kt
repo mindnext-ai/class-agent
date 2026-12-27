@@ -1,8 +1,14 @@
 package com.classagent.app.data
 
 import com.classagent.app.ui.AgentSoulConfig
+import com.classagent.app.ui.ChatEntry
 import com.classagent.app.ui.MemoryItem
+import com.classagent.app.ui.QuizOption
+import com.classagent.app.ui.QuizQuestion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,6 +29,18 @@ data class BackendChatReply(
     val provider: String,
     val model: String,
 )
+
+data class ChatHistoryItem(
+    val role: String, // "user" | "assistant"
+    val content: String,
+)
+
+sealed interface ChatStreamEvent {
+    data class Meta(val provider: String, val model: String, val citationLabel: String?) : ChatStreamEvent
+    data class Delta(val text: String) : ChatStreamEvent
+    data class UiCard(val kind: String, val quizCard: ChatEntry.QuizCard?) : ChatStreamEvent
+    data object Done : ChatStreamEvent
+}
 
 /**
  * Lightweight zero-dependency HTTP client targeting FastAPI backend.
@@ -107,5 +125,141 @@ object ClassAgentApiClient {
         } catch (_: Exception) {
             null
         }
+    }
+
+    fun streamChat(
+        question: String,
+        soul: AgentSoulConfig,
+        memories: List<MemoryItem>,
+        history: List<ChatHistoryItem> = emptyList(),
+        baseUrl: String = DEFAULT_BASE_URL,
+    ): Flow<ChatStreamEvent> = flow {
+        var conn: HttpURLConnection? = null
+        try {
+            val payload = JSONObject().apply {
+                put("question", question)
+                put(
+                    "soul",
+                    JSONObject().apply {
+                        put("agent_name", soul.agentName)
+                        put("user_call_name", soul.userCallName)
+                        put("persona_preset", soul.preset.key)
+                        put("custom_prompt", soul.customPrompt)
+                    },
+                )
+                put(
+                    "memories",
+                    JSONArray().apply {
+                        memories.sortedByDescending { it.pinned }.take(10).forEach { put(it.content) }
+                    },
+                )
+                put(
+                    "history",
+                    JSONArray().apply {
+                        history.takeLast(12).forEach { turn ->
+                            put(
+                                JSONObject().apply {
+                                    put("role", turn.role)
+                                    put("content", turn.content.take(3800))
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+            conn = (URL("$baseUrl/agent/chat/stream").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 8000
+                readTimeout = 45000
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                setRequestProperty("Accept", "text/event-stream")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+            }
+            if (conn.responseCode !in 200..299) {
+                return@flow
+            }
+            BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
+                while (true) {
+                    val line = reader.readLine() ?: break
+                    if (!line.startsWith("data:")) continue
+                    val raw = line.removePrefix("data:").trim()
+                    if (raw.isEmpty()) continue
+                    val json = JSONObject(raw)
+                    when (json.optString("type")) {
+                        "meta" -> {
+                            val citation = if (json.isNull("citation_label")) null else json.optString("citation_label")
+                            emit(
+                                ChatStreamEvent.Meta(
+                                    provider = json.optString("provider", "llm_strong"),
+                                    model = json.optString("model", "agnes"),
+                                    citationLabel = citation,
+                                ),
+                            )
+                        }
+                        "delta" -> {
+                            val delta = json.optString("text", "")
+                            if (delta.isNotEmpty()) emit(ChatStreamEvent.Delta(delta))
+                        }
+                        "ui_card" -> {
+                            val kind = json.optString("kind", "")
+                            if (kind == "quiz") {
+                                val cardJson = json.optJSONObject("payload")
+                                val quizCard = cardJson?.let { parseQuizCard(it) }
+                                if (quizCard != null) {
+                                    emit(ChatStreamEvent.UiCard(kind, quizCard))
+                                }
+                            }
+                        }
+                        "done" -> {
+                            emit(ChatStreamEvent.Done)
+                            break
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Caller finalizes accumulated text and clears cursor cleanly.
+        } finally {
+            conn?.disconnect()
+        }
+    }.flowOn(Dispatchers.IO)
+
+    private fun parseQuizCard(json: JSONObject): ChatEntry.QuizCard? {
+        val qsArr = json.optJSONArray("questions") ?: return null
+        val questions = mutableListOf<QuizQuestion>()
+        for (i in 0 until qsArr.length()) {
+            val qObj = qsArr.optJSONObject(i) ?: continue
+            val optsArr = qObj.optJSONArray("options") ?: continue
+            val options = mutableListOf<QuizOption>()
+            for (j in 0 until optsArr.length()) {
+                val oObj = optsArr.optJSONObject(j) ?: continue
+                val key = oObj.optString("key", ('A' + j).toString())
+                val label = oObj.optString("label", "")
+                if (label.isNotEmpty()) options.add(QuizOption(key, label))
+            }
+            val prompt = qObj.optString("prompt", "")
+            if (prompt.isNotEmpty() && options.size >= 2) {
+                questions.add(
+                    QuizQuestion(
+                        id = qObj.optString("id", "q${i + 1}"),
+                        index = qObj.optInt("index", i + 1),
+                        prompt = prompt,
+                        options = options,
+                        correctKey = qObj.optString("correct_key", options.first().key),
+                        explanation = qObj.optString("explanation", "请结合定义与条件再核对一遍。"),
+                    ),
+                )
+            }
+        }
+        if (questions.isEmpty()) return null
+        return ChatEntry.QuizCard(
+            id = "quiz-ai-${System.currentTimeMillis()}",
+            title = json.optString("title", "随堂小测"),
+            subtitle = json.optString("subtitle", "共 ${questions.size} 题，全部作答后提交自动批改"),
+            questions = questions,
+        )
     }
 }

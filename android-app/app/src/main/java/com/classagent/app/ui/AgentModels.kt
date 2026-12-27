@@ -43,6 +43,24 @@ sealed interface ChatEntry {
         val handledLabel: String? = null,
         val canUndo: Boolean = false,
     ) : ChatEntry
+
+    data class QuizCard(
+        override val id: String,
+        val title: String,
+        val subtitle: String,
+        val questions: List<QuizQuestion>,
+        val selectedAnswers: Map<String, String> = emptyMap(),
+        val submitted: Boolean = false,
+    ) : ChatEntry
+
+    data class QuizResultCard(
+        override val id: String,
+        val title: String,
+        val correctCount: Int,
+        val totalCount: Int,
+        val rows: List<QuizGradingRow>,
+        val wrongExplanations: List<QuizExplanation>,
+    ) : ChatEntry
 }
 
 data class ClassArchiveItem(

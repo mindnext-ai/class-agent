@@ -1,0 +1,486 @@
+package com.classagent.app.ui
+
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private sealed interface MdBlock {
+    data class Heading(val level: Int, val text: String) : MdBlock
+    data class BulletItem(val text: String) : MdBlock
+    data class NumberedItem(val number: String, val text: String) : MdBlock
+    data class CodeBlock(val language: String, val code: String) : MdBlock
+    data class UiComponent(val json: String, val isClosed: Boolean) : MdBlock
+    data class Paragraph(val text: String) : MdBlock
+}
+
+private val NUMBERED_RE = Regex("""^(\d+)\.\s+(.*)$""")
+private val HEADING_RE = Regex("""^(#{1,3})\s+(.*)$""")
+private val BULLET_RE = Regex("""^[-*•]\s+(.*)$""")
+private val CODE_KEYWORDS = setOf(
+    "def", "return", "if", "else", "elif", "for", "in", "while", "break", "continue",
+    "import", "from", "as", "class", "try", "except", "finally", "with", "lambda",
+    "pass", "raise", "and", "or", "not", "is", "True", "False", "None", "print",
+    "fun", "val", "var", "const", "let", "function", "int", "float", "str", "list", "dict",
+)
+
+/**
+ * Lightweight, streaming-safe Markdown renderer for Agent chat bubbles & quiz prompts.
+ * Handles headings, bold (**text**), inline code (`code`), bullet & numbered lists
+ * with hanging indents, and ChatGPT-style code blocks with language header, copy button,
+ * and syntax highlighting.
+ */
+@Composable
+fun MarkdownText(
+    markdown: String,
+    textColor: Color,
+    accentColor: Color,
+    darkTheme: Boolean,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = 14.sp,
+    lineHeight: TextUnit = 22.sp,
+) {
+    val hasCursor = markdown.endsWith("▍")
+    val cleanInput = if (hasCursor) markdown.removeSuffix("▍") else markdown
+    val blocks = parseMarkdownBlocks(cleanInput)
+    val inlineCodeBg = if (darkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        blocks.forEachIndexed { index, block ->
+            val appendCursor = hasCursor && index == blocks.lastIndex
+            when (block) {
+                is MdBlock.Heading -> {
+                    val hSize = when (block.level) {
+                        1 -> 16.sp
+                        2 -> 15.sp
+                        else -> 14.5.sp
+                    }
+                    Text(
+                        text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg, FontWeight.SemiBold),
+                        color = textColor,
+                        fontSize = hSize,
+                        fontWeight = FontWeight.SemiBold,
+                        lineHeight = lineHeight,
+                    )
+                }
+
+                is MdBlock.BulletItem -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = "•",
+                            color = textColor.copy(alpha = 0.65f),
+                            fontSize = fontSize,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = lineHeight,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
+                            color = textColor,
+                            fontSize = fontSize,
+                            lineHeight = lineHeight,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                is MdBlock.NumberedItem -> {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = "${block.number}.",
+                            color = textColor.copy(alpha = 0.75f),
+                            fontSize = fontSize,
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = lineHeight,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
+                            color = textColor,
+                            fontSize = fontSize,
+                            lineHeight = lineHeight,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+
+                is MdBlock.CodeBlock -> {
+                    StyledCodeBlockCard(
+                        language = block.language,
+                        code = if (appendCursor) "${block.code}▍" else block.code,
+                        rawCodeToCopy = block.code,
+                        darkTheme = darkTheme,
+                        textColor = textColor,
+                        accentColor = accentColor,
+                    )
+                }
+
+                is MdBlock.UiComponent -> {
+                    IntelligentUiBlockView(
+                        jsonText = block.json,
+                        textColor = textColor,
+                        accentColor = accentColor,
+                        darkTheme = darkTheme,
+                        isStreamingUnclosed = !block.isClosed,
+                    )
+                }
+
+                is MdBlock.Paragraph -> {
+                    Text(
+                        text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
+                        color = textColor,
+                        fontSize = fontSize,
+                        lineHeight = lineHeight,
+                    )
+                }
+            }
+        }
+        if (blocks.isEmpty() && hasCursor) {
+            Text(
+                text = "▍",
+                color = textColor,
+                fontSize = fontSize,
+                lineHeight = lineHeight,
+            )
+        }
+    }
+}
+
+@Composable
+private fun StyledCodeBlockCard(
+    language: String,
+    code: String,
+    rawCodeToCopy: String,
+    darkTheme: Boolean,
+    textColor: Color,
+    accentColor: Color,
+) {
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val cardBg = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6)
+    val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
+    val headerInk = if (darkTheme) Color(0xFFCBD5E1) else Color(0xFF4B5563)
+    val displayLang = when (language.lowercase()) {
+        "py", "python" -> "Python"
+        "kt", "kotlin" -> "Kotlin"
+        "js", "javascript" -> "JavaScript"
+        "ts", "typescript" -> "TypeScript"
+        "sql" -> "SQL"
+        "c", "cpp", "c++" -> language.uppercase()
+        "" -> "Code"
+        else -> language.replaceFirstChar { it.uppercase() }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardBg)
+            .border(0.6.dp, border, RoundedCornerShape(14.dp)),
+    ) {
+        // Header bar matching ChatGPT clean code card: </> Python ... Copy
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Code,
+                contentDescription = null,
+                tint = headerInk,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = displayLang,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = headerInk,
+            )
+            Spacer(Modifier.weight(1f))
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable {
+                        clipboard.setText(AnnotatedString(rawCodeToCopy))
+                        Toast.makeText(context, "已复制代码", Toast.LENGTH_SHORT).show()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.ContentCopy,
+                    contentDescription = "复制代码",
+                    tint = headerInk,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = "复制",
+                    fontSize = 11.5.sp,
+                    color = headerInk,
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
+        ) {
+            Text(
+                text = highlightCode(code, textColor, accentColor, darkTheme),
+                fontSize = 12.5.sp,
+                fontFamily = FontFamily.Monospace,
+                lineHeight = 19.sp,
+            )
+        }
+    }
+}
+
+private fun highlightCode(
+    code: String,
+    textColor: Color,
+    accentColor: Color,
+    darkTheme: Boolean,
+): AnnotatedString = buildAnnotatedString {
+    val keywordColor = if (darkTheme) Color(0xFF93C5FD) else accentColor
+    val commentColor = if (darkTheme) Color(0xFF64748B) else Color(0xFF9CA3AF)
+    val stringColor = if (darkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val numberColor = if (darkTheme) Color(0xFFBFDBFE) else Color(0xFF1D4ED8)
+
+    var i = 0
+    val n = code.length
+    while (i < n) {
+        val c = code[i]
+        // Single-line comment (# or //)
+        if (c == '#' || (c == '/' && i + 1 < n && code[i + 1] == '/')) {
+            val end = code.indexOf('\n', startIndex = i).let { if (it == -1) n else it }
+            pushStyle(SpanStyle(color = commentColor))
+            append(code.substring(i, end))
+            pop()
+            i = end
+            continue
+        }
+        // String literal ('...' or "...")
+        if (c == '\'' || c == '"') {
+            var end = i + 1
+            while (end < n && code[end] != c) {
+                if (code[end] == '\\' && end + 1 < n) end += 2 else end += 1
+            }
+            if (end < n) end += 1
+            pushStyle(SpanStyle(color = stringColor, fontWeight = FontWeight.Medium))
+            append(code.substring(i, end))
+            pop()
+            i = end
+            continue
+        }
+        // Number literal
+        if (c.isDigit() && (i == 0 || !code[i - 1].isLetterOrDigit())) {
+            var end = i + 1
+            while (end < n && (code[end].isDigit() || code[end] == '.')) end += 1
+            pushStyle(SpanStyle(color = numberColor))
+            append(code.substring(i, end))
+            pop()
+            i = end
+            continue
+        }
+        // Identifier / keyword
+        if (c.isLetter() || c == '_') {
+            var end = i + 1
+            while (end < n && (code[end].isLetterOrDigit() || code[end] == '_')) end += 1
+            val word = code.substring(i, end)
+            if (word in CODE_KEYWORDS) {
+                pushStyle(SpanStyle(color = keywordColor, fontWeight = FontWeight.SemiBold))
+                append(word)
+                pop()
+            } else {
+                pushStyle(SpanStyle(color = textColor))
+                append(word)
+                pop()
+            }
+            i = end
+            continue
+        }
+        pushStyle(SpanStyle(color = textColor))
+        append(c)
+        pop()
+        i += 1
+    }
+}
+
+private fun parseMarkdownBlocks(input: String): List<MdBlock> {
+    val lines = input.replace("\r\n", "\n").split("\n")
+    val result = mutableListOf<MdBlock>()
+    val paragraphBuf = mutableListOf<String>()
+    var inCodeBlock = false
+    var currentLang = ""
+    val codeBuf = mutableListOf<String>()
+
+    fun flushParagraph() {
+        if (paragraphBuf.isNotEmpty()) {
+            result.add(MdBlock.Paragraph(paragraphBuf.joinToString("\n")))
+            paragraphBuf.clear()
+        }
+    }
+
+    for (rawLine in lines) {
+        val trimmed = rawLine.trim()
+        if (trimmed.startsWith("```")) {
+            if (inCodeBlock) {
+                if (currentLang.lowercase() == "ui") {
+                    result.add(MdBlock.UiComponent(codeBuf.joinToString("\n"), isClosed = true))
+                } else {
+                    result.add(MdBlock.CodeBlock(currentLang, codeBuf.joinToString("\n")))
+                }
+                codeBuf.clear()
+                currentLang = ""
+                inCodeBlock = false
+            } else {
+                flushParagraph()
+                currentLang = trimmed.removePrefix("```").trim()
+                inCodeBlock = true
+            }
+            continue
+        }
+        if (inCodeBlock) {
+            codeBuf.add(rawLine)
+            continue
+        }
+        if (trimmed.isEmpty()) {
+            flushParagraph()
+            continue
+        }
+        HEADING_RE.matchEntire(trimmed)?.let { m ->
+            flushParagraph()
+            result.add(MdBlock.Heading(m.groupValues[1].length, m.groupValues[2]))
+            continue
+        }
+        BULLET_RE.matchEntire(trimmed)?.let { m ->
+            flushParagraph()
+            result.add(MdBlock.BulletItem(m.groupValues[1]))
+            continue
+        }
+        NUMBERED_RE.matchEntire(trimmed)?.let { m ->
+            flushParagraph()
+            result.add(MdBlock.NumberedItem(m.groupValues[1], m.groupValues[2]))
+            continue
+        }
+        paragraphBuf.add(rawLine.trimEnd())
+    }
+
+    if (inCodeBlock) {
+        if (currentLang.lowercase() == "ui") {
+            result.add(MdBlock.UiComponent(codeBuf.joinToString("\n"), isClosed = false))
+        } else if (codeBuf.isNotEmpty()) {
+            result.add(MdBlock.CodeBlock(currentLang, codeBuf.joinToString("\n")))
+        }
+    } else {
+        flushParagraph()
+    }
+    return result
+}
+
+private fun buildInlineAnnotated(
+    text: String,
+    appendCursor: Boolean,
+    textColor: Color,
+    accentColor: Color,
+    inlineCodeBg: Color,
+    baseWeight: FontWeight = FontWeight.Normal,
+): AnnotatedString = buildAnnotatedString {
+    var i = 0
+    val n = text.length
+    while (i < n) {
+        // Bold **...** (also cleanly handles unclosed ** during streaming)
+        if (i + 1 < n && text[i] == '*' && text[i + 1] == '*') {
+            val end = text.indexOf("**", startIndex = i + 2)
+            if (end != -1) {
+                val content = text.substring(i + 2, end)
+                pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
+                append(content)
+                pop()
+                i = end + 2
+                continue
+            } else {
+                pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
+                append(text.substring(i + 2))
+                pop()
+                break
+            }
+        }
+        // Inline code `...`
+        if (text[i] == '`') {
+            val end = text.indexOf('`', startIndex = i + 1)
+            if (end != -1) {
+                val content = text.substring(i + 1, end)
+                pushStyle(
+                    SpanStyle(
+                        fontFamily = FontFamily.Monospace,
+                        background = inlineCodeBg,
+                        fontSize = 13.sp,
+                        color = accentColor,
+                    ),
+                )
+                append(" $content ")
+                pop()
+                i = end + 1
+                continue
+            }
+        }
+        if (baseWeight != FontWeight.Normal) {
+            pushStyle(SpanStyle(fontWeight = baseWeight))
+            append(text[i])
+            pop()
+        } else {
+            append(text[i])
+        }
+        i += 1
+    }
+    if (appendCursor) {
+        append("▍")
+    }
+}

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
-from typing import Optional
+from collections.abc import AsyncIterator
+import json
+import re
+from typing import Any, Optional
 
 from fastapi import APIRouter
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
@@ -10,6 +14,16 @@ from app.providers.registry import get_providers
 from app.services.persona import build_soul_system_prompt
 
 router = APIRouter(prefix="/agent", tags=["agent-chat"])
+
+_QUIZ_INTENT_RE = re.compile(
+    r"(选择题|出题|出一套|来几道|出几道|测试一下|测一下|考考我|随堂测|小测|quiz|测验|练习题|刷题|巩固题|出个题)",
+    re.IGNORECASE,
+)
+
+
+class ChatHistoryTurn(BaseModel):
+    role: str = Field(pattern="^(user|assistant)$")
+    content: str = Field(min_length=1, max_length=4000)
 
 
 class ChatSoulInput(BaseModel):
@@ -23,6 +37,7 @@ class AgentChatRequest(BaseModel):
     question: str = Field(min_length=1, max_length=2000)
     soul: ChatSoulInput = Field(default_factory=ChatSoulInput)
     memories: list[str] = Field(default_factory=list)
+    history: list[ChatHistoryTurn] = Field(default_factory=list)
 
 
 class AgentChatResponse(BaseModel):
@@ -66,6 +81,56 @@ def _local_persona_reply(req: AgentChatRequest) -> AgentChatResponse:
     )
 
 
+def _wants_interactive_quiz(question: str) -> bool:
+    return bool(_QUIZ_INTENT_RE.search(question))
+
+
+def _history_dicts(history: list[ChatHistoryTurn]) -> list[dict[str, str]]:
+    return [{"role": t.role, "content": t.content} for t in history[-12:]]
+
+
+def _normalize_quiz_payload(raw: dict[str, Any]) -> Optional[dict[str, Any]]:
+    raw_qs = raw.get("questions")
+    if not isinstance(raw_qs, list) or not raw_qs:
+        return None
+    normalized_qs: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_qs[:5], start=1):
+        if not isinstance(item, dict):
+            continue
+        prompt = str(item.get("prompt", "")).strip()
+        options_raw = item.get("options") or []
+        options: list[dict[str, str]] = []
+        for opt_idx, opt in enumerate(options_raw[:4]):
+            default_key = chr(ord("A") + opt_idx)
+            if isinstance(opt, dict):
+                key = str(opt.get("key", default_key)).strip()[:1].upper() or default_key
+                label = str(opt.get("label", "")).strip()
+            else:
+                key = default_key
+                label = str(opt).strip()
+            if label:
+                options.append({"key": key, "label": label})
+        correct_key = str(item.get("correct_key", "A")).strip()[:1].upper()
+        if correct_key not in {o["key"] for o in options} and options:
+            correct_key = options[0]["key"]
+        if prompt and len(options) >= 2:
+            normalized_qs.append({
+                "id": f"q{idx}",
+                "index": idx,
+                "prompt": prompt,
+                "options": options,
+                "correct_key": correct_key,
+                "explanation": str(item.get("explanation", "请结合定义与条件再核对一遍。")).strip(),
+            })
+    if not normalized_qs:
+        return None
+    return {
+        "title": str(raw.get("title", "随堂小测")).strip() or "随堂小测",
+        "subtitle": str(raw.get("subtitle", f"共 {len(normalized_qs)} 题，全部作答后提交自动批改")).strip(),
+        "questions": normalized_qs,
+    }
+
+
 @router.post("/chat", response_model=AgentChatResponse)
 async def agent_chat(payload: AgentChatRequest) -> AgentChatResponse:
     settings = get_settings()
@@ -82,6 +147,7 @@ async def agent_chat(payload: AgentChatRequest) -> AgentChatResponse:
             answer = await providers.llm_strong.chat_text(
                 system_prompt=system_prompt,
                 user_prompt=payload.question,
+                history=_history_dicts(payload.history),
                 temperature=0.4,
             )
             return AgentChatResponse(
@@ -93,3 +159,151 @@ async def agent_chat(payload: AgentChatRequest) -> AgentChatResponse:
         except Exception:
             pass
     return _local_persona_reply(payload)
+
+
+def _sse_line(data: dict) -> str:
+    return f"data: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+_INTELLIGENT_UI_GUIDE = """
+【原生互动组件协议（可自由组合）】
+除普通 Markdown 与代码块外，你可以在回答的任意位置穿插一个或多个 ```ui JSON 块，让客户端直接渲染为原生可交互组件。
+请根据内容自然选择，只在比纯文本更直观时使用，避免每句都套卡片：
+1. 结论/状态标签 pills：
+```ui
+{"type":"pills","items":[{"label":"判断正确","tone":"accent"},{"label":"需要补细节","tone":"neutral"}]}
+```
+2. 流程/架构/分支图 flow（支持线性 steps 或双分支 branches）：
+```ui
+{"type":"flow","title":"流程示意","root":"相同初始状态 S0","branches":[{"title":"分支 A","items":["步骤1","结果A"]},{"title":"分支 B","items":["步骤1","结果B"]}],"footer":"总结说明"}
+```
+或者线性：
+```ui
+{"type":"flow","title":"数据流向","steps":[{"title":"输入层","items":["源代码","当前状态"]},{"title":"目标层","items":["执行结果","未来状态"]}],"arrow_label":"预测"}
+```
+3. 分层/优先级列表 layers：
+```ui
+{"type":"layers","title":"学习优先级","items":[{"label":"第一优先级","title":"核心定义","description":"先把条件与结论背透","badge":"关键"},{"label":"第二优先级","title":"典型例题","description":"做 3 道巩固题","badge":"推荐"}]}
+```
+4. 评分/维度表格 table：
+```ui
+{"type":"table","title":"掌握度评价","headers":["维度","当前表现"],"rows":[["概念理解","8/10"],["综合应用","6/10"]]}
+```
+5. 公式展示 formula：
+```ui
+{"type":"formula","expression":"f'(ξ) = (f(b) - f(a)) / (b - a)","caption":"拉格朗日中值定理"}
+```
+6. 可勾选行动清单 checklist（用户可点击打勾）：
+```ui
+{"type":"checklist","title":"今晚学习清单","items":["复习定义与条件","完成 2 道例题","整理错题笔记"]}
+```
+7. 并排对比卡 comparison：
+```ui
+{"type":"comparison","title":"核心区别","left":{"title":"浅拷贝","items":["只复制外层对象","嵌套对象共享引用"]},"right":{"title":"深拷贝","items":["递归复制全部层级","完全相互独立"]}}
+```
+8. 可翻转记忆闪卡 flashcard（用户点击翻面、切下一张）：
+```ui
+{"type":"flashcard","title":"概念闪卡","cards":[{"front":"拉格朗日中值定理的条件？","back":"闭区间连续，开区间可导。"}]}
+```
+输出 ```ui 块时，JSON 必须是单行或标准合法 JSON，不要在 JSON 里写注释。
+"""
+
+
+@router.post("/chat/stream")
+async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
+    settings = get_settings()
+    hist = _history_dicts(payload.history)
+
+    async def event_generator() -> AsyncIterator[str]:
+        if settings.llm_strong_base_url and settings.llm_strong_api_key:
+            base_prompt = build_soul_system_prompt(
+                agent_name=payload.soul.agent_name,
+                user_call_name=payload.soul.user_call_name,
+                persona_preset=payload.soul.persona_preset,
+                custom_prompt=payload.soul.custom_prompt,
+                memories=payload.memories,
+            )
+            system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}"
+            providers = get_providers()
+
+            # Auto-detect quiz / test requests and emit a structured interactive QuizCard
+            if _wants_interactive_quiz(payload.question):
+                quiz_system = (
+                    f"{system_prompt}\n"
+                    "【重要】用户现在希望进行互动式测试/出题。请结合完整对话上下文判断当前考察的主题"
+                    "（例如上一轮在聊 Python，就必须出 Python 题，不要跑题）。\n"
+                    "严格输出如下 JSON 对象（3 道高质量单选题）：\n"
+                    '{"intro":"一句简短鼓励开场白","title":"主题 · 随堂小测","subtitle":"共 3 题，全部作答后提交自动批改",'
+                    '"questions":[{"prompt":"题干","options":[{"key":"A","label":"选项A"},{"key":"B","label":"选项B"},'
+                    '{"key":"C","label":"选项C"},{"key":"D","label":"选项D"}],"correct_key":"B","explanation":"简明解析"}]}'
+                )
+                try:
+                    yield _sse_line({
+                        "type": "meta",
+                        "provider": "llm_strong",
+                        "model": settings.llm_strong_model,
+                        "citation_label": None,
+                    })
+                    raw_quiz = await providers.llm_strong.chat_json(
+                        system_prompt=quiz_system,
+                        user_prompt=payload.question,
+                        history=hist,
+                        temperature=0.3,
+                    )
+                    normalized = _normalize_quiz_payload(raw_quiz)
+                    if normalized is not None:
+                        intro = str(raw_quiz.get("intro", "好嘞，我为你准备了互动选择题，直接在卡片里作答即可：")).strip()
+                        if intro:
+                            yield _sse_line({"type": "delta", "text": intro})
+                        yield _sse_line({"type": "ui_card", "kind": "quiz", "payload": normalized})
+                        yield _sse_line({"type": "done"})
+                        return
+                except Exception:
+                    # Fall through to normal streaming if structured quiz generation fails
+                    pass
+
+            sent_any = False
+            try:
+                yield _sse_line({
+                    "type": "meta",
+                    "provider": "llm_strong",
+                    "model": settings.llm_strong_model,
+                    "citation_label": None,
+                })
+                async for delta in providers.llm_strong.stream_chat_text(
+                    system_prompt=system_prompt,
+                    user_prompt=payload.question,
+                    history=hist,
+                    temperature=0.4,
+                ):
+                    sent_any = True
+                    yield _sse_line({"type": "delta", "text": delta})
+                yield _sse_line({"type": "done"})
+                return
+            except Exception:
+                if sent_any:
+                    yield _sse_line({"type": "done"})
+                    return
+
+        fallback = _local_persona_reply(payload)
+        yield _sse_line({
+            "type": "meta",
+            "provider": fallback.provider,
+            "model": fallback.model,
+            "citation_label": fallback.citation_label,
+        })
+        text = fallback.answer
+        step = 2
+        for i in range(0, len(text), step):
+            yield _sse_line({"type": "delta", "text": text[i : i + step]})
+        yield _sse_line({"type": "done"})
+
+    return StreamingResponse(
+        event_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

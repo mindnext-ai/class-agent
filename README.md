@@ -8,6 +8,20 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（晚）· 豆包式沉浸渐进模糊 UI、SSE 流式打字机与 Intelligent UI 原生互动卡片体系
+
+- **视觉与交互重构 (`android-app/`)**：
+  - 新增 `EdgeProgressiveBlur.kt` 实现上下边缘到边缘（edge-to-edge）通透渐进高斯模糊（`PrismalGradientGlassPanel` + `BlendMode.DstIn` 分档渐隐），并收紧「课堂档案」「我的」两页顶部模糊带避免静态标题发灰。
+  - 参考豆包/Muse 布局重绘「对话」页顶部悬浮三段式玻璃栏（左搜索圆钮、中 3D 头像 `agent_avatar.jpg` + 名称胶囊、右双图标胶囊并修复垂直居中），全屏统一为「中性白灰 + 单一主题蓝 `#2563EB`」双色克制配色；底部输入栏加大模糊半径至 `28.dp` 减少透字，AI 长回复框调整为 `fillMaxWidth()` 与卡片左右齐平。
+- **真实云端流式对话 (`server/` + `android-app/`)**：
+  - 后端 `llm_openai.py` 与 `chat.py` 新增 `stream_chat_text()` 与 `POST /api/v1/agent/chat/stream`（`text/event-stream`），支持多轮 `history` 上下文（最多 12 轮、单轮 4000 字符）与分段超时，接入真实 `agnes-3.0-flash` / `agnes-3.0-pro`（密钥存于 `.gitignore` 忽略的 `server/.env`）。
+  - Android `ClassAgentApiClient.kt` 新增 `streamChat()` SSE 解析与 `try/finally` 收尾，消除流式卡顿与光标常亮，自动过滤首包前导空行。
+- **Markdown 与 ChatGPT 风格代码块**：新增 `MarkdownText.kt`，支持流式安全粗体、悬挂缩进列表、标题、行内代码，以及带语言头部（`</> Python` 等）、一键「复制」按钮与基础语法高亮的 `StyledCodeBlockCard`。
+- **Intelligent UI 原生互动卡片与自动随堂小测**：
+  - 新增 `QuizModelsAndViews.kt` 实现 ChatGPT 式单选答题卡（进度徽章、未答完禁提交、自动批改表、错题讲解），支持「带我回顾」触发及对话内出题意图自动识别（SSE `ui_card: quiz`），并将完整题干、选项、作答与解析透传回 `history` 供追问讲解。
+  - 新增 `IntelligentUiBlocks.kt` 与 `` ```ui `` 流式协议，支持模型自由组合 8 类原生组件：`pills`、`flow`、`layers`、`table`、`formula`、`checklist`（可勾选+进度条）、`comparison`（双列对比）、`flashcard`（点击翻面+切换）。
+- **实机验证**：在 `Pixel_8_API_37` 模拟器完成多轮编译安装与截图复核（最新 `PID: 6721` 后重装稳定运行），验证流式 `agnes-3.0-pro` 自主组合 `comparison`、代码高亮卡片、交互 `flashcard` 与动态 `Python · 随堂小测` 全链路跑通。
+
 ### 2026-12-27（联调）· 前后端最小联调打通（Android 模拟器 ↔ FastAPI）
 
 - **后端 (`server/`)**：新增 `POST /api/v1/agent/chat`（支持 `soul` 与 `memories` 注入；配置 `LLM_STRONG_*` 后直连云端模型，未配置时走本地人格化回退），新增 `tests/test_chat.py`，`pytest` **7/7 passed**。

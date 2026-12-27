@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十九）· 严格对齐 Muse 侧边栏间距、字号、图标比例与重心平衡
+
+- **排版与比例精修 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：
+  - 顶部标题调整为 `24.sp` SemiBold，右侧关闭圆钮放大至 `42.dp`（图标 `20.dp`），与标题形成平衡；
+  - 分组标题采用 `13.sp` 中性灰，移除分组间的水平分隔线，改为 `24.dp` 呼吸留白；
+  - 导航行与快捷项统一为 `48.dp` 行高、`16.sp` 字号、`22–23.dp` 图标、`16.dp` 图文间距，激活项切换为实心图标 + 单色中性胶囊底（与 Muse 一致）；
+  - 侧边栏右边缘改为直角直边 + `0.6.dp` 细分割线，底部停靠栏放大至 `46.dp`（`设置 | 搜索 | 回到对话`）并压稳底部视觉重心；
+  - 「更多」扩充为 7 项均衡入口（新增「陪学引导模式」「费曼教学模式」），彻底消除下半屏空洞与头重脚轻感。
+- **接线与验证 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：补齐 `study_mode` / `feynman_mode` 快捷切换；`./gradlew :app:assembleDebug` 零报错零新增警告编译通过，并在 `Pixel_8_API_37` 模拟器截图比对复核。
+
 ### 2026-12-27（续十八）· 搜索按钮改为 Muse 风格左侧液态玻璃侧边栏
 
 - **新增组件 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：封装 `GlassSideDrawerOverlay`，占屏宽 80%、圆角液态玻璃滑出面板（`blurRadius = 26.dp`、`chromaticAberration = 0.12f`），内置：

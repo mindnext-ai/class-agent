@@ -1463,6 +1463,16 @@ fun ClassAgentComposeApp(
                     "pomodoro" -> sendUserMessage("陪我开启 25 分钟番茄钟")
                     "mindmap" -> sendUserMessage("用思维导图梳理一下微分中值定理家族")
                     "quiz_python" -> sendUserMessage("用 3 道选择题测试一下我的 Python")
+                    "study_mode" -> {
+                        studyModeEnabled = true
+                        feynmanModeEnabled = false
+                        Toast.makeText(context, "已切换为陪学引导模式", Toast.LENGTH_SHORT).show()
+                    }
+                    "feynman_mode" -> {
+                        feynmanModeEnabled = true
+                        studyModeEnabled = false
+                        Toast.makeText(context, "已切换为费曼教学模式", Toast.LENGTH_SHORT).show()
+                    }
                 }
             },
             onDismiss = { showSearchDialog = false },

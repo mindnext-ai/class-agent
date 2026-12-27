@@ -7,7 +7,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -32,17 +31,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoGraph
+import androidx.compose.material.icons.rounded.ChatBubble
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -63,9 +66,9 @@ import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 
 /**
- * Muse-style left liquid-glass side drawer triggered by the top-left Search button.
- * Combines navigation tabs, learning shortcuts, live search over chat & memories,
- * and a bottom Settings / Search pill / Quick-compose dock.
+ * Muse-proportioned left liquid-glass side drawer triggered by the top-left Search button.
+ * Matches Muse spacing, typography scale (24sp header / 13sp section / 16sp rows / 23dp icons),
+ * monochrome active highlight, divider-free section rhythm, and 46dp bottom dock.
  */
 @Composable
 fun GlassSideDrawerOverlay(
@@ -92,7 +95,7 @@ fun GlassSideDrawerOverlay(
         modifier = Modifier.fillMaxSize(),
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Subtle click-outside catcher on the right peeking area (keeps page bright!)
+            // Subtle click-outside catcher on the right peeking area (keeps page bright)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -104,9 +107,11 @@ fun GlassSideDrawerOverlay(
                     ),
             )
 
-            // Sliding liquid-glass drawer panel (~80% width)
-            val panelTint = if (darkTheme) Color(0xFF0F172A) else Color.White
-            val hairline = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f)
+            // Full-height straight-edge liquid-glass drawer panel (~80% width, matching Muse)
+            val panelTint = if (darkTheme) Color(0xFF0D0F12) else Color.White
+            val surfaceControl = if (darkTheme) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.055f)
+            val activePill = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.Black.copy(alpha = 0.065f)
+            val edgeHairline = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
 
             Box(
                 modifier = Modifier
@@ -117,13 +122,10 @@ fun GlassSideDrawerOverlay(
                         exit = slideOutHorizontally(targetOffsetX = { -it }, animationSpec = tween(180)),
                     ),
             ) {
-                val drawerShape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp)
                 PrismalGlassSurface(
                     backdrop = backdrop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(drawerShape)
-                        .border(0.6.dp, hairline, drawerShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -132,175 +134,242 @@ fun GlassSideDrawerOverlay(
                     shape = { PrismalRoundedRectangle(0.dp) },
                     blurRadius = 26.dp,
                     tint = panelTint,
-                    tintAlpha = if (darkTheme) 0.84f else 0.82f,
-                    chromaticAberration = 0.12f,
+                    tintAlpha = if (darkTheme) 0.88f else 0.86f,
+                    chromaticAberration = 0.10f,
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .statusBarsPadding()
-                            .navigationBarsPadding()
-                            .padding(horizontal = 18.dp, vertical = 14.dp),
-                    ) {
-                        // Top header — explicit fixed height guarantees razor-sharp vertical centering
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(40.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = agentName,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = inkColor,
-                                softWrap = false,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                                    .clickable { onDismiss() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "关闭侧边栏", tint = inkColor, modifier = Modifier.size(18.dp))
-                            }
-                        }
-
-                        Spacer(Modifier.height(14.dp))
-
-                        // Scrollable nav + shortcuts + live search matches
+                    Box(modifier = Modifier.fillMaxSize()) {
                         Column(
                             modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .padding(top = 12.dp, bottom = 10.dp),
                         ) {
-                            if (searchQuery.isNotBlank()) {
-                                Text("搜索结果", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.padding(bottom = 6.dp))
-                                if (searchResults.isEmpty()) {
-                                    Text("未找到相关对话或记忆", fontSize = 13.sp, color = subInkColor, modifier = Modifier.padding(vertical = 8.dp))
-                                } else {
-                                    searchResults.forEach { res ->
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clip(RoundedCornerShape(12.dp))
-                                                .background(if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                        ) {
-                                            Text(res, fontSize = 13.sp, color = inkColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                        }
-                                        Spacer(Modifier.height(4.dp))
-                                    }
-                                }
-                            } else {
-                                Text("页面", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = subInkColor, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-                                DrawerNavRow(Icons.Rounded.ChatBubbleOutline, "主对话", selectedTab == 0, darkTheme, inkColor, accentColor) {
-                                    onSelectTab(0); onDismiss()
-                                }
-                                DrawerNavRow(Icons.Rounded.FolderOpen, "课堂档案", selectedTab == 1, darkTheme, inkColor, accentColor) {
-                                    onSelectTab(1); onDismiss()
-                                }
-                                DrawerNavRow(Icons.Rounded.PersonOutline, "灵魂与记忆", selectedTab == 2, darkTheme, inkColor, accentColor) {
-                                    onSelectTab(2); onDismiss()
-                                }
-
-                                Spacer(Modifier.height(10.dp))
-                                HorizontalDivider(thickness = 0.5.dp, color = hairline)
-                                Spacer(Modifier.height(10.dp))
-
-                                Text("快捷学习", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = subInkColor, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-                                DrawerShortcutRow(Icons.AutoMirrored.Rounded.MenuBook, "错题本重练（$wrongCount）", inkColor) {
-                                    onQuickAction("retry_wrong"); onDismiss()
-                                }
-                                DrawerShortcutRow(Icons.Rounded.AutoGraph, "本周学习周报", inkColor) {
-                                    onQuickAction("weekly_report"); onDismiss()
-                                }
-                                DrawerShortcutRow(Icons.Rounded.Timer, "25 分钟番茄钟", inkColor) {
-                                    onQuickAction("pomodoro"); onDismiss()
-                                }
-                                DrawerShortcutRow(Icons.Rounded.Hub, "思维导图梳理", inkColor) {
-                                    onQuickAction("mindmap"); onDismiss()
-                                }
-                                DrawerShortcutRow(Icons.Rounded.Quiz, "来 3 道 Python 选择题", inkColor) {
-                                    onQuickAction("quiz_python"); onDismiss()
-                                }
-                            }
-                        }
-
-                        Spacer(Modifier.height(10.dp))
-
-                        // Bottom docked Muse-style bar: Settings circle | Search pill | Quick-compose circle
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                                    .clickable { onSelectTab(2); onDismiss() },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = inkColor, modifier = Modifier.size(20.dp))
-                            }
-
+                            // Top header: 24sp brand title + 42dp circle button (exact Muse proportions)
                             Row(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                                    .padding(horizontal = 12.dp),
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Icon(Icons.Rounded.Search, contentDescription = null, tint = subInkColor, modifier = Modifier.size(17.dp))
-                                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                                    if (searchQuery.isEmpty()) {
-                                        Text("搜索", fontSize = 14.sp, color = subInkColor)
-                                    }
-                                    BasicTextField(
-                                        value = searchQuery,
-                                        onValueChange = onSearchQueryChange,
-                                        singleLine = true,
-                                        textStyle = TextStyle(color = inkColor, fontSize = 14.sp),
-                                        cursorBrush = SolidColor(accentColor),
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                                if (searchQuery.isNotEmpty()) {
+                                Text(
+                                    text = agentName,
+                                    fontSize = 24.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = inkColor,
+                                    softWrap = false,
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .size(42.dp)
+                                        .clip(CircleShape)
+                                        .background(surfaceControl)
+                                        .clickable { onDismiss() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
                                     Icon(
                                         Icons.Rounded.Close,
-                                        contentDescription = "清除",
-                                        tint = subInkColor,
-                                        modifier = Modifier
-                                            .size(15.dp)
-                                            .clickable { onSearchQueryChange("") },
+                                        contentDescription = "关闭侧边栏",
+                                        tint = inkColor,
+                                        modifier = Modifier.size(20.dp),
                                     )
                                 }
                             }
 
-                            Box(
+                            Spacer(Modifier.height(22.dp))
+
+                            // Scrollable nav + shortcuts + live search matches
+                            Column(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
-                                    .clickable {
-                                        onSelectTab(0)
-                                        onSearchQueryChange("")
-                                        onDismiss()
-                                    },
-                                contentAlignment = Alignment.Center,
+                                    .weight(1f)
+                                    .verticalScroll(rememberScrollState()),
                             ) {
-                                Icon(Icons.Rounded.EditNote, contentDescription = "回到对话", tint = inkColor, modifier = Modifier.size(20.dp))
+                                if (searchQuery.isNotBlank()) {
+                                    Text(
+                                        text = "搜索结果",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = subInkColor,
+                                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                                    )
+                                    if (searchResults.isEmpty()) {
+                                        Text(
+                                            text = "未找到相关对话或记忆",
+                                            fontSize = 14.sp,
+                                            color = subInkColor,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                        )
+                                    } else {
+                                        Column(
+                                            modifier = Modifier.padding(horizontal = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            searchResults.forEach { res ->
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(14.dp))
+                                                        .background(surfaceControl)
+                                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                                ) {
+                                                    Text(
+                                                        res,
+                                                        fontSize = 14.sp,
+                                                        color = inkColor,
+                                                        maxLines = 2,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = "学习空间",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = subInkColor,
+                                        modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                                    )
+                                    DrawerNavRow(
+                                        icon = if (selectedTab == 0) Icons.Rounded.ChatBubble else Icons.Rounded.ChatBubbleOutline,
+                                        label = "主对话",
+                                        active = selectedTab == 0,
+                                        activePill = activePill,
+                                        inkColor = inkColor,
+                                    ) { onSelectTab(0); onDismiss() }
+                                    DrawerNavRow(
+                                        icon = if (selectedTab == 1) Icons.Rounded.Folder else Icons.Rounded.FolderOpen,
+                                        label = "课堂档案",
+                                        active = selectedTab == 1,
+                                        activePill = activePill,
+                                        inkColor = inkColor,
+                                    ) { onSelectTab(1); onDismiss() }
+                                    DrawerNavRow(
+                                        icon = if (selectedTab == 2) Icons.Rounded.Person else Icons.Rounded.PersonOutline,
+                                        label = "灵魂与记忆",
+                                        active = selectedTab == 2,
+                                        activePill = activePill,
+                                        inkColor = inkColor,
+                                    ) { onSelectTab(2); onDismiss() }
+
+                                    Spacer(Modifier.height(24.dp))
+
+                                    Text(
+                                        text = "更多",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Normal,
+                                        color = subInkColor,
+                                        modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
+                                    )
+                                    DrawerShortcutRow(Icons.AutoMirrored.Rounded.MenuBook, "错题本重练（$wrongCount）", inkColor) {
+                                        onQuickAction("retry_wrong"); onDismiss()
+                                    }
+                                    DrawerShortcutRow(Icons.Rounded.AutoGraph, "本周学习周报", inkColor) {
+                                        onQuickAction("weekly_report"); onDismiss()
+                                    }
+                                    DrawerShortcutRow(Icons.Rounded.Timer, "25 分钟番茄钟", inkColor) {
+                                        onQuickAction("pomodoro"); onDismiss()
+                                    }
+                                    DrawerShortcutRow(Icons.Rounded.Hub, "思维导图梳理", inkColor) {
+                                        onQuickAction("mindmap"); onDismiss()
+                                    }
+                                    DrawerShortcutRow(Icons.Rounded.Quiz, "随堂小测 · Python", inkColor) {
+                                        onQuickAction("quiz_python"); onDismiss()
+                                    }
+                                    DrawerShortcutRow(Icons.Rounded.Psychology, "陪学引导模式", inkColor) {
+                                        onQuickAction("study_mode"); onDismiss()
+                                    }
+                                    DrawerShortcutRow(Icons.Rounded.RecordVoiceOver, "费曼教学模式", inkColor) {
+                                        onQuickAction("feynman_mode"); onDismiss()
+                                    }
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+
+                            // Bottom docked Muse-style bar: 46dp Settings | 46dp Search pill | 46dp Compose
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(surfaceControl)
+                                        .clickable { onSelectTab(2); onDismiss() },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.Settings, contentDescription = "设置", tint = inkColor, modifier = Modifier.size(22.dp))
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(46.dp)
+                                        .clip(RoundedCornerShape(23.dp))
+                                        .background(surfaceControl)
+                                        .padding(horizontal = 16.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(Icons.Rounded.Search, contentDescription = null, tint = subInkColor, modifier = Modifier.size(20.dp))
+                                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                                        if (searchQuery.isEmpty()) {
+                                            Text("搜索", fontSize = 16.sp, color = subInkColor)
+                                        }
+                                        BasicTextField(
+                                            value = searchQuery,
+                                            onValueChange = onSearchQueryChange,
+                                            singleLine = true,
+                                            textStyle = TextStyle(color = inkColor, fontSize = 16.sp),
+                                            cursorBrush = SolidColor(accentColor),
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    if (searchQuery.isNotEmpty()) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "清除",
+                                            tint = subInkColor,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clickable { onSearchQueryChange("") },
+                                        )
+                                    }
+                                }
+
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(surfaceControl)
+                                        .clickable {
+                                            onSelectTab(0)
+                                            onSearchQueryChange("")
+                                            onDismiss()
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(Icons.Rounded.EditNote, contentDescription = "回到对话", tint = inkColor, modifier = Modifier.size(21.dp))
+                                }
                             }
                         }
+
+                        // Subtle right edge hairline separator (matches Muse straight edge)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .fillMaxHeight()
+                                .width(0.6.dp)
+                                .background(edgeHairline),
+                        )
                     }
                 }
             }
@@ -313,26 +382,29 @@ private fun DrawerNavRow(
     icon: ImageVector,
     label: String,
     active: Boolean,
-    darkTheme: Boolean,
+    activePill: Color,
     inkColor: Color,
-    accentColor: Color,
     onClick: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (active) (if (darkTheme) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.06f))
-                else Color.Transparent,
-            )
+            .padding(horizontal = 10.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) activePill else Color.Transparent)
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = if (active) accentColor else inkColor, modifier = Modifier.size(20.dp))
-        Text(label, fontSize = 15.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium, color = if (active) accentColor else inkColor)
+        Icon(icon, contentDescription = null, tint = inkColor, modifier = Modifier.size(23.dp))
+        Text(
+            text = label,
+            fontSize = 16.sp,
+            fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+            color = inkColor,
+        )
     }
 }
 
@@ -346,13 +418,20 @@ private fun DrawerShortcutRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp)
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = inkColor.copy(alpha = 0.85f), modifier = Modifier.size(19.dp))
-        Text(label, fontSize = 14.5.sp, color = inkColor)
+        Icon(icon, contentDescription = null, tint = inkColor, modifier = Modifier.size(22.dp))
+        Text(
+            text = label,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Normal,
+            color = inkColor,
+        )
     }
 }

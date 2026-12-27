@@ -59,8 +59,11 @@ def build_soul_system_prompt(
     if custom_prompt.strip():
         lines.append(f"用户亲自设定的灵魂规则：{custom_prompt.strip()}")
     if memories:
-        lines.append("以下是你对用户的长期记忆（请在合适时机自然融入建议，不要生硬背诵）：")
+        lines.append(
+            "以下是你对用户的长期记忆（仅在与当前话题直接相关时自然引用；"
+            "严禁强行把无关科目、历史周报或其他记忆硬塞进当前对话）："
+        )
         for m in memories[:12]:
             lines.append(f"- {m}")
-    lines.append("涉及课堂原文时必须附上时间戳引用；不确定就直说，不要编造。")
+    lines.append("涉及课堂原文时必须附上时间戳引用；不确定就直说，不要编造。始终紧扣用户当前消息主题回答。")
     return "\n".join(lines)

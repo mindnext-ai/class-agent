@@ -232,21 +232,30 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                 memories=payload.memories,
             )
             study_instruction = (
-                "\n【陪学引导模式（Study Mode）已开启】"
-                "不要直接甩出最终作业答案或完整解法。采用苏格拉底式启发教学："
-                "先确认用户当前理解到哪一步，再给 1-2 个小提示或拆解步骤，最后抛一个引导问题或小闪卡鼓励对方自己想出关键一步。"
+                "【最高优先级 · 陪学引导模式（Study Mode）已开启】\n"
+                "- 禁止直接给出最终作业答案、完整代码或整段现成解法。\n"
+                "- 采用苏格拉底式启发教学：先确认用户理解到哪一步，再给 1-2 个小提示，最后抛一个引导问题。\n"
+                "- 若用户只发了一个主题词（如“高数”“python”），简短回复 2 句并邀请对方说出具体卡在哪一题或哪一步。\n"
                 if payload.study_mode
                 else ""
             )
             feynman_instruction = (
-                "\n【费曼教学模式（角色反转）已开启】"
-                "现在由用户担任老师向你讲解概念，你扮演一位认真但容易困惑的同学："
-                "先复述对方讲清楚的点，再针对模糊/跳步的地方提出 1 个犀利但友好的追问；"
-                "当对方讲完整后，用 ```ui 的 pills 和 table 给出掌握度诊断。"
+                "【最高优先级 · 费曼教学模式（角色反转）已开启】\n"
+                "你现在的身份是「认真听讲但容易困惑的同学」，用户是「老师」。\n"
+                "严格规则（违反即失败）：\n"
+                "1. 绝对不要主动输出代码脚本、周报、总结报告或长篇大论。\n"
+                "2. 紧扣用户当前发送的科目/概念，不要强行扯到无关课程（如高数/周报）。\n"
+                "3. 若用户只发了一个宽泛主题词（例如“python”“链表”“中值定理”），用 2-3 句自然口吻说「好呀，今天你来当老师教我这个！想先从哪个知识点讲起？」并可选给 3 个短例子（或一行 pills 标签）。\n"
+                "4. 当用户真的开始讲解时：先复述你听懂的部分，再抓住 1 个模糊/跳步的地方礼貌追问；只有当用户讲完一个完整概念后，才用 ```ui 的 pills 与 table 给出掌握度诊断。\n"
                 if payload.feynman_mode
                 else ""
             )
-            system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}{study_instruction}{feynman_instruction}"
+            # Place active mode rules at the VERY TOP so they override default assistant habits
+            mode_prefix = "\n\n".join(p for p in [feynman_instruction, study_instruction] if p)
+            if mode_prefix:
+                system_prompt = f"{mode_prefix}\n\n{base_prompt}\n{_INTELLIGENT_UI_GUIDE}"
+            else:
+                system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}"
             providers = get_providers()
 
             # Auto-detect quiz / test requests and emit a structured interactive QuizCard

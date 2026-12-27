@@ -100,7 +100,7 @@ fun IntelligentUiBlockView(
     }
 
     when (obj.optString("type").lowercase()) {
-        "pills" -> PillsBlock(obj, textColor, accentColor, darkTheme)
+        "pills" -> PillsBlock(obj, textColor, accentColor, darkTheme, onNodeClick)
         "flow" -> FlowDiagramBlock(obj, cardBg, border, textColor, subInk, accentColor, darkTheme)
         "layers" -> LayersBlock(obj, cardBg, border, textColor, subInk, accentColor, darkTheme)
         "table" -> TableBlock(obj, cardBg, border, textColor, subInk)
@@ -124,40 +124,101 @@ private fun PillsBlock(
     textColor: Color,
     accentColor: Color,
     darkTheme: Boolean,
+    onNodeClick: ((String) -> Unit)? = null,
 ) {
-    val items = obj.optJSONArray("items") ?: JSONArray()
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        for (i in 0 until items.length()) {
-            val raw = items.opt(i)
-            val label: String
-            val tone: String
-            if (raw is JSONObject) {
-                label = raw.optString("label")
-                tone = raw.optString("tone", "neutral")
-            } else {
-                label = raw.toString()
-                tone = if (i == 0) "accent" else "neutral"
+    val rawItems = obj.optJSONArray("items") ?: JSONArray()
+    val parsedItems = remember(obj.toString()) {
+        buildList {
+            for (i in 0 until rawItems.length()) {
+                val raw = rawItems.opt(i)
+                val label: String
+                val tone: String
+                if (raw is JSONObject) {
+                    label = raw.optString("label")
+                    tone = raw.optString("tone", "neutral")
+                } else {
+                    label = raw.toString()
+                    tone = "neutral"
+                }
+                if (label.isNotBlank()) add(label to tone)
             }
-            if (label.isBlank()) continue
-            val isAccent = tone == "accent" || tone == "positive"
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (isAccent) accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f)
-                        else if (darkTheme) Color(0xFF334155) else Color(0xFFE5E7EB).copy(alpha = 0.72f),
+        }
+    }
+    val selected = remember(obj.toString()) { mutableStateListOf<String>() }
+    val interactive = onNodeClick != null && parsedItems.isNotEmpty()
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            parsedItems.forEach { (label, tone) ->
+                val isPicked = label in selected
+                val isAccent = isPicked || tone == "accent" || tone == "positive"
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            when {
+                                isPicked -> accentColor
+                                isAccent -> accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f)
+                                darkTheme -> Color(0xFF334155)
+                                else -> Color(0xFFE5E7EB).copy(alpha = 0.78f)
+                            },
+                        )
+                        .border(
+                            width = if (isPicked) 0.dp else 0.5.dp,
+                            color = if (isPicked) Color.Transparent else if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f),
+                            shape = RoundedCornerShape(999.dp),
+                        )
+                        .clickable(enabled = interactive) {
+                            if (isPicked) selected.remove(label) else selected.add(label)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = when {
+                            isPicked -> Color.White
+                            isAccent -> accentColor
+                            else -> textColor.copy(alpha = 0.88f)
+                        },
                     )
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                }
+            }
+        }
+
+        if (interactive && selected.isNotEmpty()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(accentColor.copy(alpha = if (darkTheme) 0.24f else 0.12f))
+                        .clickable {
+                            val summary = selected.joinToString("、")
+                            onNodeClick?.invoke("我选了：$summary")
+                            selected.clear()
+                        }
+                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = if (selected.size == 1) "确认选择：${selected.first()}" else "发送已选（${selected.size} 项）",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                    )
+                }
                 Text(
-                    text = label,
+                    text = "清空",
                     fontSize = 11.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = if (isAccent) accentColor else textColor.copy(alpha = 0.85f),
+                    color = textColor.copy(alpha = 0.55f),
+                    modifier = Modifier.clickable { selected.clear() },
                 )
             }
         }

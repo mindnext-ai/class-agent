@@ -1,6 +1,8 @@
 package com.classagent.app.ui
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -62,6 +64,8 @@ import com.classagent.app.data.BackendHealth
 import com.classagent.app.data.ChatHistoryItem
 import com.classagent.app.data.ChatStreamEvent
 import com.classagent.app.data.ClassAgentApiClient
+import com.classagent.app.data.CourseScheduleItem
+import com.classagent.app.data.IcsScheduleParser
 import com.classagent.app.data.PersistedAgentState
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlass
@@ -113,13 +117,23 @@ fun ClassAgentComposeApp(
     var inputText by remember { mutableStateOf("") }
 
     val initialState = remember { AgentLocalStore.load(context) }
-    val feed = remember { mutableStateListOf<ChatEntry>().apply { addAll(AgentSampleData.initialFeed()) } }
+    val courses = remember { mutableStateListOf<CourseScheduleItem>().apply { addAll(initialState.courses) } }
+    val feed = remember {
+        mutableStateListOf<ChatEntry>().apply {
+            addAll(AgentSampleData.initialFeed())
+            if (initialState.courses.isNotEmpty()) {
+                val briefIdx = indexOfFirst { it is ChatEntry.ProactiveCard && it.kind == AgentCardKind.DAILY_BRIEF }
+                if (briefIdx >= 0) set(briefIdx, IcsScheduleParser.buildDynamicBriefCard(initialState.courses))
+            }
+        }
+    }
     val archives = remember { mutableStateListOf<ClassArchiveItem>().apply { addAll(initialState.archives) } }
     val actionLogs = remember { mutableStateListOf<ActionLogItem>().apply { addAll(initialState.actionLogs) } }
     val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(initialState.memories) } }
     var soul by remember { mutableStateOf(initialState.soul) }
     var studyModeEnabled by remember { mutableStateOf(initialState.studyModeEnabled) }
     var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
+    var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }
     var backendHealth by remember { mutableStateOf(BackendHealth(ok = false, modelSummary = "正在检测后端……")) }
     var acceptedCount by remember { mutableIntStateOf(initialState.acceptedCount) }
     var undoneCount by remember { mutableIntStateOf(initialState.undoneCount) }
@@ -128,11 +142,37 @@ fun ClassAgentComposeApp(
     val liveMarkers = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
 
-    // Auto-persist core Agent state whenever Soul, Memories, Archives, Logs, Study Mode, or Rapport change
+    val icsPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            }.onSuccess { raw ->
+                val parsed = IcsScheduleParser.parse(raw)
+                if (parsed.isNotEmpty()) {
+                    courses.clear()
+                    courses.addAll(parsed)
+                    val briefIdx = feed.indexOfFirst { it is ChatEntry.ProactiveCard && it.kind == AgentCardKind.DAILY_BRIEF }
+                    val newBrief = IcsScheduleParser.buildDynamicBriefCard(parsed)
+                    if (briefIdx >= 0) feed[briefIdx] = newBrief else feed.add(0, newBrief)
+                    actionLogs.add(0, ActionLogItem("ics-${System.currentTimeMillis()}", "导入课程表（.ics）", "共同步 ${parsed.size} 节课程"))
+                    Toast.makeText(context, "已导入 ${parsed.size} 节课程，今日简报已更新", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "未在文件中识别到课程事件（VEVENT）", Toast.LENGTH_SHORT).show()
+                }
+            }.onFailure {
+                Toast.makeText(context, "读取 .ics 文件失败", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    // Auto-persist core Agent state whenever Soul, Memories, Archives, Courses, Logs, Study Mode, or Rapport change
     LaunchedEffect(
         soul,
         memories.toList(),
         archives.toList(),
+        courses.toList(),
         actionLogs.toList(),
         acceptedCount,
         undoneCount,
@@ -152,6 +192,7 @@ fun ClassAgentComposeApp(
                 dismissedCount = dismissedCount,
                 studyModeEnabled = studyModeEnabled,
                 backendBaseUrl = backendBaseUrl,
+                courses = courses.toList(),
             ),
         )
     }
@@ -434,6 +475,38 @@ fun ClassAgentComposeApp(
         }
     }
 
+    selectedArchiveDetail?.let { item ->
+        AlertDialog(
+            onDismissRequest = { selectedArchiveDetail = null },
+            title = { Text("${item.courseName} · ${item.topic}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("日期：${item.dateLabel}  ·  时长：${item.durationLabel}", fontSize = 13.sp, color = subInkColor)
+                    Text("快捷标记数：${item.markerCount} 条${if (item.hasPendingTodo) "（含待办）" else ""}", fontSize = 13.sp, color = inkColor)
+                    Text(
+                        "隐私说明：该节课堂记录默认仅保存在本机/个人授权空间内，可随时一键删除全部关联数据。",
+                        fontSize = 12.sp,
+                        color = subInkColor,
+                        lineHeight = 18.sp,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        archives.removeAll { it.id == item.id }
+                        actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
+                        selectedArchiveDetail = null
+                        Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
+                    },
+                ) { Text("删除此节课", color = inkColor) }
+            },
+            dismissButton = {
+                TextButton(onClick = { selectedArchiveDetail = null }) { Text("关闭", color = accentColor) }
+            },
+        )
+    }
+
     if (showSearchDialog) {
         AlertDialog(
             onDismissRequest = { showSearchDialog = false },
@@ -671,11 +744,13 @@ fun ClassAgentComposeApp(
 
                 1 -> ArchivesTab(
                     archives = archives,
-                    backdrop = backdrop,
+                    courses = courses,
+                    onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
+                    onOpenArchive = { selectedArchiveDetail = it },
+                    darkTheme = darkTheme,
                     inkColor = inkColor,
                     subInkColor = subInkColor,
                     accentColor = accentColor,
-                    chromatic = chromatic,
                     topPadding = statusTop + 24.dp,
                     bottomPadding = navBottom + 104.dp,
                 )
@@ -683,7 +758,18 @@ fun ClassAgentComposeApp(
                 else -> ProfileTab(
                     soul = soul,
                     backendHealth = backendHealth,
-                    onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth() } },
+                    backendBaseUrl = backendBaseUrl,
+                    onUpdateBackendUrl = { newUrl ->
+                        val cleaned = newUrl.trim().trimEnd('/')
+                        if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+                            backendBaseUrl = cleaned
+                            scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
+                            Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "地址需以 http:// 或 https:// 开头", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
                     onSoulChange = { soul = it },
                     memories = memories,
                     onAddMemory = { type, content ->
@@ -1331,14 +1417,20 @@ private fun ComposerBar(
 @Composable
 private fun ArchivesTab(
     archives: List<ClassArchiveItem>,
-    backdrop: PrismalBackdrop,
+    courses: List<CourseScheduleItem>,
+    onImportIcs: () -> Unit,
+    onOpenArchive: (ClassArchiveItem) -> Unit,
+    darkTheme: Boolean,
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
-    chromatic: Float,
     topPadding: androidx.compose.ui.unit.Dp,
     bottomPadding: androidx.compose.ui.unit.Dp,
 ) {
+    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+    val todayCourses = courses.filter { it.dateKey == IcsScheduleParser.todayKey() }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1347,26 +1439,91 @@ private fun ArchivesTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("课堂档案", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = inkColor)
-        Text("按课程归档历史录音、精转文本、时间轴标记与抽取热词", fontSize = 13.sp, color = subInkColor)
+        Text("按课程归档录音、时间轴标记与课表安排（点击卡片可查看详情或一键删除）", fontSize = 13.sp, color = subInkColor)
 
-        archives.forEach { item ->
-            PrismalGlassSurface(
-                backdrop = backdrop,
-                modifier = Modifier.fillMaxWidth(),
-                shape = { PrismalRoundedRectangle(20.dp) },
-                blurRadius = 3.dp,
-                chromaticAberration = chromatic,
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(item.courseName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
-                        Spacer(Modifier.weight(1f))
-                        if (item.hasPendingTodo) {
-                            Text("含待办", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFFDC2626))
-                        }
+        // Calm dual-tone .ics timetable import card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(cardBg)
+                .border(0.5.dp, hairline, RoundedCornerShape(20.dp))
+                .padding(16.dp),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("课程表（.ics）", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text(
+                            if (courses.isEmpty()) "尚未导入，导入后首页将按真实课表推送简报"
+                            else "已同步 ${courses.size} 节课 · 今日 ${todayCourses.size} 节",
+                            fontSize = 12.sp,
+                            color = subInkColor,
+                        )
                     }
-                    Text(item.topic, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                    Text("${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记", fontSize = 12.sp, color = subInkColor)
+                    Spacer(Modifier.width(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f))
+                            .clickable { onImportIcs() }
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    ) {
+                        Text(if (courses.isEmpty()) "导入课表" else "重新导入", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                    }
+                }
+                if (todayCourses.isNotEmpty()) {
+                    todayCourses.take(3).forEach { c ->
+                        Text(
+                            text = "${c.startTime}  《${c.title}》${if (c.location.isNotBlank()) " · ${c.location}" else ""}",
+                            fontSize = 12.5.sp,
+                            color = inkColor.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (archives.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(cardBg)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("暂无课堂记录，点击对话页底部「录音」开始记录", fontSize = 13.sp, color = subInkColor)
+            }
+        } else {
+            archives.forEach { item ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg)
+                        .border(0.5.dp, hairline, RoundedCornerShape(20.dp))
+                        .clickable { onOpenArchive(item) }
+                        .padding(16.dp),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(item.courseName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                            Spacer(Modifier.weight(1f))
+                            if (item.hasPendingTodo) {
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f))
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                ) {
+                                    Text("含待办", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                }
+                            }
+                        }
+                        Text(item.topic, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text("${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记", fontSize = 12.sp, color = subInkColor)
+                    }
                 }
             }
         }
@@ -1377,6 +1534,8 @@ private fun ArchivesTab(
 private fun ProfileTab(
     soul: AgentSoulConfig,
     backendHealth: BackendHealth,
+    backendBaseUrl: String,
+    onUpdateBackendUrl: (String) -> Unit,
     onRecheckBackend: () -> Unit,
     onSoulChange: (AgentSoulConfig) -> Unit,
     memories: List<MemoryItem>,
@@ -1412,29 +1571,78 @@ private fun ProfileTab(
     ) {
         Text("我的", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = inkColor)
 
-        PrismalGlassSurface(
-            backdrop = backdrop,
-            onClick = onRecheckBackend,
-            modifier = Modifier.fillMaxWidth(),
-            shape = { PrismalRoundedRectangle(18.dp) },
-            blurRadius = 3.dp,
-            tint = if (backendHealth.ok) Color(0xFF059669) else Color(0xFFD97706),
-            tintAlpha = 0.08f,
+        var editingUrl by remember { mutableStateOf(false) }
+        var draftUrl by remember(backendBaseUrl) { mutableStateOf(backendBaseUrl) }
+        val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+        val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+
+        // Unified calm dual-tone backend status + editable URL card (great for real-phone LAN testing)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(cardBg)
+                .border(0.5.dp, hairline, RoundedCornerShape(18.dp))
+                .clickable { if (!editingUrl) onRecheckBackend() }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (backendHealth.ok) Color(0xFF059669) else Color(0xFFD97706)),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(backendHealth.modelSummary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                    Text("点击重连 · ${ClassAgentApiClient.DEFAULT_BASE_URL}", fontSize = 11.sp, color = subInkColor)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (backendHealth.ok) accentColor else subInkColor.copy(alpha = 0.5f)),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(backendHealth.modelSummary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text("点击重连 · $backendBaseUrl", fontSize = 11.sp, color = subInkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(
+                        text = if (editingUrl) "收起" else "地址",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        modifier = Modifier.clickable { editingUrl = !editingUrl },
+                    )
+                }
+                if (editingUrl) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (darkTheme) Color(0xFF0F172A) else Color.White)
+                                .border(0.5.dp, hairline, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            BasicTextField(
+                                value = draftUrl,
+                                onValueChange = { draftUrl = it },
+                                singleLine = true,
+                                textStyle = TextStyle(color = inkColor, fontSize = 12.sp),
+                                cursorBrush = SolidColor(accentColor),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.12f))
+                                .clickable {
+                                    onUpdateBackendUrl(draftUrl)
+                                    editingUrl = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text("保存", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                        }
+                    }
                 }
             }
         }

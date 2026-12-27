@@ -8,6 +8,13 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续六）· 「课堂档案」「我的」双色统一、单节课删除闭环与 `.ics` 课表导入
+
+- **课表解析与动态简报 (`IcsScheduleParser.kt` + `AgentLocalStore.kt`)**：新增零依赖 RFC 5545 `.ics` 解析器与本地持久化；导入课表后自动同步并动态生成「对话」页首条「今日简报」卡片。
+- **「课堂档案」页升级**：统一为「中性白灰 + 单一主题蓝」双色极简风，顶部新增 `.ics` 课表导入卡片（`ActivityResultContracts.OpenDocument`）；点击档案卡片可查看详情并**一键删除单节课全部数据**（隐私合规闭环）。
+- **「我的」页升级**：后端连接状态卡统一双色风格，支持点击右侧「地址」内联编辑并持久化后端 URL（便于真机连局域网 IP 联调演示）。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器截图复核确认两页视觉统一、标题锐利清晰。
+
 ### 2026-12-27（续五）· 头像外框保持静止并接入原生多帧 GIF 播放
 
 - 新增 [NativeAnimatedAvatar.kt](android-app/app/src/main/java/com/classagent/app/ui/NativeAnimatedAvatar.kt)，基于 Android 原生 `ImageDecoder` + `AnimatedImageDrawable`（API 28+）直接循环播放多帧 GIF。

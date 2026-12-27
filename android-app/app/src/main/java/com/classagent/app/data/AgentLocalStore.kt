@@ -23,6 +23,7 @@ data class PersistedAgentState(
     val dismissedCount: Int,
     val studyModeEnabled: Boolean,
     val backendBaseUrl: String,
+    val courses: List<CourseScheduleItem> = emptyList(),
 )
 
 /**
@@ -100,6 +101,23 @@ object AgentLocalStore {
                 }
             }.filter { it.title.isNotBlank() }
 
+            val courses = buildList {
+                val arr = json.optJSONArray("courses") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        CourseScheduleItem(
+                            id = o.optString("id", "c-$i"),
+                            title = o.optString("title", ""),
+                            location = o.optString("location", ""),
+                            dateKey = o.optString("dateKey", ""),
+                            startTime = o.optString("startTime", ""),
+                            endTime = o.optString("endTime", ""),
+                        ),
+                    )
+                }
+            }.filter { it.title.isNotBlank() }
+
             PersistedAgentState(
                 soul = soul,
                 memories = if (memories.isEmpty()) AgentSoulEngine.initialMemories() else memories,
@@ -111,6 +129,7 @@ object AgentLocalStore {
                 studyModeEnabled = json.optBoolean("studyModeEnabled", false),
                 backendBaseUrl = json.optString("backendBaseUrl", ClassAgentApiClient.DEFAULT_BASE_URL)
                     .ifBlank { ClassAgentApiClient.DEFAULT_BASE_URL },
+                courses = courses,
             )
         }.getOrElse { defaults() }
     }
@@ -181,6 +200,23 @@ object AgentLocalStore {
                 put("dismissedCount", state.dismissedCount)
                 put("studyModeEnabled", state.studyModeEnabled)
                 put("backendBaseUrl", state.backendBaseUrl)
+                put(
+                    "courses",
+                    JSONArray().apply {
+                        state.courses.forEach { c ->
+                            put(
+                                JSONObject().apply {
+                                    put("id", c.id)
+                                    put("title", c.title)
+                                    put("location", c.location)
+                                    put("dateKey", c.dateKey)
+                                    put("startTime", c.startTime)
+                                    put("endTime", c.endTime)
+                                },
+                            )
+                        }
+                    },
+                )
             }
             val tmp = File(context.filesDir, "$FILE_NAME.tmp")
             val target = File(context.filesDir, FILE_NAME)

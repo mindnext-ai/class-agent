@@ -10,7 +10,7 @@
 
 ### 2026-12-27（续十四）· 移除 `PrismalGlassMenu` 弹层背景压暗遮罩
 
-- 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为 `PrismalGlassMenu` 设置 `scrimColor = Color.Transparent`，弹层展开时背景保持通透明亮不再变灰。
+- 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为 `PrismalGlassMenu` 设置 `scrimColor = Color.Transparent`，并在弹层内部清除 Android `Dialog` 默认的 `FLAG_DIM_BEHIND`（`setDimAmount(0f)`），弹层展开时背景保持 100% 通透明亮不再变灰。
 
 ### 2026-12-27（续十三）· 学习模式收归右上角 `✨` 官方 `PrismalGlassMenu` 液态玻璃弹层
 

@@ -60,6 +60,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.DialogWindowProvider
+import android.view.WindowManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -1276,6 +1279,12 @@ fun ClassAgentComposeApp(
             scrimColor = Color.Transparent,
             surfaceColor = if (darkTheme) Color(0xFF1C1C1E).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.72f),
         ) {
+            // Clear Android Dialog's default FLAG_DIM_BEHIND so the page behind stays bright & crisp
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            SideEffect {
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                dialogWindow?.setDimAmount(0f)
+            }
             val menuTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
             PrismalGlassMenuItem(
                 text = "普通对话",

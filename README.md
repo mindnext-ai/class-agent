@@ -8,6 +8,19 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（联调）· 前后端最小联调打通（Android 模拟器 ↔ FastAPI）
+
+- **后端 (`server/`)**：新增 `POST /api/v1/agent/chat`（支持 `soul` 与 `memories` 注入；配置 `LLM_STRONG_*` 后直连云端模型，未配置时走本地人格化回退），新增 `tests/test_chat.py`，`pytest` **7/7 passed**。
+- **Android (`android-app/`)**：新增 `network_security_config.xml`（仅放行 `10.0.2.2`/`127.0.0.1`/`localhost` 调试 HTTP）与 `ClassAgentApiClient.kt`；接入 `/api/v1/health` 连通检测、`/api/v1/agent/chat` 实时对话调用（离线自动降级本地演示）以及「我的」页在线状态与点击重连卡片。
+- **实机验证**：已重启 `Pixel_8_API_37` 模拟器与本地 FastAPI（`0.0.0.0:8000`），`./gradlew :app:assembleDebug` `26s` 编译通过，`PID: 3585` 稳定运行；截屏确认「我的」页显示绿色 **`FastAPI 在线 · LLM: agnes`**。
+
+### 2026-12-27（续）· 长期记忆、灵魂培养与默契系统全栈落地
+
+- **架构设计**：新增 [docs/soul-and-memory-design.md](docs/soul-and-memory-design.md)，定义 3 层记忆（画像 `profile` / 情景 `episodic` / 习惯 `habit`）、灵魂培养参数、默契度公式、Prompt 注入模板与卡片反馈闭环。
+- **后端服务 (`server/`)**：新增 `AgentSoul` 与 `AgentMemory`（含 `pgvector` HNSW 向量索引）ORM 模型及 Alembic 迁移 `0002_soul_and_memory.py`；新增 `app/services/persona.py` 与 REST 接口（`GET/PUT /api/v1/agent/soul`、`GET/POST /api/v1/agent/memories`、`PATCH/DELETE /api/v1/agent/memories/{id}`、`GET /api/v1/agent/rapport`）；新增单元测试 `tests/test_soul_memory.py`，`pytest` **6/6 passed**。
+- **Android 客户端 (`android-app/`)**：新增 [SoulModels.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulModels.kt) 与 [SoulMemorySection.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulMemorySection.kt)，在「我的」页上线**默契成长卡**、**培养它的灵魂卡**（4 种性格预设、名字/称呼/自定义规则）与**长期记忆管理卡**（分类筛选、置顶、忘记、新增）；改动实时联动「对话」顶栏与下一句回复语气及记忆引用。
+- **实机验证**：`./gradlew :app:assembleDebug` `28s` 编译通过，`emulator-5554`（`PID: 9716`）稳定运行并完成截屏目检确认。
+
 ### 2026-12-27 · 重构为 Muse 式 Personal Agent 对话主屏
 
 - **交互重构 (`android-app/`)**：由工具型 5-Tab 精简为极简 3-Tab（`对话` · `课堂档案` · `我的`），打开即进入 Personal Agent 对话主屏；保持极简纯色背景与 `PrismalAGSL v1.0.9`。

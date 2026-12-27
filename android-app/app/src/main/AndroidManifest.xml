@@ -13,6 +13,7 @@
         android:label="Class Agent"
         android:allowBackup="true"
         android:supportsRtl="true"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.ClassAgent">
         <activity
             android:name=".MainActivity"

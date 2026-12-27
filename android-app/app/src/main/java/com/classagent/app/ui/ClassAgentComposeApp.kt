@@ -42,6 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classagent.app.RecordingMarkerBus
+import com.classagent.app.data.BackendHealth
+import com.classagent.app.data.ClassAgentApiClient
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlass
 import com.styropyr0.prismal.PrismalGlassSurface
@@ -83,8 +85,19 @@ fun ClassAgentComposeApp(
     val feed = remember { mutableStateListOf<ChatEntry>().apply { addAll(AgentSampleData.initialFeed()) } }
     val archives = remember { mutableStateListOf<ClassArchiveItem>().apply { addAll(AgentSampleData.initialArchives()) } }
     val actionLogs = remember { mutableStateListOf<ActionLogItem>().apply { addAll(AgentSampleData.initialLogs()) } }
+    val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(AgentSoulEngine.initialMemories()) } }
+    var soul by remember { mutableStateOf(AgentSoulConfig()) }
+    var backendHealth by remember { mutableStateOf(BackendHealth(ok = false, modelSummary = "正在检测后端……")) }
+    var acceptedCount by remember { mutableIntStateOf(3) }
+    var undoneCount by remember { mutableIntStateOf(0) }
+    var dismissedCount by remember { mutableIntStateOf(1) }
+    val rapport = AgentSoulEngine.computeRapport(memories, acceptedCount, undoneCount, dismissedCount)
     val liveMarkers = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        backendHealth = ClassAgentApiClient.checkHealth()
+    }
 
     // Live timer while recording
     LaunchedEffect(isRecording) {
@@ -166,19 +179,25 @@ fun ClassAgentComposeApp(
         if (q.isEmpty()) return
         inputText = ""
         feed.add(ChatEntry.UserMessage("u-${System.currentTimeMillis()}", q, "现在"))
-        val reply = when {
-            q.contains("作业") || q.contains("ddl", ignoreCase = true) ->
-                "目前最急的是《数据结构》实验报告二（明天 23:59 截止，需附时间复杂度分析）。要不要我现在帮你写入系统日历？"
-            q.contains("复习") || q.contains("没听懂") ->
-                "你有 1 个高优先级盲点：「拉格朗日中值定理」（上次点了没听懂），另外建议顺带回顾红黑树旋转条件。"
-            q.contains("今晚") || q.contains("安排") || q.contains("干嘛") ->
-                "建议顺序：\n1. 19:30–20:30 完成《数据结构》实验报告二分析部分\n2. 20:35–20:45 快速回顾「拉格朗日中值定理」原句\n3. 剩余时间预习下节课程"
-            else ->
-                "收到！等后端 `agnes` LLM 与 RAG 向量检索接入后，我会直接结合你的课堂录音原文回答并附上时间戳引用。"
+        scope.launch {
+            listState.animateScrollToItem(feed.lastIndex)
+            val remote = ClassAgentApiClient.sendChat(q, soul, memories.toList())
+            if (remote != null) {
+                backendHealth = BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${remote.model}")
+                feed.add(
+                    ChatEntry.AgentText(
+                        id = "a-${System.currentTimeMillis()}",
+                        text = remote.answer,
+                        timeLabel = if (remote.provider == "llm_strong") remote.model else "后端联调",
+                        citationLabel = remote.citationLabel,
+                    ),
+                )
+            } else {
+                val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
+                feed.add(ChatEntry.AgentText("a-${System.currentTimeMillis()}", reply, "本地演示", citation))
+            }
+            listState.animateScrollToItem(feed.lastIndex)
         }
-        val citation = if (q.contains("作业") || q.contains("高数")) "42:18" else null
-        feed.add(ChatEntry.AgentText("a-${System.currentTimeMillis()}", reply, "现在", citation))
-        scope.launch { listState.animateScrollToItem(feed.lastIndex) }
     }
 
     fun handleCardAction(entry: ChatEntry.ProactiveCard, action: AgentCardAction) {
@@ -187,19 +206,22 @@ fun ClassAgentComposeApp(
         when (action.id) {
             "open_archives" -> selectedTab = 1
             "add_calendar" -> {
+                acceptedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已写入日历（可撤销）", canUndo = true)
                 actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "写入系统日历", entry.title))
             }
             "mark_done" -> {
+                acceptedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已标记完成", canUndo = true)
                 actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "标记待办完成", entry.title))
             }
             "plan_evening" -> {
+                acceptedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已生成今晚计划", canUndo = false)
                 feed.add(
                     ChatEntry.AgentText(
                         id = "plan-${System.currentTimeMillis()}",
-                        text = "已按优先级排好今晚：\n• 19:30–20:30《数据结构》实验报告二\n• 20:35–20:45 回顾「拉格朗日中值定理」\n随时可以让我调整时间。",
+                        text = "${soul.userCallName}，已按「${soul.preset.label}」风格排好今晚：\n• 19:30–20:30《数据结构》实验报告二\n• 20:35–20:45 回顾「拉格朗日中值定理」\n随时可以让我调整时间。",
                         timeLabel = "刚刚",
                     ),
                 )
@@ -207,6 +229,7 @@ fun ClassAgentComposeApp(
                 scope.launch { listState.animateScrollToItem(feed.lastIndex) }
             }
             "start_review" -> {
+                acceptedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已开始回顾", canUndo = false)
                 feed.add(
                     ChatEntry.AgentText(
@@ -219,8 +242,17 @@ fun ClassAgentComposeApp(
                 scope.launch { listState.animateScrollToItem(feed.lastIndex) }
             }
             "play_source" -> Toast.makeText(context, "将在接入精转音频后跳转 [42:18] 回听", Toast.LENGTH_SHORT).show()
-            "snooze" -> feed[idx] = entry.copy(handledLabel = "已延后至今晚 20:00 提醒", canUndo = true)
-            "dismiss" -> feed[idx] = entry.copy(handledLabel = "已阅", canUndo = false)
+            "snooze" -> {
+                dismissedCount += 1
+                feed[idx] = entry.copy(handledLabel = "已延后至今晚 20:00 提醒", canUndo = true)
+                if (memories.none { it.content.contains("晚间 20:00 提醒") }) {
+                    memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", MemoryType.HABIT, "偏好把临时提醒延后到晚间 20:00 提醒", "互动学习"))
+                }
+            }
+            "dismiss" -> {
+                dismissedCount += 1
+                feed[idx] = entry.copy(handledLabel = "已阅", canUndo = false)
+            }
         }
     }
 
@@ -311,9 +343,10 @@ fun ClassAgentComposeApp(
                         }
                         Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("学习 Agent", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = inkColor)
+                            Text(soul.agentName, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = inkColor)
                             Text(
-                                if (isRecording) "正在听课记录 · 可随时提问或打点" else "在线 · 正在替你盯着课表、作业与复习",
+                                if (isRecording) "正在听课记录 · 可随时提问或打点"
+                                else "${soul.preset.label} · ${rapport.level}（${rapport.score} 分）· 记住 ${rapport.totalMemories} 件事",
                                 fontSize = 12.sp,
                                 color = if (isRecording) Color(0xFFDC2626) else subInkColor,
                                 maxLines = 1,
@@ -405,6 +438,20 @@ fun ClassAgentComposeApp(
                 )
 
                 else -> ProfileTab(
+                    soul = soul,
+                    backendHealth = backendHealth,
+                    onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth() } },
+                    onSoulChange = { soul = it },
+                    memories = memories,
+                    onAddMemory = { type, content ->
+                        memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", type, content, "你设定", pinned = true))
+                    },
+                    onTogglePin = { id ->
+                        val i = memories.indexOfFirst { it.id == id }
+                        if (i >= 0) memories[i] = memories[i].copy(pinned = !memories[i].pinned)
+                    },
+                    onForgetMemory = { id -> memories.removeAll { it.id == id } },
+                    rapport = rapport,
                     backdrop = backdrop,
                     inkColor = inkColor,
                     subInkColor = subInkColor,
@@ -422,7 +469,10 @@ fun ClassAgentComposeApp(
                     onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
                     onUndoLog = { logId ->
                         val i = actionLogs.indexOfFirst { it.id == logId }
-                        if (i >= 0) actionLogs[i] = actionLogs[i].copy(undone = true)
+                        if (i >= 0) {
+                            actionLogs[i] = actionLogs[i].copy(undone = true)
+                            undoneCount += 1
+                        }
                     },
                 )
             }
@@ -799,6 +849,15 @@ private fun ColumnScope.ArchivesTab(
 
 @Composable
 private fun ColumnScope.ProfileTab(
+    soul: AgentSoulConfig,
+    backendHealth: BackendHealth,
+    onRecheckBackend: () -> Unit,
+    onSoulChange: (AgentSoulConfig) -> Unit,
+    memories: List<MemoryItem>,
+    onAddMemory: (MemoryType, String) -> Unit,
+    onTogglePin: (String) -> Unit,
+    onForgetMemory: (String) -> Unit,
+    rapport: RapportMetrics,
     backdrop: PrismalBackdrop,
     inkColor: Color,
     subInkColor: Color,
@@ -825,6 +884,47 @@ private fun ColumnScope.ProfileTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("我的", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = inkColor)
+
+        PrismalGlassSurface(
+            backdrop = backdrop,
+            onClick = onRecheckBackend,
+            modifier = Modifier.fillMaxWidth(),
+            shape = { PrismalRoundedRectangle(18.dp) },
+            blurRadius = 3.dp,
+            tint = if (backendHealth.ok) Color(0xFF059669) else Color(0xFFD97706),
+            tintAlpha = 0.08f,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (backendHealth.ok) Color(0xFF059669) else Color(0xFFD97706)),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(backendHealth.modelSummary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                    Text("点击重连 · ${ClassAgentApiClient.DEFAULT_BASE_URL}", fontSize = 11.sp, color = subInkColor)
+                }
+            }
+        }
+
+        SoulAndMemoryCards(
+            soul = soul,
+            onSoulChange = onSoulChange,
+            memories = memories,
+            onAddMemory = onAddMemory,
+            onTogglePin = onTogglePin,
+            onForgetMemory = onForgetMemory,
+            rapport = rapport,
+            backdrop = backdrop,
+            inkColor = inkColor,
+            subInkColor = subInkColor,
+            accentColor = accentColor,
+        )
 
         PrismalGlassSurface(
             backdrop = backdrop,

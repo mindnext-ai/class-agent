@@ -236,6 +236,64 @@ class UserAgentSettings(Base):
 
 
 # ---------------------------------------------------------------------------
+# Personal Agent: Soul (Persona), 3-Layer Long-Term Memory & Rapport
+# ---------------------------------------------------------------------------
+
+
+class AgentSoul(Base):
+    __tablename__ = "agent_souls"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    agent_name: Mapped[str] = mapped_column(String(64), nullable=False, default="小研")
+    user_call_name: Mapped[str] = mapped_column(String(64), nullable=False, default="你")
+    persona_preset: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="warm_buddy"
+    )  # warm_buddy | strict_senior | calm_mentor | sharp_coach
+    custom_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    proactivity_level: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="balanced"
+    )  # quiet | balanced | active
+    accepted_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    undone_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    dismissed_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+
+class AgentMemory(Base):
+    __tablename__ = "agent_memories"
+    __table_args__ = (
+        Index("ix_agent_memories_user_type", "user_id", "memory_type"),
+        Index(
+            "ix_agent_memories_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    memory_type: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="profile"
+    )  # profile | episodic | habit
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="user"
+    )  # user | lecture | feedback | agent
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.85)
+    hit_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_pinned: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    is_user_edited: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    embedding: Mapped[Optional[list[float]]] = mapped_column(Vector(EMBEDDING_DIM), nullable=True)
+    embedding_model: Mapped[Optional[str]] = mapped_column(String(128), nullable=True)
+    last_recalled_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------------------
 # Reserved tables for regional/national finals (interactive learning & SM-2)
 # ---------------------------------------------------------------------------
 

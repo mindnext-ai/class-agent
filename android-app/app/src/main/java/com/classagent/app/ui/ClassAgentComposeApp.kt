@@ -118,6 +118,7 @@ fun ClassAgentComposeApp(
 
     val initialState = remember { AgentLocalStore.load(context) }
     val courses = remember { mutableStateListOf<CourseScheduleItem>().apply { addAll(initialState.courses) } }
+    val wrongQuestions = remember { mutableStateListOf<WrongQuestionItem>().apply { addAll(initialState.wrongQuestions) } }
     val feed = remember {
         mutableStateListOf<ChatEntry>().apply {
             addAll(AgentSampleData.initialFeed())
@@ -132,6 +133,7 @@ fun ClassAgentComposeApp(
     val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(initialState.memories) } }
     var soul by remember { mutableStateOf(initialState.soul) }
     var studyModeEnabled by remember { mutableStateOf(initialState.studyModeEnabled) }
+    var feynmanModeEnabled by remember { mutableStateOf(false) }
     var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
     var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }
     var backendHealth by remember { mutableStateOf(BackendHealth(ok = false, modelSummary = "正在检测后端……")) }
@@ -167,12 +169,13 @@ fun ClassAgentComposeApp(
         }
     }
 
-    // Auto-persist core Agent state whenever Soul, Memories, Archives, Courses, Logs, Study Mode, or Rapport change
+    // Auto-persist core Agent state whenever Soul, Memories, Archives, Courses, WrongQuestions, Logs, Study Mode, or Rapport change
     LaunchedEffect(
         soul,
         memories.toList(),
         archives.toList(),
         courses.toList(),
+        wrongQuestions.toList(),
         actionLogs.toList(),
         acceptedCount,
         undoneCount,
@@ -193,6 +196,7 @@ fun ClassAgentComposeApp(
                 studyModeEnabled = studyModeEnabled,
                 backendBaseUrl = backendBaseUrl,
                 courses = courses.toList(),
+                wrongQuestions = wrongQuestions.toList(),
             ),
         )
     }
@@ -308,12 +312,12 @@ fun ClassAgentComposeApp(
                 is ChatEntry.QuizCard -> {
                     val detail = buildString {
                         appendLine("已生成互动小测《${entry.title}》：")
-                        entry.questions.forEach { q ->
-                            appendLine("${q.index}. ${q.prompt}")
-                            val opts = q.options.joinToString(" | ") { "${it.key}.${it.label}" }
+                        entry.questions.forEach { qq ->
+                            appendLine("${qq.index}. ${qq.prompt}")
+                            val opts = qq.options.joinToString(" | ") { "${it.key}.${it.label}" }
                             appendLine("选项：$opts")
-                            appendLine("正确答案：${q.correctKey}；解析：${q.explanation}")
-                            entry.selectedAnswers[q.id]?.let { appendLine("用户选择：$it") }
+                            appendLine("正确答案：${qq.correctKey}；解析：${qq.explanation}")
+                            entry.selectedAnswers[qq.id]?.let { appendLine("用户选择：$it") }
                         }
                         if (entry.openAnswer.isNotBlank()) {
                             appendLine("用户思路解释（${entry.openPrompt ?: "开放作答"}）：${entry.openAnswer}")
@@ -341,18 +345,55 @@ fun ClassAgentComposeApp(
         }.takeLast(12)
 
         feed.add(ChatEntry.UserMessage("u-${System.currentTimeMillis()}", q, "现在"))
+
+        // Creative Widget 1: Weekly Learning Report card
+        if (CreativeIntentHelpers.wantsWeeklyReport(q)) {
+            val note = "${soul.userCallName}，这周已记录 ${archives.size} 节课堂、攒下 ${memories.size} 条长期记忆，当前默契 ${rapport.score} 分（${rapport.level}）。${if (wrongQuestions.isNotEmpty()) "还有 ${wrongQuestions.size} 道错题在错题本里等你重练，晚上状态最好时顺手清掉吧。" else "错题本目前清零，状态超稳！"}"
+            feed.add(
+                ChatEntry.WeeklyReportCard(
+                    id = "wk-${System.currentTimeMillis()}",
+                    agentName = soul.agentName,
+                    rapportScore = rapport.score,
+                    archiveCount = archives.size,
+                    memoryCount = memories.size,
+                    wrongCount = wrongQuestions.size,
+                    summaryNote = note,
+                ),
+            )
+            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+            return
+        }
+
+        // Creative Widget 2: Live in-chat Focus Pomodoro Timer
+        CreativeIntentHelpers.detectFocusTimer(q)?.let { (taskTitle, totalSec) ->
+            feed.add(
+                ChatEntry.FocusTimerCard(
+                    id = "tm-${System.currentTimeMillis()}",
+                    taskTitle = taskTitle,
+                    totalSeconds = totalSec,
+                ),
+            )
+            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+            return
+        }
+
+        // Creative Feature 3: Auto-memory suggestion chip extracted from user message
+        val candidateMem = CreativeIntentHelpers.extractMemoryCandidate(q)?.takeIf { cand ->
+            memories.none { it.content == cand }
+        }
+
         val replyId = "a-${System.currentTimeMillis()}"
         var accumulated = ""
         var timeLabel = "正在思考……"
         var citationLabel: String? = null
         var receivedAny = false
         var receivedQuizCard = false
-        feed.add(ChatEntry.AgentText(replyId, "▍", timeLabel, null))
+        feed.add(ChatEntry.AgentText(replyId, "▍", timeLabel, null, suggestedMemory = candidateMem))
 
         fun updateReply(displayText: String, label: String = timeLabel, citation: String? = citationLabel) {
             val idx = feed.indexOfFirst { it.id == replyId }
             if (idx >= 0) {
-                feed[idx] = ChatEntry.AgentText(replyId, displayText, label, citation)
+                feed[idx] = ChatEntry.AgentText(replyId, displayText, label, citation, suggestedMemory = candidateMem)
             }
         }
 
@@ -366,6 +407,7 @@ fun ClassAgentComposeApp(
                     memories = memories.toList(),
                     history = historyTurns,
                     studyMode = studyModeEnabled,
+                    feynmanMode = feynmanModeEnabled,
                     baseUrl = backendBaseUrl,
                 ).collect { event ->
                     when (event) {
@@ -542,6 +584,8 @@ fun ClassAgentComposeApp(
                                 is ChatEntry.UserMessage -> if (entry.text.contains(q, true)) add("提问：${entry.text}")
                                 is ChatEntry.QuizCard -> if (entry.title.contains(q, true)) add("小测：${entry.title}")
                                 is ChatEntry.QuizResultCard -> if (entry.title.contains(q, true)) add("批改：${entry.title}")
+                                is ChatEntry.FocusTimerCard -> if (entry.taskTitle.contains(q, true)) add("专注：${entry.taskTitle}")
+                                is ChatEntry.WeeklyReportCard -> add("本周学习周报")
                             }
                         }
                         memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
@@ -641,7 +685,38 @@ fun ClassAgentComposeApp(
                         items(feed, key = { it.id }) { entry ->
                             when (entry) {
                                 is ChatEntry.UserMessage -> UserBubble(entry, accentColor)
-                                is ChatEntry.AgentText -> AgentBubble(entry, backdrop, darkTheme, inkColor, subInkColor, accentColor, chromatic)
+                                is ChatEntry.AgentText -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    AgentBubble(
+                                        entry = entry,
+                                        backdrop = backdrop,
+                                        darkTheme = darkTheme,
+                                        inkColor = inkColor,
+                                        subInkColor = subInkColor,
+                                        accentColor = accentColor,
+                                        chromatic = chromatic,
+                                        onUiNodeClick = { prompt -> sendUserMessage(prompt) },
+                                    )
+                                    entry.suggestedMemory?.let { memText ->
+                                        AutoMemoryChip(
+                                            candidateText = memText,
+                                            saved = entry.memorySaved,
+                                            darkTheme = darkTheme,
+                                            accentColor = accentColor,
+                                            subInkColor = subInkColor,
+                                            onSave = {
+                                                val i = feed.indexOfFirst { it.id == entry.id }
+                                                if (i >= 0) {
+                                                    feed[i] = entry.copy(memorySaved = true)
+                                                }
+                                                if (memories.none { it.content == memText }) {
+                                                    memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", MemoryType.PROFILE, memText, "对话自动提取", pinned = true))
+                                                    acceptedCount += 1
+                                                    Toast.makeText(context, "已存入长期记忆", Toast.LENGTH_SHORT).show()
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
                                 is ChatEntry.ProactiveCard -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Text(
                                         text = entry.timeHint,
@@ -705,12 +780,26 @@ fun ClassAgentComposeApp(
                                                 val userKey = entry.selectedAnswers[q.id] ?: "-"
                                                 QuizGradingRow(q.index, userKey, q.correctKey, userKey == q.correctKey)
                                             }
-                                            val wrongExplanations = entry.questions.mapNotNull { q ->
-                                                val userKey = entry.selectedAnswers[q.id] ?: "-"
-                                                if (userKey == q.correctKey) null
+                                            val wrongExplanations = entry.questions.mapNotNull { qq ->
+                                                val userKey = entry.selectedAnswers[qq.id] ?: "-"
+                                                if (userKey == qq.correctKey) null
                                                 else {
-                                                    val correctLabel = q.options.firstOrNull { it.key == q.correctKey }?.label ?: ""
-                                                    QuizExplanation(q.index, q.prompt, userKey, q.correctKey, correctLabel, q.explanation)
+                                                    if (wrongQuestions.none { it.prompt == qq.prompt }) {
+                                                        wrongQuestions.add(
+                                                            0,
+                                                            WrongQuestionItem(
+                                                                id = "wq-${System.currentTimeMillis()}-${qq.index}",
+                                                                quizTitle = entry.title,
+                                                                prompt = qq.prompt,
+                                                                options = qq.options,
+                                                                correctKey = qq.correctKey,
+                                                                explanation = qq.explanation,
+                                                                nextReviewDays = 1,
+                                                            ),
+                                                        )
+                                                    }
+                                                    val correctLabel = qq.options.firstOrNull { it.key == qq.correctKey }?.label ?: ""
+                                                    QuizExplanation(qq.index, qq.prompt, userKey, qq.correctKey, correctLabel, qq.explanation)
                                                 }
                                             }
                                             val correctCount = rows.count { it.isCorrect }
@@ -737,6 +826,25 @@ fun ClassAgentComposeApp(
                                     accentColor = accentColor,
                                     onAskFollowUp = { followUp -> sendUserMessage(followUp) },
                                 )
+                                is ChatEntry.FocusTimerCard -> FocusTimerCardView(
+                                    entry = entry,
+                                    darkTheme = darkTheme,
+                                    inkColor = inkColor,
+                                    subInkColor = subInkColor,
+                                    accentColor = accentColor,
+                                    onComplete = { taskTitle, mins ->
+                                        acceptedCount += 1
+                                        actionLogs.add(0, ActionLogItem("focus-${System.currentTimeMillis()}", "完成专注番茄钟", "$taskTitle（${mins} 分钟）"))
+                                        Toast.makeText(context, "专注完成！已记录到动作日志", Toast.LENGTH_SHORT).show()
+                                    },
+                                )
+                                is ChatEntry.WeeklyReportCard -> WeeklyReportCardView(
+                                    entry = entry,
+                                    darkTheme = darkTheme,
+                                    inkColor = inkColor,
+                                    subInkColor = subInkColor,
+                                    accentColor = accentColor,
+                                )
                             }
                         }
                     }
@@ -745,8 +853,30 @@ fun ClassAgentComposeApp(
                 1 -> ArchivesTab(
                     archives = archives,
                     courses = courses,
+                    wrongQuestions = wrongQuestions,
                     onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
                     onOpenArchive = { selectedArchiveDetail = it },
+                    onRetryWrongQuestions = {
+                        if (wrongQuestions.isNotEmpty()) {
+                            val retryQs = wrongQuestions.take(5).mapIndexed { i, w ->
+                                QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
+                            }
+                            feed.add(
+                                ChatEntry.QuizCard(
+                                    id = "quiz-retry-${System.currentTimeMillis()}",
+                                    title = "错题本重练（${retryQs.size} 题）",
+                                    subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
+                                    questions = retryQs,
+                                ),
+                            )
+                            selectedTab = 0
+                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                        }
+                    },
+                    onGenerateWeeklyReport = {
+                        selectedTab = 0
+                        sendUserMessage("生成本周学习周报")
+                    },
                     darkTheme = darkTheme,
                     inkColor = inkColor,
                     subInkColor = subInkColor,
@@ -1028,13 +1158,26 @@ fun ClassAgentComposeApp(
                     isRecording = isRecording,
                     onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
                     studyModeEnabled = studyModeEnabled,
+                    feynmanModeEnabled = feynmanModeEnabled,
                     onToggleStudyMode = {
-                        studyModeEnabled = !studyModeEnabled
-                        Toast.makeText(
-                            context,
-                            if (studyModeEnabled) "已开启陪学引导模式" else "已切回普通问答模式",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        // Single sleek capsule cycles: Normal -> 陪学 (Study Mode) -> 费曼 (Feynman Mode) -> Normal
+                        when {
+                            !studyModeEnabled && !feynmanModeEnabled -> {
+                                studyModeEnabled = true
+                                feynmanModeEnabled = false
+                                Toast.makeText(context, "已开启陪学引导模式", Toast.LENGTH_SHORT).show()
+                            }
+                            studyModeEnabled -> {
+                                studyModeEnabled = false
+                                feynmanModeEnabled = true
+                                Toast.makeText(context, "已切换为费曼教学模式（你来讲，我追问）", Toast.LENGTH_SHORT).show()
+                            }
+                            else -> {
+                                studyModeEnabled = false
+                                feynmanModeEnabled = false
+                                Toast.makeText(context, "已切回普通对话模式", Toast.LENGTH_SHORT).show()
+                            }
+                        }
                     },
                     inkColor = inkColor,
                     subInkColor = subInkColor,
@@ -1251,6 +1394,7 @@ private fun AgentBubble(
     subInkColor: Color,
     accentColor: Color,
     chromatic: Float,
+    onUiNodeClick: ((String) -> Unit)? = null,
 ) {
     val bubbleBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
     val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
@@ -1277,6 +1421,7 @@ private fun AgentBubble(
                     darkTheme = darkTheme,
                     fontSize = 14.sp,
                     lineHeight = 22.sp,
+                    onUiNodeClick = onUiNodeClick,
                 )
                 if (entry.citationLabel != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1299,6 +1444,7 @@ private fun ComposerBar(
     isRecording: Boolean,
     onToggleRecording: () -> Unit,
     studyModeEnabled: Boolean,
+    feynmanModeEnabled: Boolean,
     onToggleStudyMode: () -> Unit,
     inkColor: Color,
     subInkColor: Color,
@@ -1335,12 +1481,17 @@ private fun ComposerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Study Mode capsule toggle (Socratic tutoring on/off)
+                // Single sleek mode capsule cycling: 陪学 -> 费曼 -> 普通
+                val modeActive = studyModeEnabled || feynmanModeEnabled
+                val modeLabel = when {
+                    feynmanModeEnabled -> "费曼"
+                    else -> "陪学"
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
                         .background(
-                            if (studyModeEnabled) accentColor.copy(alpha = if (darkTheme) 0.28f else 0.14f)
+                            if (modeActive) accentColor.copy(alpha = if (darkTheme) 0.28f else 0.14f)
                             else if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6),
                         )
                         .clickable { onToggleStudyMode() }
@@ -1348,17 +1499,21 @@ private fun ComposerBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "陪学",
+                        text = modeLabel,
                         fontSize = 12.sp,
-                        fontWeight = if (studyModeEnabled) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (studyModeEnabled) accentColor else subInkColor,
+                        fontWeight = if (modeActive) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (modeActive) accentColor else subInkColor,
                     )
                 }
 
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (inputText.isEmpty()) {
                         Text(
-                            if (studyModeEnabled) "说说卡在哪里……" else "发消息或安排今晚……",
+                            when {
+                                feynmanModeEnabled -> "用自己的话讲给我听……"
+                                studyModeEnabled -> "说说卡在哪里……"
+                                else -> "发消息或安排今晚……"
+                            },
                             fontSize = 14.5.sp,
                             color = subInkColor,
                             maxLines = 1,
@@ -1418,8 +1573,11 @@ private fun ComposerBar(
 private fun ArchivesTab(
     archives: List<ClassArchiveItem>,
     courses: List<CourseScheduleItem>,
+    wrongQuestions: List<WrongQuestionItem>,
     onImportIcs: () -> Unit,
     onOpenArchive: (ClassArchiveItem) -> Unit,
+    onRetryWrongQuestions: () -> Unit,
+    onGenerateWeeklyReport: () -> Unit,
     darkTheme: Boolean,
     inkColor: Color,
     subInkColor: Color,
@@ -1481,6 +1639,40 @@ private fun ArchivesTab(
                         )
                     }
                 }
+            }
+        }
+
+        // Wrong-Question Notebook + Weekly Report quick actions row
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .border(0.5.dp, hairline, RoundedCornerShape(18.dp))
+                    .clickable(enabled = wrongQuestions.isNotEmpty()) { onRetryWrongQuestions() }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("错题本（${wrongQuestions.size}）", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text(
+                    if (wrongQuestions.isEmpty()) "答错自动收录" else "点击重练薄弱题",
+                    fontSize = 12.sp,
+                    color = if (wrongQuestions.isEmpty()) subInkColor else accentColor,
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(cardBg)
+                    .border(0.5.dp, hairline, RoundedCornerShape(18.dp))
+                    .clickable { onGenerateWeeklyReport() }
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("本周学习周报", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("一键生成成长卡片", fontSize = 12.sp, color = accentColor)
             }
         }
 

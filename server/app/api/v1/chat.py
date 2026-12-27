@@ -39,6 +39,7 @@ class AgentChatRequest(BaseModel):
     memories: list[str] = Field(default_factory=list)
     history: list[ChatHistoryTurn] = Field(default_factory=list)
     study_mode: bool = False
+    feynman_mode: bool = False
 
 
 class AgentChatResponse(BaseModel):
@@ -208,6 +209,10 @@ _INTELLIGENT_UI_GUIDE = """
 ```ui
 {"type":"flashcard","title":"概念闪卡","cards":[{"front":"拉格朗日中值定理的条件？","back":"闭区间连续，开区间可导。"}]}
 ```
+9. 可展开知识点关系树/思维导图 mindmap（点击节点可继续追问）：
+```ui
+{"type":"mindmap","title":"微分中值定理家族","nodes":[{"label":"罗尔定理","children":["闭区间连续、开区间可导","f(a)=f(b) ⇒ f'(ξ)=0"]},{"label":"拉格朗日中值定理","children":["几何意义：切线平行割线","退化特例即罗尔定理"]}]}
+```
 输出 ```ui 块时，JSON 必须是单行或标准合法 JSON，不要在 JSON 里写注释。
 """
 
@@ -233,7 +238,15 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                 if payload.study_mode
                 else ""
             )
-            system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}{study_instruction}"
+            feynman_instruction = (
+                "\n【费曼教学模式（角色反转）已开启】"
+                "现在由用户担任老师向你讲解概念，你扮演一位认真但容易困惑的同学："
+                "先复述对方讲清楚的点，再针对模糊/跳步的地方提出 1 个犀利但友好的追问；"
+                "当对方讲完整后，用 ```ui 的 pills 和 table 给出掌握度诊断。"
+                if payload.feynman_mode
+                else ""
+            )
+            system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}{study_instruction}{feynman_instruction}"
             providers = get_providers()
 
             # Auto-detect quiz / test requests and emit a structured interactive QuizCard

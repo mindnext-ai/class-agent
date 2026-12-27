@@ -30,6 +30,8 @@ sealed interface ChatEntry {
         val text: String,
         val timeLabel: String,
         val citationLabel: String? = null,
+        val suggestedMemory: String? = null,
+        val memorySaved: Boolean = false,
     ) : ChatEntry
 
     data class ProactiveCard(
@@ -62,6 +64,23 @@ sealed interface ChatEntry {
         val totalCount: Int,
         val rows: List<QuizGradingRow>,
         val wrongExplanations: List<QuizExplanation>,
+    ) : ChatEntry
+
+    data class FocusTimerCard(
+        override val id: String,
+        val taskTitle: String,
+        val totalSeconds: Int,
+        val completed: Boolean = false,
+    ) : ChatEntry
+
+    data class WeeklyReportCard(
+        override val id: String,
+        val agentName: String,
+        val rapportScore: Int,
+        val archiveCount: Int,
+        val memoryCount: Int,
+        val wrongCount: Int,
+        val summaryNote: String,
     ) : ChatEntry
 }
 

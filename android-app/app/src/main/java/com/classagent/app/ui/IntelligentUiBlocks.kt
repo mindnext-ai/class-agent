@@ -58,6 +58,7 @@ fun IntelligentUiBlockView(
     accentColor: Color,
     darkTheme: Boolean,
     isStreamingUnclosed: Boolean = false,
+    onNodeClick: ((String) -> Unit)? = null,
 ) {
     val cardBg = if (darkTheme) Color(0xFF0F172A) else Color.White
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
@@ -107,6 +108,7 @@ fun IntelligentUiBlockView(
         "checklist" -> ChecklistBlock(obj, cardBg, border, textColor, subInk, accentColor, darkTheme)
         "comparison" -> ComparisonBlock(obj, cardBg, border, textColor, subInk, accentColor, darkTheme)
         "flashcard" -> FlashcardBlock(obj, cardBg, border, textColor, subInk, accentColor, darkTheme)
+        "mindmap" -> MindmapBlock(obj, cardBg, border, textColor, subInk, accentColor, darkTheme, onNodeClick)
         else -> Text(
             text = obj.optString("title", jsonText.trim()),
             fontSize = 13.sp,
@@ -663,6 +665,82 @@ private fun FlashcardBlock(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("下一张", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MindmapBlock(
+    obj: JSONObject,
+    cardBg: Color,
+    border: Color,
+    textColor: Color,
+    subInk: Color,
+    accentColor: Color,
+    darkTheme: Boolean,
+    onNodeClick: ((String) -> Unit)?,
+) {
+    val title = obj.optString("title", "知识关系图")
+    val nodes = obj.optJSONArray("nodes") ?: JSONArray()
+    val expanded = remember(obj.toString()) {
+        mutableStateListOf<Boolean>().apply { repeat(nodes.length()) { add(true) } }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(cardBg)
+            .border(0.7.dp, border, RoundedCornerShape(16.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+        for (i in 0 until nodes.length()) {
+            val node = nodes.optJSONObject(i) ?: continue
+            val label = node.optString("label")
+            val children = node.optJSONArray("children") ?: JSONArray()
+            val isOpen = expanded.getOrElse(i) { true }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6))
+                    .clickable {
+                        if (i < expanded.size) expanded[i] = !isOpen
+                    }
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = if (isOpen) "▾ $label" else "▸ $label",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text("${children.length()} 项", fontSize = 11.sp, color = subInk)
+                }
+                if (isOpen) {
+                    for (j in 0 until children.length()) {
+                        val childText = children.optString(j)
+                        if (childText.isBlank()) continue
+                        Text(
+                            text = "• $childText",
+                            fontSize = 12.sp,
+                            color = textColor,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(enabled = onNodeClick != null) {
+                                    onNodeClick?.invoke("请展开讲讲「$title - $label - $childText」")
+                                }
+                                .padding(vertical = 3.dp, horizontal = 4.dp),
+                        )
+                    }
                 }
             }
         }

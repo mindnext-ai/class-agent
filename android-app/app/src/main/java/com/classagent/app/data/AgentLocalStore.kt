@@ -2,13 +2,15 @@ package com.classagent.app.data
 
 import android.content.Context
 import com.classagent.app.ui.ActionLogItem
+import com.classagent.app.ui.AgentSampleData
 import com.classagent.app.ui.AgentSoulConfig
 import com.classagent.app.ui.AgentSoulEngine
-import com.classagent.app.ui.AgentSampleData
 import com.classagent.app.ui.ClassArchiveItem
 import com.classagent.app.ui.MemoryItem
 import com.classagent.app.ui.MemoryType
+import com.classagent.app.ui.QuizOption
 import com.classagent.app.ui.SoulPreset
+import com.classagent.app.ui.WrongQuestionItem
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -24,12 +26,13 @@ data class PersistedAgentState(
     val studyModeEnabled: Boolean,
     val backendBaseUrl: String,
     val courses: List<CourseScheduleItem> = emptyList(),
+    val wrongQuestions: List<WrongQuestionItem> = emptyList(),
 )
 
 /**
  * Lightweight zero-dependency local persistence using atomic JSON file writes in filesDir.
- * Ensures Soul, Long-Term Memories, Class Archives, Action Logs, Study Mode, and Rapport
- * survive app restarts and device reboots cleanly.
+ * Ensures Soul, Long-Term Memories, Class Archives, Action Logs, Courses, Wrong Questions,
+ * Study Mode, and Rapport survive app restarts and device reboots cleanly.
  */
 object AgentLocalStore {
     private const val FILE_NAME = "class_agent_state.json"
@@ -118,6 +121,33 @@ object AgentLocalStore {
                 }
             }.filter { it.title.isNotBlank() }
 
+            val wrongQuestions = buildList {
+                val arr = json.optJSONArray("wrongQuestions") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val opts = buildList {
+                        val oArr = o.optJSONArray("options") ?: JSONArray()
+                        for (j in 0 until oArr.length()) {
+                            val opt = oArr.optJSONObject(j) ?: continue
+                            add(QuizOption(opt.optString("key"), opt.optString("label")))
+                        }
+                    }
+                    if (opts.size >= 2) {
+                        add(
+                            WrongQuestionItem(
+                                id = o.optString("id", "wq-$i"),
+                                quizTitle = o.optString("quizTitle", "错题复习"),
+                                prompt = o.optString("prompt", ""),
+                                options = opts,
+                                correctKey = o.optString("correctKey", opts.first().key),
+                                explanation = o.optString("explanation", ""),
+                                nextReviewDays = o.optInt("nextReviewDays", 1),
+                            ),
+                        )
+                    }
+                }
+            }.filter { it.prompt.isNotBlank() }
+
             PersistedAgentState(
                 soul = soul,
                 memories = if (memories.isEmpty()) AgentSoulEngine.initialMemories() else memories,
@@ -130,6 +160,7 @@ object AgentLocalStore {
                 backendBaseUrl = json.optString("backendBaseUrl", ClassAgentApiClient.DEFAULT_BASE_URL)
                     .ifBlank { ClassAgentApiClient.DEFAULT_BASE_URL },
                 courses = courses,
+                wrongQuestions = wrongQuestions,
             )
         }.getOrElse { defaults() }
     }
@@ -212,6 +243,34 @@ object AgentLocalStore {
                                     put("dateKey", c.dateKey)
                                     put("startTime", c.startTime)
                                     put("endTime", c.endTime)
+                                },
+                            )
+                        }
+                    },
+                )
+                put(
+                    "wrongQuestions",
+                    JSONArray().apply {
+                        state.wrongQuestions.take(60).forEach { w ->
+                            put(
+                                JSONObject().apply {
+                                    put("id", w.id)
+                                    put("quizTitle", w.quizTitle)
+                                    put("prompt", w.prompt)
+                                    put("correctKey", w.correctKey)
+                                    put("explanation", w.explanation)
+                                    put("nextReviewDays", w.nextReviewDays)
+                                    put(
+                                        "options",
+                                        JSONArray().apply {
+                                            w.options.forEach { opt ->
+                                                put(JSONObject().apply {
+                                                    put("key", opt.key)
+                                                    put("label", opt.label)
+                                                })
+                                            }
+                                        },
+                                    )
                                 },
                             )
                         }

@@ -71,6 +71,7 @@ fun MarkdownText(
     modifier: Modifier = Modifier,
     fontSize: TextUnit = 14.sp,
     lineHeight: TextUnit = 22.sp,
+    onUiNodeClick: ((String) -> Unit)? = null,
 ) {
     val hasCursor = markdown.endsWith("▍")
     val cleanInput = if (hasCursor) markdown.removeSuffix("▍") else markdown
@@ -163,6 +164,7 @@ fun MarkdownText(
                         accentColor = accentColor,
                         darkTheme = darkTheme,
                         isStreamingUnclosed = !block.isClosed,
+                        onNodeClick = onUiNodeClick,
                     )
                 }
 

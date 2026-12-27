@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
@@ -82,7 +83,11 @@ import com.styropyr0.prismal.components.LocalPrismalBottomTabHighlightedIndex
 import com.styropyr0.prismal.components.PrismalGlassBottomTab
 import com.styropyr0.prismal.components.PrismalGlassBottomTabs
 import com.styropyr0.prismal.components.PrismalGlassButton
+import com.styropyr0.prismal.components.PrismalGlassMenu
+import com.styropyr0.prismal.components.PrismalGlassMenuDivider
+import com.styropyr0.prismal.components.PrismalGlassMenuItem
 import com.styropyr0.prismal.components.PrismalGlassToggle
+import com.styropyr0.prismal.components.prismalMenuAnchor
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
@@ -120,6 +125,8 @@ fun ClassAgentComposeApp(
     var consentAccepted by remember { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
+    var showModeMenu by remember { mutableStateOf(false) }
+    var modeMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
@@ -1192,14 +1199,16 @@ fun ClassAgentComposeApp(
                             Box(
                                 modifier = Modifier
                                     .size(36.dp)
+                                    .prismalMenuAnchor { modeMenuAnchorBounds = it }
                                     .clip(CircleShape)
-                                    .clickable { selectedTab = 2 },
+                                    .clickable { showModeMenu = true },
                                 contentAlignment = Alignment.Center,
                             ) {
+                                val hasActiveMode = studyModeEnabled || feynmanModeEnabled
                                 Icon(
                                     imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = "灵魂与记忆",
-                                    tint = inkColor,
+                                    contentDescription = "学习模式",
+                                    tint = if (hasActiveMode) accentColor else inkColor,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
@@ -1255,6 +1264,64 @@ fun ClassAgentComposeApp(
                     )
                 }
             }
+        }
+
+        // Official PrismalAGSL morphing liquid-glass dropdown popover for learning modes
+        PrismalGlassMenu(
+            expanded = showModeMenu,
+            onDismissRequest = { showModeMenu = false },
+            anchorBounds = modeMenuAnchorBounds,
+            backdrop = contentBackdrop,
+            width = 204.dp,
+            surfaceColor = if (darkTheme) Color(0xFF1C1C1E).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.72f),
+        ) {
+            val menuTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
+            PrismalGlassMenuItem(
+                text = "普通对话",
+                selected = !studyModeEnabled && !feynmanModeEnabled,
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                onClick = {
+                    studyModeEnabled = false
+                    feynmanModeEnabled = false
+                    showModeMenu = false
+                    Toast.makeText(context, "已切回普通对话模式", Toast.LENGTH_SHORT).show()
+                },
+            )
+            PrismalGlassMenuItem(
+                text = "陪学引导",
+                selected = studyModeEnabled,
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                onClick = {
+                    studyModeEnabled = true
+                    feynmanModeEnabled = false
+                    showModeMenu = false
+                    Toast.makeText(context, "已开启陪学引导模式", Toast.LENGTH_SHORT).show()
+                },
+            )
+            PrismalGlassMenuItem(
+                text = "费曼教学",
+                selected = feynmanModeEnabled,
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                onClick = {
+                    studyModeEnabled = false
+                    feynmanModeEnabled = true
+                    showModeMenu = false
+                    Toast.makeText(context, "已开启费曼教学模式", Toast.LENGTH_SHORT).show()
+                },
+            )
+            PrismalGlassMenuDivider()
+            PrismalGlassMenuItem(
+                text = "灵魂与记忆设置",
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                onClick = {
+                    showModeMenu = false
+                    selectedTab = 2
+                },
+            )
         }
 
         // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
@@ -1694,7 +1761,7 @@ private fun ComposerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Left '+' button: pick image, take photo, attach file, or quick voice question
+                // Left '+' button: pick image, take photo, or attach file
                 Box(
                     modifier = Modifier
                         .size(32.dp)
@@ -1708,31 +1775,6 @@ private fun ComposerBar(
                         contentDescription = "添加图片/文件/拍照",
                         tint = inkColor,
                         modifier = Modifier.size(18.dp),
-                    )
-                }
-
-                // Single sleek mode capsule cycling: 陪学 -> 费曼 -> 普通
-                val modeActive = studyModeEnabled || feynmanModeEnabled
-                val modeLabel = when {
-                    feynmanModeEnabled -> "费曼"
-                    else -> "陪学"
-                }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (modeActive) accentColor.copy(alpha = if (darkTheme) 0.28f else 0.14f)
-                            else if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6),
-                        )
-                        .clickable { onToggleStudyMode() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = modeLabel,
-                        fontSize = 12.sp,
-                        fontWeight = if (modeActive) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (modeActive) accentColor else subInkColor,
                     )
                 }
 

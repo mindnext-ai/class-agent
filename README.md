@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十三）· 学习模式收归右上角 `✨` 官方 `PrismalGlassMenu` 液态玻璃弹层
+
+- **官方组件接入 (`ClassAgentComposeApp.kt`)**：保留右上角双图标胶囊原本的 `AutoAwesome`（`✨`）图标不变，绑定 `Modifier.prismalMenuAnchor` 与官方 `PrismalAGSL v1.0.9` 的 **`PrismalGlassMenu`** / `PrismalGlassMenuItem` / `PrismalGlassMenuDivider` 弹层，提供 **普通对话 / 陪学引导 / 费曼教学 / 灵魂与记忆设置**（激活非普通模式时 `✨` 图标高亮主题蓝）。
+- **输入栏进一步精简**：移除底部输入栏内的模式胶囊，精简为 `+ | 发消息或长按说话…… | 录音`。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器（`PID: 11922`）点击 `✨` 截图复核液态玻璃弹层与勾选项渲染正常。
+
 ### 2026-12-27（续十二）· 快捷语音提问改为长按输入框直接触发
 
 - 将快捷语音提问（`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`）从 `+` 菜单移出，改为**长按底部输入框**直接触发（含震动反馈 `HapticFeedbackType.LongPress`），占位提示更新为「发消息或长按说话……」；`+` 菜单精简为「相册选图 / 相机拍照 / 选择文件」。

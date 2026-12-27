@@ -132,12 +132,14 @@ object ClassAgentApiClient {
         soul: AgentSoulConfig,
         memories: List<MemoryItem>,
         history: List<ChatHistoryItem> = emptyList(),
+        studyMode: Boolean = false,
         baseUrl: String = DEFAULT_BASE_URL,
     ): Flow<ChatStreamEvent> = flow {
         var conn: HttpURLConnection? = null
         try {
             val payload = JSONObject().apply {
                 put("question", question)
+                put("study_mode", studyMode)
                 put(
                     "soul",
                     JSONObject().apply {

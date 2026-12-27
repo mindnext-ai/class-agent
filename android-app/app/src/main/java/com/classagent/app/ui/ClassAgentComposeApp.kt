@@ -49,10 +49,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
+import com.classagent.app.data.AgentLocalStore
 import com.classagent.app.data.BackendHealth
 import com.classagent.app.data.ChatHistoryItem
 import com.classagent.app.data.ChatStreamEvent
 import com.classagent.app.data.ClassAgentApiClient
+import com.classagent.app.data.PersistedAgentState
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlass
 import com.styropyr0.prismal.PrismalGlassSurface
@@ -94,21 +96,52 @@ fun ClassAgentComposeApp(
     var isMuted by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
 
+    val initialState = remember { AgentLocalStore.load(context) }
     val feed = remember { mutableStateListOf<ChatEntry>().apply { addAll(AgentSampleData.initialFeed()) } }
-    val archives = remember { mutableStateListOf<ClassArchiveItem>().apply { addAll(AgentSampleData.initialArchives()) } }
-    val actionLogs = remember { mutableStateListOf<ActionLogItem>().apply { addAll(AgentSampleData.initialLogs()) } }
-    val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(AgentSoulEngine.initialMemories()) } }
-    var soul by remember { mutableStateOf(AgentSoulConfig()) }
+    val archives = remember { mutableStateListOf<ClassArchiveItem>().apply { addAll(initialState.archives) } }
+    val actionLogs = remember { mutableStateListOf<ActionLogItem>().apply { addAll(initialState.actionLogs) } }
+    val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(initialState.memories) } }
+    var soul by remember { mutableStateOf(initialState.soul) }
+    var studyModeEnabled by remember { mutableStateOf(initialState.studyModeEnabled) }
+    var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
     var backendHealth by remember { mutableStateOf(BackendHealth(ok = false, modelSummary = "正在检测后端……")) }
-    var acceptedCount by remember { mutableIntStateOf(3) }
-    var undoneCount by remember { mutableIntStateOf(0) }
-    var dismissedCount by remember { mutableIntStateOf(1) }
+    var acceptedCount by remember { mutableIntStateOf(initialState.acceptedCount) }
+    var undoneCount by remember { mutableIntStateOf(initialState.undoneCount) }
+    var dismissedCount by remember { mutableIntStateOf(initialState.dismissedCount) }
     val rapport = AgentSoulEngine.computeRapport(memories, acceptedCount, undoneCount, dismissedCount)
     val liveMarkers = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
 
-    LaunchedEffect(Unit) {
-        backendHealth = ClassAgentApiClient.checkHealth()
+    // Auto-persist core Agent state whenever Soul, Memories, Archives, Logs, Study Mode, or Rapport change
+    LaunchedEffect(
+        soul,
+        memories.toList(),
+        archives.toList(),
+        actionLogs.toList(),
+        acceptedCount,
+        undoneCount,
+        dismissedCount,
+        studyModeEnabled,
+        backendBaseUrl,
+    ) {
+        AgentLocalStore.save(
+            context,
+            PersistedAgentState(
+                soul = soul,
+                memories = memories.toList(),
+                archives = archives.toList(),
+                actionLogs = actionLogs.toList(),
+                acceptedCount = acceptedCount,
+                undoneCount = undoneCount,
+                dismissedCount = dismissedCount,
+                studyModeEnabled = studyModeEnabled,
+                backendBaseUrl = backendBaseUrl,
+            ),
+        )
+    }
+
+    LaunchedEffect(backendBaseUrl) {
+        backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl)
     }
 
     // Live timer while recording
@@ -169,9 +202,23 @@ fun ClassAgentComposeApp(
     fun stopRecordingFlow() {
         val elapsed = formatDuration(recordingSeconds)
         val count = liveMarkers.size
+        val now = java.util.Calendar.getInstance()
+        val dateLabel = "${now.get(java.util.Calendar.MONTH) + 1}月${now.get(java.util.Calendar.DAY_OF_MONTH)}日"
         onStopRecording()
         isRecording = false
         showLiveSheet = false
+        archives.add(
+            0,
+            ClassArchiveItem(
+                id = "rec-${System.currentTimeMillis()}",
+                courseName = "课堂记录",
+                topic = "现场录音 · $count 个标记（待精转）",
+                dateLabel = dateLabel,
+                durationLabel = elapsed,
+                markerCount = count,
+                hasPendingTodo = count > 0,
+            ),
+        )
         feed.add(
             ChatEntry.ProactiveCard(
                 id = "sum-${System.currentTimeMillis()}",
@@ -255,7 +302,14 @@ fun ClassAgentComposeApp(
         scope.launch {
             listState.animateScrollToItem(feed.lastIndex)
             try {
-                ClassAgentApiClient.streamChat(q, soul, memories.toList(), historyTurns).collect { event ->
+                ClassAgentApiClient.streamChat(
+                    question = q,
+                    soul = soul,
+                    memories = memories.toList(),
+                    history = historyTurns,
+                    studyMode = studyModeEnabled,
+                    baseUrl = backendBaseUrl,
+                ).collect { event ->
                     when (event) {
                         is ChatStreamEvent.Meta -> {
                             timeLabel = if (event.provider == "llm_strong") event.model else "后端联调"
@@ -842,6 +896,15 @@ fun ClassAgentComposeApp(
                     onSend = { sendUserMessage() },
                     isRecording = isRecording,
                     onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
+                    studyModeEnabled = studyModeEnabled,
+                    onToggleStudyMode = {
+                        studyModeEnabled = !studyModeEnabled
+                        Toast.makeText(
+                            context,
+                            if (studyModeEnabled) "已开启陪学引导模式" else "已切回普通问答模式",
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    },
                     inkColor = inkColor,
                     subInkColor = subInkColor,
                     accentColor = accentColor,
@@ -1104,6 +1167,8 @@ private fun ComposerBar(
     onSend: () -> Unit,
     isRecording: Boolean,
     onToggleRecording: () -> Unit,
+    studyModeEnabled: Boolean,
+    onToggleStudyMode: () -> Unit,
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
@@ -1135,18 +1200,44 @@ private fun ComposerBar(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 16.dp, end = 6.dp),
+                    .padding(start = 10.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                // Study Mode capsule toggle (Socratic tutoring on/off)
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            if (studyModeEnabled) accentColor.copy(alpha = if (darkTheme) 0.28f else 0.14f)
+                            else if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6),
+                        )
+                        .clickable { onToggleStudyMode() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "陪学",
+                        fontSize = 12.sp,
+                        fontWeight = if (studyModeEnabled) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (studyModeEnabled) accentColor else subInkColor,
+                    )
+                }
+
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (inputText.isEmpty()) {
-                        Text("发消息或安排今晚……", fontSize = 15.sp, color = subInkColor)
+                        Text(
+                            if (studyModeEnabled) "说说卡在哪里……" else "发消息或安排今晚……",
+                            fontSize = 14.5.sp,
+                            color = subInkColor,
+                            maxLines = 1,
+                        )
                     }
                     BasicTextField(
                         value = inputText,
                         onValueChange = onInputChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = inkColor, fontSize = 15.sp),
+                        textStyle = TextStyle(color = inkColor, fontSize = 14.5.sp),
                         cursorBrush = SolidColor(accentColor),
                         modifier = Modifier.fillMaxWidth(),
                     )

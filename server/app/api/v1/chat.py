@@ -38,6 +38,7 @@ class AgentChatRequest(BaseModel):
     soul: ChatSoulInput = Field(default_factory=ChatSoulInput)
     memories: list[str] = Field(default_factory=list)
     history: list[ChatHistoryTurn] = Field(default_factory=list)
+    study_mode: bool = False
 
 
 class AgentChatResponse(BaseModel):
@@ -225,7 +226,14 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                 custom_prompt=payload.soul.custom_prompt,
                 memories=payload.memories,
             )
-            system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}"
+            study_instruction = (
+                "\n【陪学引导模式（Study Mode）已开启】"
+                "不要直接甩出最终作业答案或完整解法。采用苏格拉底式启发教学："
+                "先确认用户当前理解到哪一步，再给 1-2 个小提示或拆解步骤，最后抛一个引导问题或小闪卡鼓励对方自己想出关键一步。"
+                if payload.study_mode
+                else ""
+            )
+            system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}{study_instruction}"
             providers = get_providers()
 
             # Auto-detect quiz / test requests and emit a structured interactive QuizCard

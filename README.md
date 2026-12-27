@@ -8,6 +8,11 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续二十二）· 底部液态玻璃 TabBar 折射强度调至 `80.dp`
+
+- 将 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 中 `PrismalGlassBottomTabs` 的 `refractionAmount` 由 `26.dp` 调整为 **`80.dp`**（匹配参考截图 `Refraction amount: 80 pt`）。
+- `./gradlew :app:assembleDebug` 编译通过，并在 `Pixel_8_API_37` 模拟器截图复核边缘折射质感。
+
 ### 2026-12-27（续二十一）· 全量接入官方 Tabler Icons（保留学习模式 `✨` 图标不变）
 
 - **官方矢量资源拉取与封装**：从 [tabler/tabler-icons](https://github.com/tabler/tabler-icons) 仓库拉取 40 个官方 SVG（含 3 个 `filled` 激活态图标：`message-circle`、`folder`、`user`），转换为原生 24×24 Android Vector Drawable（`android-app/app/src/main/res/drawable/ic_tabler_*.xml`），并新增 [TablerIcons.kt](android-app/app/src/main/java/com/classagent/app/ui/TablerIcons.kt) 统一提供 Compose `ImageVector`。

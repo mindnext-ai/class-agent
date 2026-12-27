@@ -1410,7 +1410,7 @@ fun ClassAgentComposeApp(
                     specular = { PrismalSpecular.Ambient },
                     blurRadius = 6.dp,
                     refractionHeight = 16.dp,
-                    refractionAmount = 26.dp,
+                    refractionAmount = 80.dp,
                     dropletChromaticAberration = if (chromaticEnabled) 0.45f else 0f,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

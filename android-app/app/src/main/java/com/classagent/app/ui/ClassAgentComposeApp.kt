@@ -132,6 +132,7 @@ fun ClassAgentComposeApp(
     var consentAccepted by remember { mutableStateOf(false) }
     var showConsentDialog by remember { mutableStateOf(false) }
     var showAttachMenu by remember { mutableStateOf(false) }
+    var attachMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     var showModeMenu by remember { mutableStateOf(false) }
     var modeMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
@@ -1242,6 +1243,7 @@ fun ClassAgentComposeApp(
                     onInputChange = { inputText = it },
                     onSend = { sendUserMessage() },
                     onOpenAttachMenu = { showAttachMenu = true },
+                    onAttachAnchorChanged = { attachMenuAnchorBounds = it },
                     onLongPressVoiceQuery = { launchVoiceQuery() },
                     isRecording = isRecording,
                     onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
@@ -1321,53 +1323,56 @@ fun ClassAgentComposeApp(
             }
         }
 
-        // Layer 4: In-app liquid-glass modal dialogs (replacing ALL native Android AlertDialogs)
-        PrismalGlassModalDialog(
-            visible = showAttachMenu,
-            backdrop = contentBackdrop,
-            darkTheme = darkTheme,
-            title = "添加内容",
-            inkColor = inkColor,
+        // Official PrismalAGSL morphing liquid-glass popover anchored directly ABOVE the '+' button
+        PrismalGlassMenu(
+            expanded = showAttachMenu,
             onDismissRequest = { showAttachMenu = false },
-            buttons = {
-                GlassDialogButton("取消", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    showAttachMenu = false
-                }
-            },
+            anchorBounds = attachMenuAnchorBounds,
+            backdrop = contentBackdrop,
+            width = 172.dp,
+            scrimColor = Color.Transparent,
+            surfaceColor = if (darkTheme) Color(0xFF1C1C1E).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.72f),
         ) {
-            listOf(
-                Triple(Icons.Rounded.Image, "相册选图", "选择课件截图或习题照片") to {
-                    imagePickerLauncher.launch("image/*")
-                },
-                Triple(Icons.Rounded.CameraAlt, "相机拍照", "直接拍摄黑板、板书或题目") to {
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            SideEffect {
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                dialogWindow?.setDimAmount(0f)
+            }
+            val menuTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
+            PrismalGlassMenuItem(
+                text = "相机",
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    showAttachMenu = false
                     runCatching { cameraLauncher.launch(null) }
                         .onFailure { Toast.makeText(context, "当前设备无法打开相机", Toast.LENGTH_SHORT).show() }
                 },
-                Triple(Icons.Rounded.AttachFile, "选择文件", "添加 PDF、文档或笔记文件") to {
+            )
+            PrismalGlassMenuItem(
+                text = "照片",
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    showAttachMenu = false
+                    imagePickerLauncher.launch("image/*")
+                },
+            )
+            PrismalGlassMenuItem(
+                text = "文件",
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                leadingIcon = { Icon(Icons.Rounded.AttachFile, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    showAttachMenu = false
                     filePickerLauncher.launch(arrayOf("*/*"))
                 },
-            ).forEach { (meta, action) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f))
-                        .clickable {
-                            showAttachMenu = false
-                            action()
-                        }
-                        .padding(horizontal = 12.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Icon(meta.first, contentDescription = null, tint = accentColor, modifier = Modifier.size(20.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(meta.second, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                        Text(meta.third, fontSize = 11.5.sp, color = subInkColor)
-                    }
-                }
-            }
+            )
         }
+
+        // Layer 4: In-app liquid-glass modal dialogs (replacing remaining native Android AlertDialogs)
 
         PrismalGlassModalDialog(
             visible = selectedArchiveDetail != null,
@@ -1763,6 +1768,7 @@ private fun ComposerBar(
     onInputChange: (String) -> Unit,
     onSend: () -> Unit,
     onOpenAttachMenu: () -> Unit,
+    onAttachAnchorChanged: (Rect) -> Unit,
     onLongPressVoiceQuery: () -> Unit,
     isRecording: Boolean,
     onToggleRecording: () -> Unit,
@@ -1812,10 +1818,11 @@ private fun ComposerBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                // Left '+' button: pick image, take photo, or attach file
+                // Left '+' button: pick image, take photo, or attach file (anchors popover above)
                 Box(
                     modifier = Modifier
                         .size(32.dp)
+                        .prismalMenuAnchor { onAttachAnchorChanged(it) }
                         .clip(CircleShape)
                         .background(if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6))
                         .clickable { onOpenAttachMenu() },

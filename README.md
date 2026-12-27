@@ -8,6 +8,11 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十七）· `+` 菜单改为从按钮正上方锚定弹出的 `PrismalGlassMenu`
+
+- **锚定弹层 (`ClassAgentComposeApp.kt`)**：将 `+` 按钮的居中弹窗改为官方 `PrismalGlassMenu` + `Modifier.prismalMenuAnchor`，直接从 `+` 按钮正上方展开 `相机 / 照片 / 文件` 液态玻璃菜单（含图标、透明背景无压暗、清除 `FLAG_DIM_BEHIND`），对齐 Muse 交互手感。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器截图复核，弹层精准锚定在 `+` 按钮上方、液态玻璃折射通透。
+
 ### 2026-12-27（续十六）· 全量替换原生 `AlertDialog` 为应用内 `PrismalGlassModalDialog` 液态玻璃弹窗
 
 - **新增组件 ([GlassModalOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/GlassModalOverlay.kt))**：封装 `PrismalGlassModalDialog` 与 `GlassDialogButton`，直接在应用根层采样 `contentBackdrop` 渲染液态玻璃弹层（`blurRadius = 24.dp`、`chromaticAberration = 0.18f`），彻底告别系统 `Dialog` 紫灰底与背景压暗。

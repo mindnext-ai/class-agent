@@ -1273,6 +1273,7 @@ fun ClassAgentComposeApp(
             anchorBounds = modeMenuAnchorBounds,
             backdrop = contentBackdrop,
             width = 204.dp,
+            scrimColor = Color.Transparent,
             surfaceColor = if (darkTheme) Color(0xFF1C1C1E).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.72f),
         ) {
             val menuTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)

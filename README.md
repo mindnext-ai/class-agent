@@ -8,6 +8,10 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十四）· 移除 `PrismalGlassMenu` 弹层背景压暗遮罩
+
+- 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为 `PrismalGlassMenu` 设置 `scrimColor = Color.Transparent`，弹层展开时背景保持通透明亮不再变灰。
+
 ### 2026-12-27（续十三）· 学习模式收归右上角 `✨` 官方 `PrismalGlassMenu` 液态玻璃弹层
 
 - **官方组件接入 (`ClassAgentComposeApp.kt`)**：保留右上角双图标胶囊原本的 `AutoAwesome`（`✨`）图标不变，绑定 `Modifier.prismalMenuAnchor` 与官方 `PrismalAGSL v1.0.9` 的 **`PrismalGlassMenu`** / `PrismalGlassMenuItem` / `PrismalGlassMenuDivider` 弹层，提供 **普通对话 / 陪学引导 / 费曼教学 / 灵魂与记忆设置**（激活非普通模式时 `✨` 图标高亮主题蓝）。

@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-27（续十五）· 修复暗黑模式下底部 TabBar 泛白与状态栏图标反色
+
+- **根因**：`PrismalGlassBottomTabs` 内部读取 `isSystemInDarkTheme()`（浅色 `0xFFFAFAFA` / 深色 `0xFF121212`），应用内切换深色时系统仍为浅色导致底栏沿用浅色玻璃。
+- **修复 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：通过 `CompositionLocalProvider(LocalConfiguration provides themedConfig)` 将应用内 `darkTheme` 同步到 `UI_MODE_NIGHT_YES / NO`，让全部 `PrismalAGSL` 组件自动切换为官方原生深色玻璃；同步通过 `WindowCompat.getInsetsController` 自动切换状态栏与导航条图标明暗色。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在模拟器切换深色模式截图复核，底部 TabBar 呈现通透深色烟熏玻璃质感。
+
 ### 2026-12-27（续十四）· 移除 `PrismalGlassMenu` 弹层背景压暗遮罩
 
 - 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为 `PrismalGlassMenu` 设置 `scrimColor = Color.Transparent`，并在弹层内部清除 Android `Dialog` 默认的 `FLAG_DIM_BEHIND`（`setDimAmount(0f)`），弹层展开时背景保持 100% 通透明亮不再变灰。

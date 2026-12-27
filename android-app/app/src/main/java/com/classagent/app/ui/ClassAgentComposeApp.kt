@@ -2,6 +2,7 @@ package com.classagent.app.ui
 
 import android.app.Activity
 import android.content.Intent
+import android.content.res.Configuration
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,11 +58,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import android.app.Activity as AndroidActivity
 import android.view.WindowManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
@@ -777,6 +781,26 @@ fun ClassAgentComposeApp(
         )
     }
 
+    // Ensure in-app darkTheme toggle drives isSystemInDarkTheme() inside all PrismalAGSL components
+    val baseConfig = LocalConfiguration.current
+    val themedConfig = remember(baseConfig, darkTheme) {
+        Configuration(baseConfig).apply {
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                if (darkTheme) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        }
+    }
+
+    val rootView = LocalView.current
+    SideEffect {
+        val window = (rootView.context as? AndroidActivity)?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, rootView)
+            controller.isAppearanceLightStatusBars = !darkTheme
+            controller.isAppearanceLightNavigationBars = !darkTheme
+        }
+    }
+
+    CompositionLocalProvider(LocalConfiguration provides themedConfig) {
     Box(modifier = Modifier.fillMaxSize()) {
         // Layer 1: Recorded scrolling content layer (plain background + scrollable pages)
         // EdgeProgressiveBlur & floating bottom dock sample THIS layer so cards/text
@@ -1475,6 +1499,7 @@ fun ClassAgentComposeApp(
                 }
             }
         }
+    }
     }
 }
 

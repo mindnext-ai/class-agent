@@ -223,12 +223,13 @@ fun InteractiveQuizCardView(
                                     else Color.Transparent,
                                 ),
                         )
+                        val optWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                         Text(
-                            text = "${opt.key}. ${opt.label}",
+                            text = formatMathText("${opt.key}. ${opt.label}", inkColor, optWeight, autoDetectMath = true),
                             fontSize = 14.sp,
                             color = inkColor,
-                            fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-                            lineHeight = 19.sp,
+                            fontWeight = optWeight,
+                            lineHeight = 20.sp,
                         )
                     }
                 }
@@ -409,19 +410,19 @@ fun QuizGradingResultCardView(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
-                            text = "第 ${ex.index} 题：${ex.prompt}",
+                            text = formatMathText("第 ${ex.index} 题：${ex.prompt}", inkColor, FontWeight.Medium, autoDetectMath = true),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
                             color = inkColor,
                         )
                         Text(
-                            text = "正确答案：${ex.correctKey}. ${ex.correctLabel}（你选了 ${ex.userKey}）",
+                            text = formatMathText("正确答案：${ex.correctKey}. ${ex.correctLabel}（你选了 ${ex.userKey}）", accentColor, FontWeight.SemiBold, autoDetectMath = true),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = accentColor,
                         )
                         Text(
-                            text = ex.detail,
+                            text = formatMathText(ex.detail, subInkColor, FontWeight.Normal, autoDetectMath = true),
                             fontSize = 12.5.sp,
                             color = subInkColor,
                             lineHeight = 18.sp,

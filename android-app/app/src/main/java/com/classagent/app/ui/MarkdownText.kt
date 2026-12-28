@@ -44,6 +44,7 @@ private sealed interface MdBlock {
     data class CodeBlock(val language: String, val code: String) : MdBlock
     data class UiComponent(val json: String, val isClosed: Boolean) : MdBlock
     data class OpenUiComponent(val source: String, val isClosed: Boolean) : MdBlock
+    data class DisplayMath(val latex: String) : MdBlock
     data class Paragraph(val text: String) : MdBlock
 }
 
@@ -177,6 +178,14 @@ fun MarkdownText(
                         darkTheme = darkTheme,
                         isStreamingUnclosed = !block.isClosed,
                         onAction = onUiNodeClick,
+                    )
+                }
+
+                is MdBlock.DisplayMath -> {
+                    DisplayMathBlockView(
+                        latex = block.latex,
+                        textColor = textColor,
+                        fontSize = (fontSize.value + 1.5f).sp,
                     )
                 }
 
@@ -373,6 +382,8 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
     var inCodeBlock = false
     var currentLang = ""
     val codeBuf = mutableListOf<String>()
+    var inMathBlock = false
+    val mathBuf = mutableListOf<String>()
 
     fun flushParagraph() {
         if (paragraphBuf.isNotEmpty()) {
@@ -407,6 +418,34 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
             codeBuf.add(rawLine)
             continue
         }
+        // Display math blocks: $$ ... $$ or \[ ... \] (single-line or multi-line)
+        if (!inMathBlock && (trimmed.startsWith("$$") || trimmed.startsWith("\\["))) {
+            flushParagraph()
+            val openDelim = if (trimmed.startsWith("$$")) "$$" else "\\["
+            val closeDelim = if (openDelim == "$$") "$$" else "\\]"
+            val rest = trimmed.removePrefix(openDelim)
+            if (rest.endsWith(closeDelim) && rest.length >= closeDelim.length) {
+                val inner = rest.removeSuffix(closeDelim).trim()
+                if (inner.isNotEmpty()) result.add(MdBlock.DisplayMath(inner))
+            } else {
+                inMathBlock = true
+                if (rest.isNotBlank()) mathBuf.add(rest)
+            }
+            continue
+        }
+        if (inMathBlock) {
+            val closeDelim = if (trimmed.endsWith("$$")) "$$" else if (trimmed.endsWith("\\]")) "\\]" else null
+            if (closeDelim != null) {
+                val inner = trimmed.removeSuffix(closeDelim).trim()
+                if (inner.isNotEmpty()) mathBuf.add(inner)
+                result.add(MdBlock.DisplayMath(mathBuf.joinToString(" ")))
+                mathBuf.clear()
+                inMathBlock = false
+            } else {
+                mathBuf.add(trimmed)
+            }
+            continue
+        }
         if (trimmed.isEmpty()) {
             flushParagraph()
             continue
@@ -438,6 +477,8 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
         } else if (codeBuf.isNotEmpty()) {
             result.add(MdBlock.CodeBlock(currentLang, codeBuf.joinToString("\n")))
         }
+    } else if (inMathBlock && mathBuf.isNotEmpty()) {
+        result.add(MdBlock.DisplayMath(mathBuf.joinToString(" ")))
     } else {
         flushParagraph()
     }
@@ -454,20 +495,30 @@ private fun buildInlineAnnotated(
 ): AnnotatedString = buildAnnotatedString {
     var i = 0
     val n = text.length
+    val plainBuf = StringBuilder()
+
+    fun flushPlain() {
+        if (plainBuf.isNotEmpty()) {
+            append(formatMathText(plainBuf.toString(), textColor, baseWeight, autoDetectMath = true))
+            plainBuf.clear()
+        }
+    }
+
     while (i < n) {
         // Bold **...** (also cleanly handles unclosed ** during streaming)
         if (i + 1 < n && text[i] == '*' && text[i + 1] == '*') {
+            flushPlain()
             val end = text.indexOf("**", startIndex = i + 2)
             if (end != -1) {
                 val content = text.substring(i + 2, end)
                 pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
-                append(content)
+                append(formatMathText(content, textColor, FontWeight.SemiBold, autoDetectMath = true))
                 pop()
                 i = end + 2
                 continue
             } else {
                 pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
-                append(text.substring(i + 2))
+                append(formatMathText(text.substring(i + 2), textColor, FontWeight.SemiBold, autoDetectMath = true))
                 pop()
                 break
             }
@@ -476,6 +527,7 @@ private fun buildInlineAnnotated(
         if (text[i] == '`') {
             val end = text.indexOf('`', startIndex = i + 1)
             if (end != -1) {
+                flushPlain()
                 val content = text.substring(i + 1, end)
                 pushStyle(
                     SpanStyle(
@@ -491,15 +543,10 @@ private fun buildInlineAnnotated(
                 continue
             }
         }
-        if (baseWeight != FontWeight.Normal) {
-            pushStyle(SpanStyle(fontWeight = baseWeight))
-            append(text[i])
-            pop()
-        } else {
-            append(text[i])
-        }
+        plainBuf.append(text[i])
         i += 1
     }
+    flushPlain()
     if (appendCursor) {
         append("▍")
     }

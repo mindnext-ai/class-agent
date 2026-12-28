@@ -8,6 +8,17 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续一）· 选择题与正文全面适配数学公式排版（衬线斜体 + 真上下标 + 居中块级公式）
+
+- **新增零依赖公式渲染模块 ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：
+  - 支持显式 LaTeX（`$...$`、`\(...\)`、`$$...$$`、`\[...\]`）与希腊字母/箭头/不等号/分式（`\frac{a}{b}` 块级上下分数线）/根号转换；
+  - 支持自动识别选择题题干/选项/解析中的常见无 `$` 数学表达（如 `f(x)=|x|`、`f(x)=x²`、`f(x)=sin x`、`f'(x₀) = 0`、`O(n log n)`、`[-1,1]`、`(a,f(a))`、`x 轴`、`ξ`）；
+  - 采用类 ChatGPT 学术排版：变量衬线斜体、函数名（`sin`/`cos`/`log`/`lim`）与数字运算符正体衬线、`0.72em` 真 `BaselineShift` 上下标。
+- **全量接入**：
+  - [QuizModelsAndViews.kt](android-app/app/src/main/java/com/classagent/app/ui/QuizModelsAndViews.kt)：选项列表、错题解析标题/正确答案/详情全部启用 `formatMathText()`；
+  - [MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt)：新增 `MdBlock.DisplayMath` 居中公式块，并在行内文本与加粗文本内自动渲染行内公式。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器实测高数小测卡片，复核 `f(x)=x²`、`f(x)=x³`、`f(x)=|x|`、`f(x)=sin x` 与 `[-1,1]` 渲染清晰锐利。
+
 ### 2026-12-28 · 接入 OpenUI Lang 声明式互动引擎 + 意图分流与按需工具调用（彻底消除提示词溢出）
 
 - **原生 OpenUI Lang 引擎 ([OpenUiEngine.kt](android-app/app/src/main/java/com/classagent/app/ui/OpenUiEngine.kt))**：参考 [thesysdev/openui](https://github.com/thesysdev/openui) 实现逐行声明式 ` ```openui ` 解析器与渐进渲染器，内置 **16+ 类双色克制原生 Jetpack Compose 组件**：

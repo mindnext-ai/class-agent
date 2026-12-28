@@ -8,6 +8,15 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续四）· 提升选择题卡片识别率 + 计算/证明题自动提供输入框 + `---` 分隔线渲染
+
+- **后端泛化出题识别 ([chat.py](server/app/api/v1/chat.py))**：将 `_QUIZ_INTENT_RE` 扩展为支持 `出.{0,14}题`、`来.{0,10}题`、`做.{0,10}题`、`给.{0,14}题`、`计算题`、`证明题`、`解答题` 等自然表达；实测「出中值定理的题」已稳定返回结构化 `ui_card: quiz`（3 道含公式单选题）。
+- **客户端兜底互动增强 ([MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt))**：
+  - 将 Markdown 中的 `---` / `***` / `___` 渲染为原生细分隔线 `HorizontalDivider`；
+  - 若模型以纯文本输出 `A/B/C/D` 选项，自动在底部补充 **`快选：A / B / C / D`** 一键点击胶囊；
+  - 若回复包含计算题/证明题（`【计算`、`【证明`、`计算题`、`证明题`、`证明：`、`求证`、`求满足` 等），自动提供多行 **「作答 / 证明输入框」+「提交给小研批改」** 按钮。
+- **验证**：后端实测通过，`./gradlew :app:assembleDebug` 编译通过（`BUILD SUCCESSFUL in 19s`）并覆盖安装至模拟器。
+
 ### 2026-12-28（续三）· 修复正文/列表行内竖式分式、`e^{-x²}` 花括号残留与斜体 `F`/`f`/双撇间距
 
 - **行内竖式分式 (`RichMathParagraphText` + [MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt))**：

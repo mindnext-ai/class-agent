@@ -11,25 +11,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -45,12 +51,16 @@ private sealed interface MdBlock {
     data class UiComponent(val json: String, val isClosed: Boolean) : MdBlock
     data class OpenUiComponent(val source: String, val isClosed: Boolean) : MdBlock
     data class DisplayMath(val latex: String) : MdBlock
+    data object Divider : MdBlock
     data class Paragraph(val text: String) : MdBlock
 }
 
 private val NUMBERED_RE = Regex("""^(\d+)\.\s+(.*)$""")
 private val HEADING_RE = Regex("""^(#{1,3})\s+(.*)$""")
 private val BULLET_RE = Regex("""^[-*•]\s+(.*)$""")
+private val DIVIDER_RE = Regex("""^-{3,}$|^\*{3,}$|^_{3,}$""")
+private val PLAIN_OPTIONS_RE = Regex("""(?m)^A[.、)）]\s+.+[\s\S]{1,400}^B[.、)）]\s+.+""")
+private val PROOF_OR_CALC_RE = Regex("""(【计算|【证明|计算题|证明题|证明：|求证：|求证:|求满足|试证明|写出.*过程)""")
 private val CODE_KEYWORDS = setOf(
     "def", "return", "if", "else", "elif", "for", "in", "while", "break", "continue",
     "import", "from", "as", "class", "try", "except", "finally", "with", "lambda",
@@ -191,6 +201,14 @@ fun MarkdownText(
                     )
                 }
 
+                is MdBlock.Divider -> {
+                    HorizontalDivider(
+                        thickness = 0.6.dp,
+                        color = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E7EB),
+                        modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
+
                 is MdBlock.Paragraph -> {
                     RichMathParagraphText(
                         text = block.text,
@@ -209,6 +227,119 @@ fun MarkdownText(
                 fontSize = fontSize,
                 lineHeight = lineHeight,
             )
+        }
+
+        // Safety net: if a plain Markdown reply contains A/B/C/D options OR calculation/proof prompts,
+        // automatically expose interactive click pills and/or an inline multi-line answer input box.
+        if (!hasCursor && onUiNodeClick != null) {
+            val hasPlainOptions = remember(cleanInput) { PLAIN_OPTIONS_RE.containsMatchIn(cleanInput) }
+            val hasProofOrCalc = remember(cleanInput) { PROOF_OR_CALC_RE.containsMatchIn(cleanInput) }
+
+            if (hasPlainOptions) {
+                var pickedOpt by remember(cleanInput.hashCode()) { mutableStateOf<String?>(null) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("快选：", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+                    listOf("A", "B", "C", "D").forEach { key ->
+                        val active = pickedOpt == key
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (active) accentColor
+                                    else if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6),
+                                )
+                                .clickable {
+                                    pickedOpt = key
+                                    onUiNodeClick("我选 $key")
+                                }
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = key,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (active) Color.White else textColor,
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (hasProofOrCalc) {
+                var draftAnswer by remember(cleanInput.hashCode()) { mutableStateOf("") }
+                val boxBg = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+                val border = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E7EB)
+                val subInk = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF6B7280)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(boxBg)
+                        .border(0.7.dp, border, RoundedCornerShape(14.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = "作答 / 证明输入框",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = subInk,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp),
+                    ) {
+                        if (draftAnswer.isEmpty()) {
+                            Text(
+                                text = "写下计算步骤、答案或证明思路……",
+                                fontSize = 13.sp,
+                                color = subInk.copy(alpha = 0.72f),
+                            )
+                        }
+                        BasicTextField(
+                            value = draftAnswer,
+                            onValueChange = { draftAnswer = it },
+                            textStyle = TextStyle(color = textColor, fontSize = 13.5.sp, lineHeight = 19.sp),
+                            cursorBrush = SolidColor(accentColor),
+                            modifier = Modifier.fillMaxWidth().height(64.dp),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        val ready = draftAnswer.isNotBlank()
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (ready) accentColor
+                                    else if (darkTheme) Color(0xFF334155) else Color(0xFFE5E7EB),
+                                )
+                                .clickable(enabled = ready) {
+                                    onUiNodeClick("我的解题/证明过程如下，请帮我批改：\n${draftAnswer.trim()}")
+                                    draftAnswer = ""
+                                }
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = "提交给小研批改",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (ready) Color.White else subInk,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -451,6 +582,11 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
         }
         if (trimmed.isEmpty()) {
             flushParagraph()
+            continue
+        }
+        if (DIVIDER_RE.matches(trimmed)) {
+            flushParagraph()
+            result.add(MdBlock.Divider)
             continue
         }
         HEADING_RE.matchEntire(trimmed)?.let { m ->

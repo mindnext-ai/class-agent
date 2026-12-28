@@ -16,7 +16,7 @@ from app.services.persona import build_soul_system_prompt
 router = APIRouter(prefix="/agent", tags=["agent-chat"])
 
 _QUIZ_INTENT_RE = re.compile(
-    r"(选择题|出题|出一套|来几道|出几道|测试一下|测一下|考考我|随堂测|小测|quiz|测验|练习题|刷题|巩固题|出个题)",
+    r"(选择题|出题|出.{0,14}题|出一套|来.{0,10}题|做.{0,10}题|给.{0,14}题|测试一下|测一下|考考我|随堂测|小测|quiz|测验|练习题|刷题|巩固题|计算题|证明题|解答题)",
     re.IGNORECASE,
 )
 

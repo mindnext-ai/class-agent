@@ -8,6 +8,15 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续二）· 公式细节精修：舒适间距 + 竖式分式自动堆叠
+
+- **舒适阅读间距 ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：
+  - 为公式变量/运算符/上下标增加舒适字距（`0.025–0.03.em`），将导数撇号 `'` 转为排版级 `′` 并适当留白（`0.05.em`），防止 `f'(ξ)` 拥挤粘连；
+  - 在中英文与数学公式边界自动插入 `0.35.em` 细空格，并将减号 ` - ` 统一替换为标准数学减号 ` − `。
+- **竖式分式渲染 (`DisplayMathBlockView` + [IntelligentUiBlocks.kt](android-app/app/src/main/java/com/classagent/app/ui/IntelligentUiBlocks.kt))**：
+  - 新增 `splitEquationSegments()`，支持在等式任意位置同时识别 `\frac{num}{den}` 与带括号斜杠除法（如 `f'(ξ) = (f(b) - f(a)) / (b - a)`），自动渲染为**上下居中竖式分式 + `1.dp` 水平分数线**，并支持超宽公式横向滑动；
+  - 将 `FormulaBlock` 同步切换至 `DisplayMathBlockView`。
+
 ### 2026-12-28（续一）· 选择题与正文全面适配数学公式排版（衬线斜体 + 真上下标 + 居中块级公式）
 
 - **新增零依赖公式渲染模块 ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：

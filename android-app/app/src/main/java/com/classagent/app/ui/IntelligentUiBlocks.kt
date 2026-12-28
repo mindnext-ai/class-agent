@@ -495,15 +495,12 @@ private fun FormulaBlock(
             .border(0.7.dp, border, RoundedCornerShape(14.dp))
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(
-            text = expr,
-            fontSize = 15.sp,
-            fontFamily = FontFamily.Serif,
-            fontStyle = FontStyle.Italic,
-            color = textColor,
-            textAlign = TextAlign.Center,
+        DisplayMathBlockView(
+            latex = expr,
+            textColor = textColor,
+            fontSize = 16.sp,
         )
         if (caption.isNotBlank()) {
             Text(caption, fontSize = 11.5.sp, color = subInk, textAlign = TextAlign.Center)

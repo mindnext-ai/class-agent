@@ -1,15 +1,18 @@
 package com.classagent.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -134,7 +137,7 @@ fun normalizeLatexMath(raw: String): String {
     while (wrapRe.containsMatchIn(s)) {
         s = wrapRe.replace(s, "$1")
     }
-    // Inline \frac{a}{b} -> (a)/(b)
+    // Inline \frac{a}{b} -> (a)/(b) (display blocks stack fractions natively before calling this)
     val fracRe = Regex("""\\frac\{([^{}]+)\}\{([^{}]+)\}""")
     while (fracRe.containsMatchIn(s)) {
         s = fracRe.replace(s) { m ->
@@ -160,14 +163,15 @@ fun normalizeLatexMath(raw: String): String {
     for ((cmd, repl) in LATEX_COMMANDS) {
         s = s.replace(cmd, repl)
     }
-    // Remove remaining lone braces only if not attached to _ or ^
-    s = s.replace("  ", " ")
+    // Use typographic minus sign for binary subtraction spacing (` - ` -> ` − `)
+    s = s.replace(" - ", " − ")
+    s = s.replace(Regex("""\s{2,}"""), " ")
     return s
 }
 
 /**
  * Appends a single math expression in crisp ChatGPT-style serif typography:
- * - Variables in italic Serif
+ * - Variables in italic Serif with comfortable letter spacing
  * - Numbers, operators, brackets, and standard functions (log, sin, lim...) in upright Serif
  * - Real BaselineShift subscripts & superscripts at 0.72em
  */
@@ -187,6 +191,7 @@ fun AnnotatedString.Builder.appendMathSpan(
                 fontFamily = FontFamily.Serif,
                 fontStyle = if (content.any { it.isLetter() }) FontStyle.Italic else FontStyle.Normal,
                 fontSize = 0.72.em,
+                letterSpacing = 0.02.em,
                 baselineShift = shift,
                 color = textColor,
                 fontWeight = fontWeight,
@@ -235,6 +240,7 @@ fun AnnotatedString.Builder.appendMathSpan(
                 SpanStyle(
                     fontFamily = FontFamily.Serif,
                     fontStyle = if (upright) FontStyle.Normal else FontStyle.Italic,
+                    letterSpacing = 0.03.em,
                     color = textColor,
                     fontWeight = fontWeight,
                 ),
@@ -243,11 +249,28 @@ fun AnnotatedString.Builder.appendMathSpan(
             pop()
             continue
         }
+        // Gentle extra breathing room after prime symbol so f'(ξ) never cramps
+        if (c == '\'') {
+            pushStyle(
+                SpanStyle(
+                    fontFamily = FontFamily.Serif,
+                    fontStyle = FontStyle.Normal,
+                    letterSpacing = 0.05.em,
+                    color = textColor,
+                    fontWeight = fontWeight,
+                ),
+            )
+            append("′")
+            pop()
+            i++
+            continue
+        }
         // Digits, operators, brackets, whitespace -> upright Serif
         pushStyle(
             SpanStyle(
                 fontFamily = FontFamily.Serif,
                 fontStyle = FontStyle.Normal,
+                letterSpacing = 0.025.em,
                 color = textColor,
                 fontWeight = fontWeight,
             ),
@@ -258,9 +281,12 @@ fun AnnotatedString.Builder.appendMathSpan(
     }
 }
 
+private fun Char.isCjkChar(): Boolean = this in '\u4E00'..'\u9FFF'
+
 /**
  * Formats plain quiz options / explanations containing `$...$`, `\(...\)`, or implicit math
- * (like `f'(x₀) = 0`, `O(n log n)`, `O(n²)`, `f(x)=|x|`, `[-1,1]`) into crisp serif math typography.
+ * (like `f'(x₀) = 0`, `O(n log n)`, `O(n²)`, `f(x)=|x|`, `[-1,1]`) into crisp serif math typography
+ * with subtle comfortable spacing at CJK/math boundaries.
  */
 fun formatMathText(
     text: String,
@@ -270,6 +296,20 @@ fun formatMathText(
 ): AnnotatedString = buildAnnotatedString {
     var i = 0
     val n = text.length
+
+    fun appendWithBoundarySpace(rawMath: String, prevChar: Char?, nextChar: Char?) {
+        if (prevChar != null && prevChar.isCjkChar()) {
+            pushStyle(SpanStyle(fontSize = 0.35.em))
+            append(" ")
+            pop()
+        }
+        appendMathSpan(rawMath, textColor, fontWeight)
+        if (nextChar != null && nextChar.isCjkChar()) {
+            pushStyle(SpanStyle(fontSize = 0.35.em))
+            append(" ")
+            pop()
+        }
+    }
 
     fun flushPlainSegment(segment: String) {
         if (segment.isEmpty()) return
@@ -282,7 +322,9 @@ fun formatMathText(
             if (m.range.first > last) {
                 append(segment.substring(last, m.range.first))
             }
-            appendMathSpan(m.value, textColor, fontWeight)
+            val prev = if (m.range.first > 0) segment[m.range.first - 1] else null
+            val next = if (m.range.last + 1 < segment.length) segment[m.range.last + 1] else null
+            appendWithBoundarySpace(m.value, prev, next)
             last = m.range.last + 1
         }
         if (last < segment.length) {
@@ -298,7 +340,9 @@ fun formatMathText(
             if (end != -1) {
                 flushPlainSegment(plainBuf.toString())
                 plainBuf.clear()
-                appendMathSpan(text.substring(i + 2, end), textColor, fontWeight)
+                val prev = if (i > 0) text[i - 1] else null
+                val next = if (end + 2 < n) text[end + 2] else null
+                appendWithBoundarySpace(text.substring(i + 2, end), prev, next)
                 i = end + 2
                 continue
             }
@@ -308,11 +352,12 @@ fun formatMathText(
             val end = text.indexOf('$', startIndex = i + 1)
             if (end != -1 && end > i + 1) {
                 val candidate = text.substring(i + 1, end)
-                // Avoid matching bare prices like "$5 and $10" containing CJK spaces without math signs
                 if (!candidate.contains('\n')) {
                     flushPlainSegment(plainBuf.toString())
                     plainBuf.clear()
-                    appendMathSpan(candidate, textColor, fontWeight)
+                    val prev = if (i > 0) text[i - 1] else null
+                    val next = if (end + 1 < n) text[end + 1] else null
+                    appendWithBoundarySpace(candidate, prev, next)
                     i = end + 1
                     continue
                 }
@@ -324,9 +369,154 @@ fun formatMathText(
     flushPlainSegment(plainBuf.toString())
 }
 
+private sealed interface EqSegment {
+    data class Inline(val text: String) : EqSegment
+    data class Fraction(val num: String, val den: String) : EqSegment
+}
+
 /**
- * Centered ChatGPT-style display math block (`$$ ... $$` or `\[ ... \]`).
- * Renders standalone `\frac{num}{den}` as a true stacked fraction with a crisp horizontal bar.
+ * Splits a display equation into inline runs and vertical stacked fractions.
+ * Supports both `\frac{num}{den}` and balanced `(num) / (den)` / `term / term`.
+ */
+private fun splitEquationSegments(raw: String): List<EqSegment> {
+    val segments = mutableListOf<EqSegment>()
+    val buf = StringBuilder()
+    var i = 0
+    val s = raw.trim()
+    val n = s.length
+
+    fun flushBuf() {
+        val t = buf.toString()
+        if (t.isNotBlank()) segments.add(EqSegment.Inline(t.trim()))
+        buf.clear()
+    }
+
+    fun readBraced(startIdx: Int): Pair<String, Int>? {
+        if (startIdx >= n || s[startIdx] != '{') return null
+        var depth = 0
+        var j = startIdx
+        while (j < n) {
+            if (s[j] == '{') depth++
+            else if (s[j] == '}') {
+                depth--
+                if (depth == 0) return s.substring(startIdx + 1, j) to (j + 1)
+            }
+            j++
+        }
+        return null
+    }
+
+    fun readBalancedBack(slashIdx: Int): Pair<Int, String>? {
+        var j = slashIdx - 1
+        while (j >= 0 && s[j].isWhitespace()) j--
+        if (j < 0) return null
+        if (s[j] == ')') {
+            var depth = 0
+            val end = j
+            while (j >= 0) {
+                if (s[j] == ')') depth++
+                else if (s[j] == '(') {
+                    depth--
+                    if (depth == 0) return j to s.substring(j + 1, end).trim()
+                }
+                j--
+            }
+            return null
+        }
+        val end = j + 1
+        while (j >= 0 && (s[j].isLetterOrDigit() || s[j] in "_^'′.")) j--
+        val start = j + 1
+        if (start >= end) return null
+        return start to s.substring(start, end).trim()
+    }
+
+    fun readBalancedForward(slashIdx: Int): Pair<Int, String>? {
+        var j = slashIdx + 1
+        while (j < n && s[j].isWhitespace()) j++
+        if (j >= n) return null
+        if (s[j] == '(') {
+            var depth = 0
+            val start = j + 1
+            while (j < n) {
+                if (s[j] == '(') depth++
+                else if (s[j] == ')') {
+                    depth--
+                    if (depth == 0) return (j + 1) to s.substring(start, j).trim()
+                }
+                j++
+            }
+            return null
+        }
+        val start = j
+        while (j < n && (s[j].isLetterOrDigit() || s[j] in "_^'′.")) j++
+        if (j <= start) return null
+        return j to s.substring(start, j).trim()
+    }
+
+    while (i < n) {
+        // Explicit LaTeX \frac{num}{den}
+        if (s.startsWith("\\frac{", startIndex = i)) {
+            val numRes = readBraced(i + 5)
+            val denRes = numRes?.let { readBraced(it.second) }
+            if (numRes != null && denRes != null) {
+                flushBuf()
+                segments.add(EqSegment.Fraction(numRes.first.trim(), denRes.first.trim()))
+                i = denRes.second
+                continue
+            }
+        }
+        // Horizontal slash division: `(f(b) - f(a)) / (b - a)` or `a / b`
+        if (s[i] == '/' && (i == 0 || s[i - 1] != '\\')) {
+            val currentBuf = buf.toString()
+            // Compute balanced back on currentBuf directly
+            val leftOnBuf = run {
+                var j = currentBuf.length - 1
+                while (j >= 0 && currentBuf[j].isWhitespace()) j--
+                if (j < 0) null
+                else if (currentBuf[j] == ')') {
+                    var depth = 0
+                    val end = j
+                    var found: Pair<Int, String>? = null
+                    while (j >= 0) {
+                        if (currentBuf[j] == ')') depth++
+                        else if (currentBuf[j] == '(') {
+                            depth--
+                            if (depth == 0) {
+                                found = j to currentBuf.substring(j + 1, end).trim()
+                                break
+                            }
+                        }
+                        j--
+                    }
+                    found
+                } else {
+                    val end = j + 1
+                    while (j >= 0 && (currentBuf[j].isLetterOrDigit() || currentBuf[j] in "_^'′.")) j--
+                    val start = j + 1
+                    if (start < end) start to currentBuf.substring(start, end).trim() else null
+                }
+            }
+            val rightRes = readBalancedForward(i)
+            if (leftOnBuf != null && rightRes != null) {
+                val prefix = currentBuf.substring(0, leftOnBuf.first).trim()
+                buf.clear()
+                if (prefix.isNotEmpty()) segments.add(EqSegment.Inline(prefix))
+                segments.add(EqSegment.Fraction(leftOnBuf.second, rightRes.second))
+                i = rightRes.first
+                continue
+            }
+        }
+        buf.append(s[i])
+        i++
+    }
+    flushBuf()
+    return segments
+}
+
+/**
+ * Centered ChatGPT-style display math block (`$$ ... $$`, `\[ ... \]`, or FormulaBlock).
+ * Automatically stacks BOTH `\frac{num}{den}` AND `(num) / (den)` into crisp vertical fractions
+ * with comfortable horizontal spacing.
  */
 @Composable
 fun DisplayMathBlockView(
@@ -334,49 +524,60 @@ fun DisplayMathBlockView(
     textColor: Color,
     fontSize: TextUnit = 16.sp,
 ) {
-    val trimmed = latex.trim()
-    val fracMatch = SIMPLE_FRAC_RE.matchEntire(trimmed)
-
+    val segments = splitEquationSegments(latex)
     Box(
         modifier = Modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
             .padding(vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (fracMatch != null) {
-            val num = fracMatch.groupValues[1]
-            val den = fracMatch.groupValues[2]
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = buildAnnotatedString { appendMathSpan(num, textColor) },
-                    fontSize = (fontSize.value * 0.92f).sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
-                Box(
-                    modifier = Modifier
-                        .widthIn(min = 48.dp)
-                        .height(1.dp)
-                        .background(textColor.copy(alpha = 0.85f)),
-                )
-                Text(
-                    text = buildAnnotatedString { appendMathSpan(den, textColor) },
-                    fontSize = (fontSize.value * 0.92f).sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 6.dp),
-                )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 8.dp),
+        ) {
+            segments.forEach { seg ->
+                when (seg) {
+                    is EqSegment.Inline -> {
+                        Text(
+                            text = buildAnnotatedString { appendMathSpan(seg.text, textColor) },
+                            fontSize = fontSize,
+                            letterSpacing = 0.03.em,
+                            lineHeight = (fontSize.value * 1.45f).sp,
+                        )
+                    }
+                    is EqSegment.Fraction -> {
+                        Column(
+                            modifier = Modifier.width(IntrinsicSize.Max),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = buildAnnotatedString { appendMathSpan(seg.num, textColor) },
+                                fontSize = (fontSize.value * 0.90f).sp,
+                                letterSpacing = 0.025.em,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .widthIn(min = 36.dp)
+                                    .height(1.dp)
+                                    .background(textColor.copy(alpha = 0.85f)),
+                            )
+                            Text(
+                                text = buildAnnotatedString { appendMathSpan(seg.den, textColor) },
+                                fontSize = (fontSize.value * 0.90f).sp,
+                                letterSpacing = 0.025.em,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 6.dp),
+                            )
+                        }
+                    }
+                }
             }
-        } else {
-            Text(
-                text = buildAnnotatedString { appendMathSpan(trimmed, textColor) },
-                fontSize = fontSize,
-                lineHeight = (fontSize.value * 1.45f).sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(horizontal = 8.dp),
-            )
         }
     }
 }

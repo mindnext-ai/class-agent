@@ -103,6 +103,7 @@ import com.styropyr0.prismal.components.PrismalGlassMenu
 import com.styropyr0.prismal.components.PrismalGlassMenuDivider
 import com.styropyr0.prismal.components.PrismalGlassMenuItem
 import com.styropyr0.prismal.components.PrismalGlassToggle
+import com.styropyr0.prismal.interactive.PrismalPressRipple
 import com.styropyr0.prismal.components.prismalMenuAnchor
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.sources.prismalGlassLayer
@@ -1163,96 +1164,34 @@ fun ClassAgentComposeApp(
                         }
                     }
 
-                    // Right: dual-icon liquid-glass capsule with bouncy press + elastic drag physics
-                    val modeInteraction = remember { MutableInteractionSource() }
-                    val muteInteraction = remember { MutableInteractionSource() }
-                    val modePressed by modeInteraction.collectIsPressedAsState()
-                    val mutePressed by muteInteraction.collectIsPressedAsState()
-                    var dragTargetX by remember { mutableFloatStateOf(0f) }
-                    var dragTargetY by remember { mutableFloatStateOf(0f) }
-                    var isDraggingCapsule by remember { mutableStateOf(false) }
-                    val capsulePressed = modePressed || mutePressed || isDraggingCapsule
-                    val capsuleDragX by animateFloatAsState(
-                        targetValue = dragTargetX,
-                        animationSpec = spring(
-                            dampingRatio = if (isDraggingCapsule) Spring.DampingRatioNoBouncy else Spring.DampingRatioLowBouncy,
-                            stiffness = if (isDraggingCapsule) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
-                        ),
-                        label = "capsuleDragX",
-                    )
-                    val capsuleDragY by animateFloatAsState(
-                        targetValue = dragTargetY,
-                        animationSpec = spring(
-                            dampingRatio = if (isDraggingCapsule) Spring.DampingRatioNoBouncy else Spring.DampingRatioLowBouncy,
-                            stiffness = if (isDraggingCapsule) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
-                        ),
-                        label = "capsuleDragY",
-                    )
-                    val capsuleScaleX by animateFloatAsState(
-                        targetValue = if (capsulePressed) 1.09f + (kotlin.math.abs(dragTargetX) / 280f) else 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "capsuleBounceX",
-                    )
-                    val capsuleScaleY by animateFloatAsState(
-                        targetValue = if (capsulePressed) 1.06f + (kotlin.math.abs(dragTargetY) / 260f) else 1f,
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMedium,
-                        ),
-                        label = "capsuleBounceY",
-                    )
-                    val capsuleShiftX by animateFloatAsState(
-                        targetValue = when {
-                            isDraggingCapsule -> 0f
-                            modePressed -> -3f
-                            mutePressed -> 3f
-                            else -> 0f
-                        },
-                        animationSpec = spring(
-                            dampingRatio = Spring.DampingRatioMediumBouncy,
-                            stiffness = Spring.StiffnessMediumLow,
-                        ),
-                        label = "capsuleLeanX",
-                    )
+                    // Right: dual-icon liquid-glass capsule powered directly by official PrismalPressRipple
+                    // (exact same spring curve, jelly glow ripple, drag stretch & rebound as Search button)
+                    val capsuleRipple = remember(scope) {
+                        PrismalPressRipple(scope, intensity = 1f)
+                    }
                     PrismalGlassSurface(
                         backdrop = contentBackdrop,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .height(44.dp)
-                            .pointerInput(Unit) {
-                                detectDragGestures(
-                                    onDragStart = { isDraggingCapsule = true },
-                                    onDragCancel = {
-                                        isDraggingCapsule = false
-                                        dragTargetX = 0f
-                                        dragTargetY = 0f
-                                    },
-                                    onDragEnd = {
-                                        isDraggingCapsule = false
-                                        dragTargetX = 0f
-                                        dragTargetY = 0f
-                                    },
-                                    onDrag = { change, dragAmount ->
-                                        change.consume()
-                                        dragTargetX = (dragTargetX + dragAmount.x * 0.42f).coerceIn(-28f, 28f)
-                                        dragTargetY = (dragTargetY + dragAmount.y * 0.36f).coerceIn(-16f, 16f)
-                                    },
-                                )
-                            }
+                            .then(capsuleRipple.modifier)
+                            .then(capsuleRipple.gestureModifier)
                             .graphicsLayer {
-                                scaleX = capsuleScaleX
-                                scaleY = capsuleScaleY
-                                translationX = capsuleShiftX + capsuleDragX
-                                translationY = capsuleDragY
+                                val p = capsuleRipple.pressProgress
+                                val ox = capsuleRipple.offset.x
+                                val oy = capsuleRipple.offset.y
+                                val absX = kotlin.math.abs(ox)
+                                val absY = kotlin.math.abs(oy)
+                                scaleX = 1f + 0.08f * p + (absX / 1200f).coerceAtMost(0.14f)
+                                scaleY = 1f + 0.05f * p + (absY / 900f).coerceAtMost(0.12f)
+                                translationX = (ox * 0.18f).coerceIn(-22f, 22f)
+                                translationY = (oy * 0.16f).coerceIn(-14f, 14f)
                             },
                         shape = { PrismalRoundedRectangle(22.dp) },
                         blurRadius = 10.dp,
                         tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
-                        tintAlpha = if (darkTheme) (if (capsulePressed) 0.58f else 0.72f) else (if (capsulePressed) 0.56f else 0.70f),
-                        chromaticAberration = if (chromaticEnabled) (if (isDraggingCapsule) 0.50f else if (capsulePressed) 0.42f else 0.25f) else 0f,
+                        tintAlpha = if (darkTheme) 0.72f else 0.70f,
+                        chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
                     ) {
                         Row(
                             modifier = Modifier
@@ -1265,10 +1204,7 @@ fun ClassAgentComposeApp(
                                     .size(36.dp)
                                     .prismalMenuAnchor { modeMenuAnchorBounds = it }
                                     .clip(CircleShape)
-                                    .clickable(
-                                        interactionSource = modeInteraction,
-                                        indication = null,
-                                    ) { showModeMenu = true },
+                                    .clickable { showModeMenu = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val hasActiveMode = studyModeEnabled || feynmanModeEnabled
@@ -1283,10 +1219,7 @@ fun ClassAgentComposeApp(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .clickable(
-                                        interactionSource = muteInteraction,
-                                        indication = null,
-                                    ) {
+                                    .clickable {
                                         isMuted = !isMuted
                                         Toast.makeText(
                                             context,

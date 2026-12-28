@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续十四）· 右上角胶囊改用官方 `PrismalAGSL` `PrismalPressRipple` 原生动画曲线与物理引擎
+
+- 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 移除此前手写的 `spring(...)` 与 `detectDragGestures`，直接接入 **`com.styropyr0.prismal.interactive.PrismalPressRipple`**（与官方 `PrismalGlassSurface` / `PrismalGlassButton` 按钮完全同源）：
+  - 直接挂载 `capsuleRipple.modifier`（官方按压光晕波纹）与 `capsuleRipple.gestureModifier`（官方弹簧曲线与拖拽阻尼手势）；
+  - 通过 `capsuleRipple.pressProgress` 与 `capsuleRipple.offset` 同步驱动胶囊拉伸与回弹（净减 67 行冗余代码），两侧图标点击功能完全保留。
+
 ### 2026-12-28（续十三）· 补齐标准 Markdown 表格原生渲染与后端输出规范约束
 
 - **新增 GFM Markdown 表格渲染 ([MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt))**：

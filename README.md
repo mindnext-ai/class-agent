@@ -8,6 +8,10 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续十五）· 修复右上角胶囊拖拽时背后出现矩形光晕残影
+
+- 调整 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 中修饰符顺序：将 `.graphicsLayer` 提前至 `capsuleRipple.modifier` 之前并补上 `.clip(RoundedCornerShape(22.dp))`，让官方按压/拖拽光晕严格跟随胶囊移动并裁剪在圆角边界内，彻底消除背后矩形残影。
+
 ### 2026-12-28（续十四）· 右上角胶囊改用官方 `PrismalAGSL` `PrismalPressRipple` 原生动画曲线与物理引擎
 
 - 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 移除此前手写的 `spring(...)` 与 `detectDragGestures`，直接接入 **`com.styropyr0.prismal.interactive.PrismalPressRipple`**（与官方 `PrismalGlassSurface` / `PrismalGlassButton` 按钮完全同源）：

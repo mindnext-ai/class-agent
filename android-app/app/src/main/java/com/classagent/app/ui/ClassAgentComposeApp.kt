@@ -1174,8 +1174,6 @@ fun ClassAgentComposeApp(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .height(44.dp)
-                            .then(capsuleRipple.modifier)
-                            .then(capsuleRipple.gestureModifier)
                             .graphicsLayer {
                                 val p = capsuleRipple.pressProgress
                                 val ox = capsuleRipple.offset.x
@@ -1186,7 +1184,10 @@ fun ClassAgentComposeApp(
                                 scaleY = 1f + 0.05f * p + (absY / 900f).coerceAtMost(0.12f)
                                 translationX = (ox * 0.18f).coerceIn(-22f, 22f)
                                 translationY = (oy * 0.16f).coerceIn(-14f, 14f)
-                            },
+                            }
+                            .clip(RoundedCornerShape(22.dp))
+                            .then(capsuleRipple.modifier)
+                            .then(capsuleRipple.gestureModifier),
                         shape = { PrismalRoundedRectangle(22.dp) },
                         blurRadius = 10.dp,
                         tint = if (darkTheme) Color(0xFF1E293B) else Color.White,

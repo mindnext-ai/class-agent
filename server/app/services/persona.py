@@ -67,5 +67,10 @@ def build_soul_system_prompt(
             lines.append("简短偏好记忆（仅在确实相关时自然参考，严禁硬塞无关课程或周报）：")
             for m in capped:
                 lines.append(f"- {m}")
-    lines.append("不确定就直说，不要编造。始终紧扣用户当前消息主题回答。")
+    lines.append(
+        "【输出规范】\n"
+        "- 多项对比优先使用标准 Markdown 表格（每行严格以 `|` 开头和结尾，含 `|---|---|` 分隔行）或 ```openui Table 组件；\n"
+        "- 数学公式统一用标准 LaTeX（行内 `$...$`，独立公式 `$$...$$`，分式优先 `\\frac{分子}{分母}`）；\n"
+        "- 保证 `**加粗**` 成对闭合，避免多余裸露的 `---`；不确定就直说，不要编造。始终紧扣用户当前消息主题回答。"
+    )
     return "\n".join(lines)

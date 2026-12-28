@@ -8,6 +8,14 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续十三）· 补齐标准 Markdown 表格原生渲染与后端输出规范约束
+
+- **新增 GFM Markdown 表格渲染 ([MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt))**：
+  - 根因：此前 `MarkdownText.kt` 仅支持 ` ```ui ` / ` ```openui ` 表格，未解析标准 Markdown `| col | col |` + `|---|---|` 语法，导致模型输出普通对比表时裸露竖线符号；
+  - 修复：新增 `MdBlock.MarkdownTable` 与 `StyledMarkdownTableCard()`（圆角卡片、灰底表头、横向滑动防挤压、单元格内同步支持加粗与 `RichMathParagraphText` 行内竖式分式）。
+- **后端补充输出规范 ([persona.py](server/app/services/persona.py))**：在系统提示词追加 `【输出规范】`，约定对比表严格使用标准 Markdown 表格或 ` ```openui Table`，数学公式统一 `$...$` / `$$...$$` 与 `\frac{分子}{分母}`，并已同步部署至云服务器 `45.205.29.84:8001` 重启生效。
+- **验证**：`./gradlew :app:testDebugUnitTest :app:assembleDebug` 全绿（30s），最新版 APK 已覆盖安装至模拟器。
+
 ### 2026-12-28（续十二）· 放行云端 HTTP 白名单、输入框随键盘线性升高、切换 Muse 冷灰蓝配色
 
 - **修复未接入后端根因 ([network_security_config.xml](android-app/app/src/main/res/xml/network_security_config.xml))**：原白名单仅放行 `10.0.2.2` / `127.0.0.1` / `localhost`，导致安卓系统拦截了 `http://45.205.29.84:8001` 并回退本地回复；新增 `45.205.29.84` 域后云端 `DeepSeek-V4.1-Flash` 直连成功。

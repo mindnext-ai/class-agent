@@ -51,6 +51,7 @@ private sealed interface MdBlock {
     data class UiComponent(val json: String, val isClosed: Boolean) : MdBlock
     data class OpenUiComponent(val source: String, val isClosed: Boolean) : MdBlock
     data class DisplayMath(val latex: String) : MdBlock
+    data class MarkdownTable(val headers: List<String>, val rows: List<List<String>>) : MdBlock
     data object Divider : MdBlock
     data class Paragraph(val text: String) : MdBlock
 }
@@ -59,6 +60,102 @@ private val NUMBERED_RE = Regex("""^(\d+)\.\s+(.*)$""")
 private val HEADING_RE = Regex("""^(#{1,3})\s+(.*)$""")
 private val BULLET_RE = Regex("""^[-*•]\s+(.*)$""")
 private val DIVIDER_RE = Regex("""^-{3,}$|^\*{3,}$|^_{3,}$""")
+private val TABLE_SEP_RE = Regex("""^\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?$""")
+
+private fun isTableRowLine(line: String): Boolean {
+    val t = line.trim()
+    return t.startsWith("|") && t.endsWith("|") && t.count { it == '|' } >= 3
+}
+
+private fun splitTableCells(line: String): List<String> =
+    line.trim().removePrefix("|").removeSuffix("|").split("|").map { it.trim() }
+
+@Composable
+private fun StyledMarkdownTableCard(
+    headers: List<String>,
+    rows: List<List<String>>,
+    darkTheme: Boolean,
+    textColor: Color,
+    accentColor: Color,
+    fontSize: TextUnit,
+) {
+    val cardBg = if (darkTheme) Color(0xFF0F172A) else Color.White
+    val headerBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
+    val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
+    val colWidth = if (colCount <= 2) 150.dp else if (colCount == 3) 120.dp else 112.dp
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(cardBg)
+            .border(0.7.dp, border, RoundedCornerShape(14.dp))
+            .horizontalScroll(rememberScrollState()),
+    ) {
+        Column {
+            // Header row
+            Row(
+                modifier = Modifier
+                    .background(headerBg)
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (c in 0 until colCount) {
+                    val cellText = headers.getOrElse(c) { "" }
+                    Box(
+                        modifier = Modifier
+                            .width(colWidth)
+                            .padding(horizontal = 10.dp),
+                    ) {
+                        Text(
+                            text = formatMathText(cellText.replace("**", ""), textColor, FontWeight.SemiBold, autoDetectMath = true),
+                            color = textColor,
+                            fontSize = fontSize,
+                            fontWeight = FontWeight.SemiBold,
+                            lineHeight = (fontSize.value + 5f).sp,
+                        )
+                    }
+                }
+            }
+            HorizontalDivider(thickness = 0.6.dp, color = border)
+
+            // Body rows
+            rows.forEachIndexed { rIdx, row ->
+                Row(
+                    modifier = Modifier.padding(vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (c in 0 until colCount) {
+                        val cellText = row.getOrElse(c) { "" }
+                        Box(
+                            modifier = Modifier
+                                .width(colWidth)
+                                .padding(horizontal = 10.dp),
+                        ) {
+                            RichMathParagraphText(
+                                text = cellText,
+                                annotatedFallback = buildInlineAnnotated(
+                                    text = cellText,
+                                    appendCursor = false,
+                                    textColor = textColor,
+                                    accentColor = accentColor,
+                                    inlineCodeBg = if (darkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
+                                ),
+                                textColor = textColor,
+                                fontSize = fontSize,
+                                lineHeight = (fontSize.value + 5f).sp,
+                            )
+                        }
+                    }
+                }
+                if (rIdx < rows.lastIndex) {
+                    HorizontalDivider(thickness = 0.4.dp, color = border)
+                }
+            }
+        }
+    }
+}
 private val CODE_KEYWORDS = setOf(
     "def", "return", "if", "else", "elif", "for", "in", "while", "break", "continue",
     "import", "from", "as", "class", "try", "except", "finally", "with", "lambda",
@@ -204,6 +301,17 @@ fun MarkdownText(
                         thickness = 0.6.dp,
                         color = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E7EB),
                         modifier = Modifier.padding(vertical = 2.dp),
+                    )
+                }
+
+                is MdBlock.MarkdownTable -> {
+                    StyledMarkdownTableCard(
+                        headers = block.headers,
+                        rows = block.rows,
+                        darkTheme = darkTheme,
+                        textColor = textColor,
+                        accentColor = accentColor,
+                        fontSize = (fontSize.value - 1f).sp,
                     )
                 }
 
@@ -516,6 +624,7 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
     val codeBuf = mutableListOf<String>()
     var inMathBlock = false
     val mathBuf = mutableListOf<String>()
+    var skipUntil = -1
 
     fun flushParagraph() {
         if (paragraphBuf.isNotEmpty()) {
@@ -524,7 +633,9 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
         }
     }
 
-    for (rawLine in lines) {
+    for (idxLine in lines.indices) {
+        if (idxLine < skipUntil) continue
+        val rawLine = lines[idxLine]
         val trimmed = rawLine.trim()
         if (trimmed.startsWith("```")) {
             if (inCodeBlock) {
@@ -585,6 +696,20 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
         if (DIVIDER_RE.matches(trimmed)) {
             flushParagraph()
             result.add(MdBlock.Divider)
+            continue
+        }
+        // Standard GFM Markdown table: header row + `|---|---|` separator + body rows
+        if (isTableRowLine(trimmed) && idxLine + 1 < lines.size && TABLE_SEP_RE.matches(lines[idxLine + 1].trim())) {
+            flushParagraph()
+            val headers = splitTableCells(trimmed)
+            val rows = mutableListOf<List<String>>()
+            var r = idxLine + 2
+            while (r < lines.size && isTableRowLine(lines[r])) {
+                rows.add(splitTableCells(lines[r]))
+                r++
+            }
+            result.add(MdBlock.MarkdownTable(headers, rows))
+            skipUntil = r
             continue
         }
         HEADING_RE.matchEntire(trimmed)?.let { m ->

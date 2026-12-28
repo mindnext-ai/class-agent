@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续十）· 右上角双图标液态玻璃胶囊补充跟手弹性拖拽动画
+
+- 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为右上角 `✨ / 🔊` 胶囊叠加 `pointerInput` `detectDragGestures`：
+  - 按住拖拽时胶囊带橡皮筋阻尼跟手拉伸平移（横向 `±28px` / 纵向 `±16px`）、动态形变缩放并将边缘色散拉升至 `0.50f`；
+  - 松手后以 `Spring.DampingRatioLowBouncy` Q 弹复位，普通轻点 `✨` 与 `🔊` 仍正常触发对应功能。
+
 ### 2026-12-28（续九）· 右上角双图标液态玻璃胶囊接入 Q 弹按压回弹与色散动效
 
 - 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为右上角 `✨ / 🔊` 双图标胶囊绑定 `modeInteraction` / `muteInteraction` 与 `Spring.DampingRatioMediumBouncy` 弹性缩放动画：

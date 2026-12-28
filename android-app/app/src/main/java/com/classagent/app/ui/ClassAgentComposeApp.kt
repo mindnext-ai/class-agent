@@ -33,6 +33,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1147,15 +1149,33 @@ fun ClassAgentComposeApp(
                         }
                     }
 
-                    // Right: dual-icon liquid-glass capsule with bouncy liquid-glass press physics
-                    // matching the top-left Search button's Q-bounce feel
+                    // Right: dual-icon liquid-glass capsule with bouncy press + elastic drag physics
                     val modeInteraction = remember { MutableInteractionSource() }
                     val muteInteraction = remember { MutableInteractionSource() }
                     val modePressed by modeInteraction.collectIsPressedAsState()
                     val mutePressed by muteInteraction.collectIsPressedAsState()
-                    val capsulePressed = modePressed || mutePressed
+                    var dragTargetX by remember { mutableFloatStateOf(0f) }
+                    var dragTargetY by remember { mutableFloatStateOf(0f) }
+                    var isDraggingCapsule by remember { mutableStateOf(false) }
+                    val capsulePressed = modePressed || mutePressed || isDraggingCapsule
+                    val capsuleDragX by animateFloatAsState(
+                        targetValue = dragTargetX,
+                        animationSpec = spring(
+                            dampingRatio = if (isDraggingCapsule) Spring.DampingRatioNoBouncy else Spring.DampingRatioLowBouncy,
+                            stiffness = if (isDraggingCapsule) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
+                        ),
+                        label = "capsuleDragX",
+                    )
+                    val capsuleDragY by animateFloatAsState(
+                        targetValue = dragTargetY,
+                        animationSpec = spring(
+                            dampingRatio = if (isDraggingCapsule) Spring.DampingRatioNoBouncy else Spring.DampingRatioLowBouncy,
+                            stiffness = if (isDraggingCapsule) Spring.StiffnessHigh else Spring.StiffnessMediumLow,
+                        ),
+                        label = "capsuleDragY",
+                    )
                     val capsuleScaleX by animateFloatAsState(
-                        targetValue = if (capsulePressed) 1.09f else 1f,
+                        targetValue = if (capsulePressed) 1.09f + (kotlin.math.abs(dragTargetX) / 280f) else 1f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium,
@@ -1163,7 +1183,7 @@ fun ClassAgentComposeApp(
                         label = "capsuleBounceX",
                     )
                     val capsuleScaleY by animateFloatAsState(
-                        targetValue = if (capsulePressed) 1.06f else 1f,
+                        targetValue = if (capsulePressed) 1.06f + (kotlin.math.abs(dragTargetY) / 260f) else 1f,
                         animationSpec = spring(
                             dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMedium,
@@ -1172,6 +1192,7 @@ fun ClassAgentComposeApp(
                     )
                     val capsuleShiftX by animateFloatAsState(
                         targetValue = when {
+                            isDraggingCapsule -> 0f
                             modePressed -> -3f
                             mutePressed -> 3f
                             else -> 0f
@@ -1187,16 +1208,37 @@ fun ClassAgentComposeApp(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
                             .height(44.dp)
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { isDraggingCapsule = true },
+                                    onDragCancel = {
+                                        isDraggingCapsule = false
+                                        dragTargetX = 0f
+                                        dragTargetY = 0f
+                                    },
+                                    onDragEnd = {
+                                        isDraggingCapsule = false
+                                        dragTargetX = 0f
+                                        dragTargetY = 0f
+                                    },
+                                    onDrag = { change, dragAmount ->
+                                        change.consume()
+                                        dragTargetX = (dragTargetX + dragAmount.x * 0.42f).coerceIn(-28f, 28f)
+                                        dragTargetY = (dragTargetY + dragAmount.y * 0.36f).coerceIn(-16f, 16f)
+                                    },
+                                )
+                            }
                             .graphicsLayer {
                                 scaleX = capsuleScaleX
                                 scaleY = capsuleScaleY
-                                translationX = capsuleShiftX
+                                translationX = capsuleShiftX + capsuleDragX
+                                translationY = capsuleDragY
                             },
                         shape = { PrismalRoundedRectangle(22.dp) },
                         blurRadius = 10.dp,
                         tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
-                        tintAlpha = if (darkTheme) (if (capsulePressed) 0.62f else 0.72f) else (if (capsulePressed) 0.60f else 0.70f),
-                        chromaticAberration = if (chromaticEnabled) (if (capsulePressed) 0.42f else 0.25f) else 0f,
+                        tintAlpha = if (darkTheme) (if (capsulePressed) 0.58f else 0.72f) else (if (capsulePressed) 0.56f else 0.70f),
+                        chromaticAberration = if (chromaticEnabled) (if (isDraggingCapsule) 0.50f else if (capsulePressed) 0.42f else 0.25f) else 0f,
                     ) {
                         Row(
                             modifier = Modifier

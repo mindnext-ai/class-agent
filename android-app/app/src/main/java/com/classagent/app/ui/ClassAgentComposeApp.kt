@@ -1185,8 +1185,6 @@ fun ClassAgentComposeApp(
                                 translationX = (ox * 0.18f).coerceIn(-22f, 22f)
                                 translationY = (oy * 0.16f).coerceIn(-14f, 14f)
                             }
-                            .clip(RoundedCornerShape(22.dp))
-                            .then(capsuleRipple.modifier)
                             .then(capsuleRipple.gestureModifier),
                         shape = { PrismalRoundedRectangle(22.dp) },
                         blurRadius = 10.dp,
@@ -1197,6 +1195,8 @@ fun ClassAgentComposeApp(
                         Row(
                             modifier = Modifier
                                 .fillMaxHeight()
+                                .clip(RoundedCornerShape(22.dp))
+                                .then(capsuleRipple.modifier)
                                 .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {

@@ -8,6 +8,11 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续十六）· 恢复右上角胶囊浅色模式下的玻璃阴影与折射高光边缘
+
+- **根因**：上一版在外层 `PrismalGlassSurface` 直接挂载 `.clip(RoundedCornerShape(22.dp))`，把组件自身向外部绘制的柔和阴影与高光光晕一起裁掉了，导致浅色纯白底上显得发平。
+- **修复 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：移除外层 `.clip`，将 `.clip(RoundedCornerShape(22.dp)).then(capsuleRipple.modifier)` 下沉到内层 `Row` —— 既完全恢复与搜索按钮一致的浅色玻璃投影与折射边缘，又保证拖拽光晕无矩形残影。
+
 ### 2026-12-28（续十五）· 修复右上角胶囊拖拽时背后出现矩形光晕残影
 
 - 调整 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 中修饰符顺序：将 `.graphicsLayer` 提前至 `capsuleRipple.modifier` 之前并补上 `.clip(RoundedCornerShape(22.dp))`，让官方按压/拖拽光晕严格跟随胶囊移动并裁剪在圆角边界内，彻底消除背后矩形残影。

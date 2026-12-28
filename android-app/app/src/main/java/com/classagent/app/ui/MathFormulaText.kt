@@ -128,9 +128,9 @@ private val AUTO_MATH_RE = Regex(
     """(?<![A-Za-z0-9_])(O\([^)]+\)|e\^\{[^}]+\}|e\^[A-Za-z0-9_+\-]+|[A-Za-z]\^\{[^}]+\}|\([a-zA-Z0-9+\-]+,\s*[fghFGH]'?\([^)]+\)\)|[fghFGHφΦ](?:'+|′+)?\([^)]+\)(?:\s*[=<>≤≥≠]\s*(?:\|[^|]+\||(?:sin|cos|tan|log|ln)\s+[A-Za-z0-9_]+|[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-*/^'′]+))?|[xyzabnk](?:\s*[=<>≤≥≠]\s*[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-]+)|\[(?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\]|\((?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\)|[a-zA-Z][₀-₉⁰-⁹ⁿ]+|\|[^|\s]{1,8}\||[α-ωΑ-ΩξφΦ]|(?<![A-Za-z])[xy](?=\s*轴))""",
 )
 
-// Matches inline fraction patterns inside prose/lists: \frac{a}{b}, [a]/[b], (a)/(b), 1/(e-1), 1/ξ
+// Matches full algebraic fraction tokens inside prose/lists: \frac{a}{b}, [a]/[b], (a)/(b), d²y/dx², dx/dt, 3t/2, 3/(4t), 1/ξ
 private val INLINE_FRAC_RE = Regex(
-    """\\frac\{([^{}]+)\}\{([^{}]+)\}|\[([^\[\]]+)\]\s*/\s*\[([^\[\]]+)\]|\(([^()]+)\)\s*/\s*\(([^()]+)\)|(\d+|[A-Za-zξφ])\s*/\s*\(([^()]+)\)|(\d+|[A-Za-zξφ])\s*/\s*([ξφ]|[A-Za-z0-9_]+)""",
+    """\\frac\{([^{}]+)\}\{([^{}]+)\}|\[([^\[\]]+)\]\s*/\s*\[([^\[\]]+)\]|\(([^()]+)\)\s*/\s*\(([^()]+)\)|([A-Za-z0-9ξφ²³₀-₉]+(?:\^[A-Za-z0-9]+)?)\s*/\s*\(([^()]+)\)|([A-Za-z0-9ξφ²³₀-₉]+(?:\^[A-Za-z0-9]+)?)\s*/\s*([A-Za-z0-9ξφ²³₀-₉]+(?:\^[A-Za-z0-9]+)?)""",
 )
 
 private val SIMPLE_FRAC_RE = Regex("""^\\frac\{([^{}]+)\}\{([^{}]+)\}$""")
@@ -583,11 +583,40 @@ fun RichMathParagraphText(
     }
 
     val inlineContent = mutableMapOf<String, InlineTextContent>()
+    var boldActive = false
+
+    fun AnnotatedString.Builder.appendBoldAwareText(segment: String) {
+        var idx = 0
+        val len = segment.length
+        while (idx < len) {
+            val star = segment.indexOf("**", startIndex = idx)
+            if (star == -1) {
+                val tail = segment.substring(idx)
+                if (tail.isNotEmpty()) {
+                    val w = if (boldActive) FontWeight.SemiBold else FontWeight.Normal
+                    if (boldActive) pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
+                    append(formatMathText(tail, textColor, w, autoDetectMath = true))
+                    if (boldActive) pop()
+                }
+                break
+            }
+            if (star > idx) {
+                val head = segment.substring(idx, star)
+                val w = if (boldActive) FontWeight.SemiBold else FontWeight.Normal
+                if (boldActive) pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
+                append(formatMathText(head, textColor, w, autoDetectMath = true))
+                if (boldActive) pop()
+            }
+            boldActive = !boldActive
+            idx = star + 2
+        }
+    }
+
     val built = buildAnnotatedString {
         var last = 0
         fracMatches.forEachIndexed { idx, m ->
             if (m.range.first > last) {
-                append(formatMathText(text.substring(last, m.range.first), textColor, autoDetectMath = true))
+                appendBoldAwareText(text.substring(last, m.range.first))
             }
             val num: String
             val den: String
@@ -598,8 +627,9 @@ fun RichMathParagraphText(
                 m.groupValues[7].isNotEmpty() -> { num = m.groupValues[7]; den = m.groupValues[8] }
                 else -> { num = m.groupValues[9]; den = m.groupValues[10] }
             }
+            val fracWeight = if (boldActive) FontWeight.SemiBold else FontWeight.Normal
             val maxChars = maxOf(num.length, den.length)
-            val widthEm = (maxChars * 0.62f + 1.0f).coerceIn(1.8f, 9.2f).em
+            val widthEm = (maxChars * 0.64f + 1.0f).coerceIn(1.9f, 9.5f).em
             val heightEm = 2.45.em
             val id = "frac_$idx"
             inlineContent[id] = InlineTextContent(
@@ -615,7 +645,7 @@ fun RichMathParagraphText(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = buildAnnotatedString { appendMathSpan(num.trim(), textColor) },
+                        text = buildAnnotatedString { appendMathSpan(num.trim(), textColor, fracWeight) },
                         fontSize = (fontSize.value * 0.78f).sp,
                         letterSpacing = 0.025.em,
                         maxLines = 1,
@@ -629,7 +659,7 @@ fun RichMathParagraphText(
                             .background(textColor.copy(alpha = 0.85f)),
                     )
                     Text(
-                        text = buildAnnotatedString { appendMathSpan(den.trim(), textColor) },
+                        text = buildAnnotatedString { appendMathSpan(den.trim(), textColor, fracWeight) },
                         fontSize = (fontSize.value * 0.78f).sp,
                         letterSpacing = 0.025.em,
                         maxLines = 1,
@@ -647,7 +677,7 @@ fun RichMathParagraphText(
             last = m.range.last + 1
         }
         if (last < text.length) {
-            append(formatMathText(text.substring(last), textColor, autoDetectMath = true))
+            appendBoldAwareText(text.substring(last))
         }
     }
 

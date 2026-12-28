@@ -8,6 +8,13 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续七）· 修复含分式段落 `**` 加粗星号裸露与 `dx/dt` / `dy/dx` 拆分问题
+
+- **跨分式 `**...**` 加粗解析 ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：
+  - 根因：`RichMathParagraphText()` 在段落含 `/` 或 `\frac` 时绕过了 `buildInlineAnnotated()`，导致 `**最重要的一件事：...**` 裸露星号；
+  - 修复：在 `RichMathParagraphText()` 内增加 `appendBoldAwareText()` 状态机，支持 `**...**` 跨越行内分式无缝加粗（含分式分子/分母字重同步）。
+- **完整代数项分式匹配**：将 `INLINE_FRAC_RE` 扩展为匹配完整代数项（`dx/dt`、`dy/dx`、`d²y/dx²`、`3t/2`、`2t/2`、`3/4t`），彻底消除 `d (x/dt)`、`3 (t/2)` 误拆分。
+
 ### 2026-12-28（续六）· 明确选择题与文本框互斥边界（修复带圆点 `- A.` 选择题误弹文本框）
 
 - **兼容带列表符号/加粗选项 ([MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt))**：将 `PLAIN_OPTIONS_RE` 扩展为兼容 `- A.`、`• A.`、`* **A.**`、`A)`、`A、` 等格式，解决截图类无序列表选择题未识别出快选胶囊的问题。

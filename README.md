@@ -8,6 +8,13 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续十一）· 后端生产部署至云服务器（`8001` 端口 + `systemd`）并切换至 `DeepSeek-V4.1-Flash`
+
+- **服务器部署**：将 `server/` 通过 `python3.11` + `uv` 部署至 `/opt/class-agent/server`（因服务器 `8000` 端口已被既有 Docker 服务占用，选用空闲 `8001` 端口并放行防火墙），配置 `class-agent.service` `systemd` 守护进程开机自启与异常自动重启；敏感密钥仅保存在服务器本地 `.env`（`chmod 600`），不入库。
+- **LLM 切换**：`LLM_FAST_MODEL` / `LLM_STRONG_MODEL` 均切换为 `DeepSeek-V4.1-Flash`（OpenAI 兼容接口）。
+- **Android 端默认地址更新 ([ClassAgentApiClient.kt](android-app/app/src/main/java/com/classagent/app/data/ClassAgentApiClient.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：默认后端地址切至云端 `8001` 服务（并自动迁移旧本地默认地址 `10.0.2.2:8000`），支持模拟器与真机直连。
+- **实测验证**：外网 `/api/v1/health` 返回 `ok`（`env: production`、`DeepSeek-V4.1-Flash`），`/api/v1/agent/chat/stream` 流式对话响应正常。
+
 ### 2026-12-28（续十）· 右上角双图标液态玻璃胶囊补充跟手弹性拖拽动画
 
 - 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为右上角 `✨ / 🔊` 胶囊叠加 `pointerInput` `detectDragGestures`：

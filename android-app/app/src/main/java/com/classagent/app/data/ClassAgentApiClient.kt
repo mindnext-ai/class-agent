@@ -44,10 +44,10 @@ sealed interface ChatStreamEvent {
 
 /**
  * Lightweight zero-dependency HTTP client targeting FastAPI backend.
- * On Android Emulator, host localhost:8000 is reachable at http://10.0.2.2:8000.
+ * Default points to the deployed production FastAPI backend; editable in-app under 「我的」.
  */
 object ClassAgentApiClient {
-    const val DEFAULT_BASE_URL = "http://10.0.2.2:8000/api/v1"
+    const val DEFAULT_BASE_URL = "http://45.205.29.84:8001/api/v1"
 
     suspend fun checkHealth(baseUrl: String = DEFAULT_BASE_URL): BackendHealth = withContext(Dispatchers.IO) {
         try {

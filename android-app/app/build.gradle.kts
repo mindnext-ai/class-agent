@@ -54,4 +54,6 @@ dependencies {
 
     // PrismalAGSL (MIT License, Copyright 2026 Saurav Sajeev)
     implementation("com.github.styropyr0.PrismalAGSL:Prismal:v1.0.9")
+
+    testImplementation("junit:junit:4.13.2")
 }

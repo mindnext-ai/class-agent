@@ -8,6 +8,15 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续八）· 建立自动化回归测试（JUnit 8 项 + 后端 10 项全绿）并根治两处正则漏网 Bug
+
+- **抽离可单测纯逻辑 ([MarkdownAndQuizLogic.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownAndQuizLogic.kt))**：将选择题/文本框分类逻辑抽离出 `@Composable`，新增 **`SAME_LINE_OPTIONS_RE`** 支持同行选项（如 `A. cos x  B. -cos x  C. -sin x  D. sin x`）直接识别为 `CHOICE_ONLY`。
+- **新增自动化测试集 ([MathAndQuizParserTest.kt](android-app/app/src/test/java/com/classagent/app/MathAndQuizParserTest.kt))**：覆盖全部真实截图场景（同行选项、带圆点选项、无选项练习题、纯询问「要不要出题」、混合选择+证明、双撇 `f''(x)`、嵌套上标 `e^{-x^2}` 与减号排版）。
+- **测试直接抓出并根治的两个真实 Bug ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：
+  1. `F(x) = e^{-x^2}` 中 `AUTO_MATH_RE` 的等号右侧未包含 `\{[^}]+\}`，导致正则在 `{` 处提前截断、把 `{-x^2}` 甩在公式外；
+  2. `appendScript()` 未解析花括号内嵌套的 `^2` / `_0`，导致 `e^{-x^2}` 残留 `^` 字符；现已自动转为 `²` / `₀`。
+- **验证**：`./gradlew :app:testDebugUnitTest :app:assembleDebug` 全绿（8/8 通过，21s），后端意图分流测试 10/10 通过，最新版 APK 已安装至模拟器。
+
 ### 2026-12-28（续七）· 修复含分式段落 `**` 加粗星号裸露与 `dx/dt` / `dy/dx` 拆分问题
 
 - **跨分式 `**...**` 加粗解析 ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：

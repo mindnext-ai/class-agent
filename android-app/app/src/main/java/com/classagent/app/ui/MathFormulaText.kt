@@ -125,7 +125,7 @@ private val ROMAN_MATH_WORDS = setOf(
 
 // Auto-detects plain math snippets when the LLM omits $...$ delimiters (common in QuizCard & list items)
 private val AUTO_MATH_RE = Regex(
-    """(?<![A-Za-z0-9_])(O\([^)]+\)|e\^\{[^}]+\}|e\^[A-Za-z0-9_+\-]+|[A-Za-z]\^\{[^}]+\}|\([a-zA-Z0-9+\-]+,\s*[fghFGH]'?\([^)]+\)\)|[fghFGHφΦ](?:'+|′+)?\([^)]+\)(?:\s*[=<>≤≥≠]\s*(?:\|[^|]+\||(?:sin|cos|tan|log|ln)\s+[A-Za-z0-9_]+|[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-*/^'′]+))?|[xyzabnk](?:\s*[=<>≤≥≠]\s*[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-]+)|\[(?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\]|\((?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\)|[a-zA-Z][₀-₉⁰-⁹ⁿ]+|\|[^|\s]{1,8}\||[α-ωΑ-ΩξφΦ]|(?<![A-Za-z])[xy](?=\s*轴))""",
+    """(?<![A-Za-z0-9_])(O\([^)]+\)|e\^\{[^}]+\}|e\^[A-Za-z0-9_+\-]+|[A-Za-z]\^\{[^}]+\}|\([a-zA-Z0-9+\-]+,\s*[fghFGH]'?\([^)]+\)\)|[fghFGHφΦ](?:'+|′+)?\([^)]+\)(?:\s*[=<>≤≥≠]\s*(?:\|[^|]+\||(?:sin|cos|tan|log|ln)\s+[A-Za-z0-9_]+|(?:[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-*/^'′]|\{[^}]+\})+))?|[xyzabnk](?:\s*[=<>≤≥≠]\s*[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-]+)|\[(?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\]|\((?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\)|[a-zA-Z][₀-₉⁰-⁹ⁿ]+|\|[^|\s]{1,8}\||[α-ωΑ-ΩξφΦ]|(?<![A-Za-z])[xy](?=\s*轴))""",
 )
 
 // Matches full algebraic fraction tokens inside prose/lists: \frac{a}{b}, [a]/[b], (a)/(b), d²y/dx², dx/dt, 3t/2, 3/(4t), 1/ξ
@@ -194,11 +194,24 @@ fun AnnotatedString.Builder.appendMathSpan(
     val n = expr.length
 
     fun appendScript(content: String, isSuper: Boolean) {
+        // Resolve nested ^2 / ^3 / _0 inside braced scripts so `e^{-x^2}` never leaks raw `^`
+        var cleaned = content
+        val nestedSupMap = mapOf(
+            '0' to '⁰', '1' to '¹', '2' to '²', '3' to '³', '4' to '⁴',
+            '5' to '⁵', '6' to '⁶', '7' to '⁷', '8' to '⁸', '9' to '⁹', 'n' to 'ⁿ',
+        )
+        val nestedSubMap = mapOf(
+            '0' to '₀', '1' to '₁', '2' to '₂', '3' to '₃', '4' to '₄',
+            '5' to '₅', '6' to '₆', '7' to '₇', '8' to '₈', '9' to '₉',
+        )
+        cleaned = Regex("""\^([0-9n])""").replace(cleaned) { m -> nestedSupMap[m.groupValues[1][0]]?.toString() ?: m.value }
+        cleaned = Regex("""_([0-9])""").replace(cleaned) { m -> nestedSubMap[m.groupValues[1][0]]?.toString() ?: m.value }
+        cleaned = cleaned.replace("^", "").replace("{", "").replace("}", "")
         val shift = if (isSuper) BaselineShift.Superscript else BaselineShift.Subscript
         pushStyle(
             SpanStyle(
                 fontFamily = FontFamily.Serif,
-                fontStyle = if (content.any { it.isLetter() }) FontStyle.Italic else FontStyle.Normal,
+                fontStyle = if (cleaned.any { it.isLetter() }) FontStyle.Italic else FontStyle.Normal,
                 fontSize = 0.72.em,
                 letterSpacing = 0.02.em,
                 baselineShift = shift,
@@ -206,7 +219,7 @@ fun AnnotatedString.Builder.appendMathSpan(
                 fontWeight = fontWeight,
             ),
         )
-        append(content)
+        append(cleaned)
         pop()
     }
 

@@ -59,12 +59,6 @@ private val NUMBERED_RE = Regex("""^(\d+)\.\s+(.*)$""")
 private val HEADING_RE = Regex("""^(#{1,3})\s+(.*)$""")
 private val BULLET_RE = Regex("""^[-*•]\s+(.*)$""")
 private val DIVIDER_RE = Regex("""^-{3,}$|^\*{3,}$|^_{3,}$""")
-// Supports both plain `A. ...` and bulleted/bolded `- A. ...`, `• **A.** ...`
-private val PLAIN_OPTIONS_RE = Regex("""(?m)^\s*(?:[-*•]\s*)?(?:\*\*)?A(?:\*\*)?\s*[.、)）]\s*.+[\s\S]{1,500}^\s*(?:[-*•]\s*)?(?:\*\*)?B(?:\*\*)?\s*[.、)）]\s*.+""")
-private val EXPLICIT_PROOF_RE = Regex("""(【计算|【证明|证明题|证明：|求证：|求证:|试证明|写出.*(?:推导|证明|计算)?过程)""")
-private val PROOF_OR_CALC_RE = Regex(
-    """(【计算|【证明|【练习|【例题|【解答|【填空|计算题|证明题|解答题|填空题|小练习|练习\s*[1-9一二三四]|题目\s*[1-9一二三四]|证明：|求证：|求证:|求满足|试证明|试求|求解|计算：|做完.*(?:发我|告诉我|提交)|我来批改|帮你批改|求\s*[fghFGHφΦ]|写出.*过程|请作答|请解答)""",
-)
 private val CODE_KEYWORDS = setOf(
     "def", "return", "if", "else", "elif", "for", "in", "while", "break", "continue",
     "import", "from", "as", "class", "try", "except", "finally", "with", "lambda",
@@ -233,21 +227,11 @@ fun MarkdownText(
             )
         }
 
-        // Safety net: if a plain Markdown reply contains A/B/C/D options OR calculation/proof prompts,
-        // automatically expose interactive click pills and/or an inline multi-line answer input box.
+        // Safety net driven by unit-tested QuizReplyClassifier (single source of truth):
         if (!hasCursor && onUiNodeClick != null) {
-            val hasPlainOptions = remember(cleanInput) { PLAIN_OPTIONS_RE.containsMatchIn(cleanInput) }
-            val hasExplicitProof = remember(cleanInput) { EXPLICIT_PROOF_RE.containsMatchIn(cleanInput) }
-            val hasProofOrCalc = remember(cleanInput) {
-                // Strict boundary:
-                // - Choice questions (A/B/C/D) -> ONLY show A/B/C/D selector pills (unless there is ALSO an explicit proof/calc task)
-                // - Non-choice exercises (calc / proof / fill-in / practice) -> ONLY show multi-line answer box
-                if (hasPlainOptions && !hasExplicitProof) return@remember false
-                val matched = PROOF_OR_CALC_RE.containsMatchIn(cleanInput)
-                val isJustOffering = cleanInput.contains("要不要") &&
-                    !Regex("""(练习\s*[1-9一二三四]|题目\s*[1-9一二三四]|把答案发我|我来批改|帮你批改|【计算|【证明|【练习)""").containsMatchIn(cleanInput)
-                matched && !isJustOffering
-            }
+            val uiMode = remember(cleanInput) { QuizReplyClassifier.classify(cleanInput) }
+            val hasPlainOptions = uiMode == QuizReplyUiMode.CHOICE_ONLY || uiMode == QuizReplyUiMode.BOTH
+            val hasProofOrCalc = uiMode == QuizReplyUiMode.TEXTBOX_ONLY || uiMode == QuizReplyUiMode.BOTH
 
             if (hasPlainOptions) {
                 var pickedOpt by remember(cleanInput.hashCode()) { mutableStateOf<String?>(null) }

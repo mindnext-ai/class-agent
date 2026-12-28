@@ -700,6 +700,7 @@ fun ClassAgentComposeApp(
                             }
                         }
                         "weekly_report" -> sendUserMessage("生成本周学习周报")
+                        "openui_dashboard" -> sendUserMessage("请用 ```openui 生成一个学习状态互动看板，包含 StatGrid、Tabs（内含 DonutChart 学科时间占比、BarChart 本周每日专注、LineChart 正确率趋势）、Timeline 今晚规划、SliderCalc 每日复习时长滑块、Accordion 常见疑问、以及可点击 Button")
                         "pomodoro" -> sendUserMessage("陪我开启 25 分钟番茄钟")
                         "mindmap" -> sendUserMessage("用思维导图梳理一下微分中值定理家族")
                         "quiz_python" -> sendUserMessage("用 3 道选择题测试一下我的 Python")

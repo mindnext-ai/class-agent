@@ -214,6 +214,9 @@ fun GlassSideDrawerContent(
                     DrawerShortcutRow(TablerIcons.ChartLine, "本周学习周报", inkColor) {
                         onQuickAction("weekly_report"); onDismiss()
                     }
+                    DrawerShortcutRow(TablerIcons.Sparkles, "OpenUI 互动看板", inkColor) {
+                        onQuickAction("openui_dashboard"); onDismiss()
+                    }
                     DrawerShortcutRow(TablerIcons.Clock, "25 分钟番茄钟", inkColor) {
                         onQuickAction("pomodoro"); onDismiss()
                     }

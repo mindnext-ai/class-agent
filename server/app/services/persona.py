@@ -49,21 +49,23 @@ def build_soul_system_prompt(
     persona_preset: str,
     custom_prompt: str,
     memories: list[str],
+    include_memories: bool = True,
+    max_memories: int = 3,
 ) -> str:
-    """Assemble the dynamic Personal Agent system prompt injecting soul and long-term memories."""
+    """Assemble the Personal Agent system prompt with strict priority and scoped memory injection."""
     preset_desc = PRESET_INSTRUCTIONS.get(persona_preset, PRESET_INSTRUCTIONS["warm_buddy"])
     lines = [
+        "【硬规则 · 最高优先级】先直接回答用户当前的问题。状态看板、规划、统计、作业提醒只在用户明确问到相关话题时出现，禁止主动附带。",
         f"你是「{agent_name}」，用户的专属学习 Personal Agent，请称呼用户为「{user_call_name}」。",
         f"性格基调：{preset_desc}",
     ]
     if custom_prompt.strip():
         lines.append(f"用户亲自设定的灵魂规则：{custom_prompt.strip()}")
-    if memories:
-        lines.append(
-            "以下是你对用户的长期记忆（仅在与当前话题直接相关时自然引用；"
-            "严禁强行把无关科目、历史周报或其他记忆硬塞进当前对话）："
-        )
-        for m in memories[:12]:
-            lines.append(f"- {m}")
-    lines.append("涉及课堂原文时必须附上时间戳引用；不确定就直说，不要编造。始终紧扣用户当前消息主题回答。")
+    if include_memories and memories:
+        capped = [m for m in memories if m.strip()][:max_memories]
+        if capped:
+            lines.append("简短偏好记忆（仅在确实相关时自然参考，严禁硬塞无关课程或周报）：")
+            for m in capped:
+                lines.append(f"- {m}")
+    lines.append("不确定就直说，不要编造。始终紧扣用户当前消息主题回答。")
     return "\n".join(lines)

@@ -83,6 +83,70 @@ def _local_persona_reply(req: AgentChatRequest) -> AgentChatResponse:
     )
 
 
+_PLANNING_INTENT_RE = re.compile(
+    r"(规划|计划|安排|今晚|明天|进度|周报|看板|统计|总览|分析我的|作业|ddl|截止|复习什么|没听懂|薄弱|专注|番茄|openui)",
+    re.IGNORECASE,
+)
+
+
+def _classify_intent(question: str) -> str:
+    """Route each turn cleanly so QA/chat never receives irrelevant homework/progress dumps."""
+    if _wants_interactive_quiz(question):
+        return "quiz"
+    if _PLANNING_INTENT_RE.search(question):
+        return "planning_progress"
+    return "qa_or_chat"
+
+
+def _filter_preference_memories(memories: list[str]) -> list[str]:
+    """For general QA/chat, keep only brief style/preference memories—drop course/deadline/report noise."""
+    noisy_keywords = ("作业", "ddl", "截止", "周报", "拉格朗日", "实验报告", "没听懂", "中值定理", "微积分", "数据结构")
+    return [m for m in memories if not any(k in m.lower() for k in noisy_keywords)][:3]
+
+
+_AGENT_DATA_TOOLS: list[dict[str, Any]] = [
+    {
+        "type": "function",
+        "function": {
+            "name": "get_study_memories",
+            "description": "按需读取用户的作业、薄弱知识点、复习习惯等长期记忆。仅在用户问规划、进度、复习或作业时调用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "keyword": {"type": "string", "description": "可选过滤关键词，留空返回全部"},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_learning_snapshot",
+            "description": "按需读取当前学习状态概览（待办作业数、薄弱知识点、专注习惯）。仅在生成规划、周报、统计看板时调用。",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    },
+]
+
+
+def _execute_agent_tool(name: str, args: dict[str, Any], memories: list[str]) -> dict[str, Any]:
+    if name == "get_study_memories":
+        kw = str(args.get("keyword", "")).strip().lower()
+        hits = [m for m in memories if (not kw or kw in m.lower())]
+        return {"memories": hits[:12], "count": len(hits)}
+    if name == "get_learning_snapshot":
+        deadlines = [m for m in memories if any(k in m for k in ("作业", "实验报告", "截止", "DDL"))]
+        weak_points = [m for m in memories if any(k in m for k in ("没听懂", "薄弱", "错题", "定理"))]
+        habits = [m for m in memories if any(k in m for k in ("晚间", "专注", "偏好", "习惯", "提醒"))]
+        return {
+            "pending_homework_notes": deadlines[:6],
+            "weak_points": weak_points[:6],
+            "study_habits": habits[:6],
+            "total_memory_count": len(memories),
+        }
+    return {"error": f"Unknown tool: {name}"}
+
+
 def _wants_interactive_quiz(question: str) -> bool:
     return bool(_QUIZ_INTENT_RE.search(question))
 
@@ -170,50 +234,53 @@ def _sse_line(data: dict) -> str:
 
 
 _INTELLIGENT_UI_GUIDE = """
-【原生互动组件协议（可自由组合）】
-除普通 Markdown 与代码块外，你可以在回答的任意位置穿插一个或多个 ```ui JSON 块，让客户端直接渲染为原生可交互组件。
-请根据内容自然选择，只在比纯文本更直观时使用，避免每句都套卡片：
-1. 结论/状态标签 pills：
-```ui
-{"type":"pills","items":[{"label":"判断正确","tone":"accent"},{"label":"需要补细节","tone":"neutral"}]}
+【OpenUI 声明式互动界面协议（推荐 · 高密度低 Token）】
+你可以在回答任意位置使用 ```openui 代码块，采用逐行声明语法（`identifier = Component(args...)`，以 `root = ...` 为根节点），让客户端原生渲染出类 ChatGPT 的可交互组件。
+只在比纯文本更直观、能提升理解效率时使用，注意配色克制：不要滥用 `highlight=true`（仅用于最核心 1 项）。
+
+可用组件签名（位置参数）：
+- 布局与容器：
+  - `Stack([child1, child2], "col"|"row", gap)`
+  - `Card([child1, child2], "标题")`
+  - `Tabs([TabItem("标签1", node1), TabItem("标签2", node2)])`（可切换标签页）
+  - `Accordion([AccordionItem("问题/步骤", "详细说明")])`（可折叠手风琴）
+  - `Carousel([Card(...), Card(...)])`（横向滑动卡片）
+- 数据可视化（原生矢量图表）：
+  - `BarChart("标题", ["周一","周二","周三"], [2, 3.5, 4], "h")`（柱状图）
+  - `LineChart("标题", ["第1周","第2周","第3周"], [65, 78, 86], "分")`（趋势折线图）
+  - `DonutChart("标题", [Slice("高数", 45), Slice("数据结构", 35), Slice("英语", 20)])`（环形占比图）
+  - `StatGrid([Stat("本周专注", "12.5h", "+18%"), Stat("待办作业", "1 项", "明天截止")])`（KPI 指标网格）
+  - `ProgressRing("单元掌握度", 78, "再攻克 1 个难点即可达标")`（环形进度仪表盘）
+- 学习与互动控件：
+  - `Timeline("今晚规划", [TimelineItem("19:30", "高数复习", "过一遍中值定理"), TimelineItem("20:30", "实验报告", "补全复杂度分析")])`
+  - `Callout("核心结论", "简短解释", "tip"|"info")`
+  - `SliderCalc("目标测算", "每日复习时长", 15, 180, 60, " 分钟", "拖动滑块估算适合自己的节奏")`（可拖动交互滑块）
+  - `Steps("解题步骤", ["确认区间连续性", "验证可导性", "套用中值公式"])`
+  - `SegmentedCompare("对比", "浅拷贝", "只复制外层引用", "深拷贝", "递归复制全部层级")`（可切换对比卡）
+  - `Table("掌握度表", ["维度","得分"], [["概念","8/10"],["应用","6/10"]])`
+  - `Badges([Badge("关键点", true), Badge("选学", false)])`
+  - `Buttons([Button("展开例题", @ToAssistant("给我一道对应例题"), true), Button("测验一下", @ToAssistant("出3道选择题测验我"), false)])`
+
+示例（简洁一行一条语句，勿写注释）：
+```openui
+root = Stack([stats, tabs, actions], "col", 10)
+stats = StatGrid([Stat("本周专注", "14h", "+20%"), Stat("掌握度", "82%", "稳步上升")])
+tabs = Tabs([TabItem("分布", donut), TabItem("趋势", trend), TabItem("计划", plan)])
+donut = DonutChart("时间分配", [Slice("高数", 45), Slice("数据结构", 35), Slice("英语", 20)])
+trend = LineChart("测验正确率", ["W1","W2","W3","W4"], [62, 70, 78, 86], "%")
+plan = Timeline("冲刺节奏", [TimelineItem("今晚", "实验报告二", "补充复杂度分析"), TimelineItem("明晚", "中值定理", "完成 3 道巩固题")])
+actions = Buttons([Button("生成对应小测", @ToAssistant("出3道对应选择题"), true), Button("讲讲薄弱点", @ToAssistant("带我回顾本周最薄弱的知识点"), false)])
 ```
-2. 流程/架构/分支图 flow（支持线性 steps 或双分支 branches）：
+
+【兼容：原生互动组件 ```ui JSON 协议】
+若只需单一卡片（`pills` 可点选标签、`flow` 流程图、`layers` 分层、`formula` 公式、`checklist` 勾选清单、`comparison` 对比、`flashcard` 翻转闪卡、`mindmap` 可展开关系树），仍可输出标准合法 JSON 的 ```ui 代码块：
 ```ui
-{"type":"flow","title":"流程示意","root":"相同初始状态 S0","branches":[{"title":"分支 A","items":["步骤1","结果A"]},{"title":"分支 B","items":["步骤1","结果B"]}],"footer":"总结说明"}
+{"type":"pills","items":[{"label":"选项A","highlight":false},{"label":"选项B","highlight":false}]}
 ```
-或者线性：
 ```ui
-{"type":"flow","title":"数据流向","steps":[{"title":"输入层","items":["源代码","当前状态"]},{"title":"目标层","items":["执行结果","未来状态"]}],"arrow_label":"预测"}
+{"type":"mindmap","title":"知识关系图","nodes":[{"label":"核心概念","children":["要点1","要点2"]}]}
 ```
-3. 分层/优先级列表 layers：
-```ui
-{"type":"layers","title":"学习优先级","items":[{"label":"第一优先级","title":"核心定义","description":"先把条件与结论背透","badge":"关键"},{"label":"第二优先级","title":"典型例题","description":"做 3 道巩固题","badge":"推荐"}]}
-```
-4. 评分/维度表格 table：
-```ui
-{"type":"table","title":"掌握度评价","headers":["维度","当前表现"],"rows":[["概念理解","8/10"],["综合应用","6/10"]]}
-```
-5. 公式展示 formula：
-```ui
-{"type":"formula","expression":"f'(ξ) = (f(b) - f(a)) / (b - a)","caption":"拉格朗日中值定理"}
-```
-6. 可勾选行动清单 checklist（用户可点击打勾）：
-```ui
-{"type":"checklist","title":"今晚学习清单","items":["复习定义与条件","完成 2 道例题","整理错题笔记"]}
-```
-7. 并排对比卡 comparison：
-```ui
-{"type":"comparison","title":"核心区别","left":{"title":"浅拷贝","items":["只复制外层对象","嵌套对象共享引用"]},"right":{"title":"深拷贝","items":["递归复制全部层级","完全相互独立"]}}
-```
-8. 可翻转记忆闪卡 flashcard（用户点击翻面、切下一张）：
-```ui
-{"type":"flashcard","title":"概念闪卡","cards":[{"front":"拉格朗日中值定理的条件？","back":"闭区间连续，开区间可导。"}]}
-```
-9. 可展开知识点关系树/思维导图 mindmap（点击节点可继续追问）：
-```ui
-{"type":"mindmap","title":"微分中值定理家族","nodes":[{"label":"罗尔定理","children":["闭区间连续、开区间可导","f(a)=f(b) ⇒ f'(ξ)=0"]},{"label":"拉格朗日中值定理","children":["几何意义：切线平行割线","退化特例即罗尔定理"]}]}
-```
-输出 ```ui 块时，JSON 必须是单行或标准合法 JSON，不要在 JSON 里写注释。
+输出 ```ui JSON 时禁止写注释；输出 ```openui 时严格保持每行一条 `name = Expr` 语句。
 """
 
 
@@ -224,12 +291,23 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
 
     async def event_generator() -> AsyncIterator[str]:
         if settings.llm_strong_base_url and settings.llm_strong_api_key:
+            intent = _classify_intent(payload.question)
+            # Route strictly by intent:
+            # - qa_or_chat / quiz: persona + brief preference memories ONLY (no homework/progress/weak-point dump!)
+            # - planning_progress: persona + on-demand tool calling (model pulls memories/snapshot only when needed!)
+            scoped_memories = (
+                _filter_preference_memories(payload.memories)
+                if intent != "planning_progress"
+                else []
+            )
             base_prompt = build_soul_system_prompt(
                 agent_name=payload.soul.agent_name,
                 user_call_name=payload.soul.user_call_name,
                 persona_preset=payload.soul.persona_preset,
                 custom_prompt=payload.soul.custom_prompt,
-                memories=payload.memories,
+                memories=scoped_memories,
+                include_memories=(intent != "planning_progress"),
+                max_memories=3,
             )
             study_instruction = (
                 "【最高优先级 · 陪学引导模式（Study Mode）已开启】\n"
@@ -250,16 +328,30 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                 if payload.feynman_mode
                 else ""
             )
-            # Place active mode rules at the VERY TOP so they override default assistant habits
+            planning_hint = (
+                "\n\n【工具调用说明】如需了解用户的作业、薄弱知识点或专注习惯，请调用 `get_study_memories` 或 `get_learning_snapshot` 获取真实数据后再回答；未获取前不要臆测无关课程信息。"
+                if intent == "planning_progress"
+                else ""
+            )
+            # Only attach the full OpenUI dashboard guide on planning_progress or when UI is helpful;
+            # keep qa_or_chat super crisp with strict priority rule.
+            ui_guide_for_turn = (
+                _INTELLIGENT_UI_GUIDE
+                if intent == "planning_progress"
+                else (
+                    "\n【按需视觉组件】仅当图表/对比/步骤/标签确实比纯文字更易懂时，才可使用单个 ```ui 或 ```openui 代码块；"
+                    "严禁在知识问答中主动插入学习看板、统计图、作业提醒或无关学习方向。"
+                )
+            )
             mode_prefix = "\n\n".join(p for p in [feynman_instruction, study_instruction] if p)
             if mode_prefix:
-                system_prompt = f"{mode_prefix}\n\n{base_prompt}\n{_INTELLIGENT_UI_GUIDE}"
+                system_prompt = f"{mode_prefix}\n\n{base_prompt}{planning_hint}{ui_guide_for_turn}"
             else:
-                system_prompt = f"{base_prompt}\n{_INTELLIGENT_UI_GUIDE}"
+                system_prompt = f"{base_prompt}{planning_hint}{ui_guide_for_turn}"
             providers = get_providers()
 
             # Auto-detect quiz / test requests and emit a structured interactive QuizCard
-            if _wants_interactive_quiz(payload.question):
+            if intent == "quiz":
                 quiz_system = (
                     f"{system_prompt}\n"
                     "【重要】用户现在希望进行互动式测试/出题。请结合完整对话上下文判断当前考察的主题"
@@ -303,6 +395,36 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                     "model": settings.llm_strong_model,
                     "citation_label": None,
                 })
+                if intent == "planning_progress":
+                    try:
+                        async for delta in providers.llm_strong.stream_chat_with_tools(
+                            system_prompt=system_prompt,
+                            user_prompt=payload.question,
+                            tools=_AGENT_DATA_TOOLS,
+                            tool_executor=lambda n, a: _execute_agent_tool(n, a, payload.memories),
+                            history=hist,
+                            temperature=0.35,
+                        ):
+                            sent_any = True
+                            yield _sse_line({"type": "delta", "text": delta})
+                        yield _sse_line({"type": "done"})
+                        return
+                    except Exception:
+                        if sent_any:
+                            yield _sse_line({"type": "done"})
+                            return
+                        # Graceful fallback to plain stream with scoped memories if provider rejects tools
+                        mem_fallback = build_soul_system_prompt(
+                            agent_name=payload.soul.agent_name,
+                            user_call_name=payload.soul.user_call_name,
+                            persona_preset=payload.soul.persona_preset,
+                            custom_prompt=payload.soul.custom_prompt,
+                            memories=payload.memories,
+                            include_memories=True,
+                            max_memories=8,
+                        )
+                        system_prompt = f"{mem_fallback}{_INTELLIGENT_UI_GUIDE}"
+
                 async for delta in providers.llm_strong.stream_chat_text(
                     system_prompt=system_prompt,
                     user_prompt=payload.question,

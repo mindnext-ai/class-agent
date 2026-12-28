@@ -75,8 +75,16 @@ object CreativeIntentHelpers {
 
     fun detectFocusTimer(userText: String): Pair<String, Int>? {
         val lower = userText.lowercase()
-        val wantsTimer = lower.contains("番茄钟") || lower.contains("专注") ||
-            lower.contains("倒计时") || (lower.contains("陪我") && lower.contains("分钟"))
+        // Never hijack dashboard / OpenUI / chart requests into a Pomodoro timer
+        if (lower.contains("openui") || lower.contains("看板") || lower.contains("图表") ||
+            lower.contains("barchart") || lower.contains("linechart") || lower.contains("donutchart")
+        ) {
+            return null
+        }
+        val wantsTimer = lower.contains("番茄钟") || lower.contains("倒计时") ||
+            lower.contains("开始专注") || lower.contains("陪我专注") ||
+            lower.contains("开启专注") || lower.contains("专注计时") ||
+            (lower.contains("陪我") && lower.contains("分钟"))
         if (!wantsTimer) return null
         val mins = TIMER_MINUTES_RE.find(userText)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 120) ?: 25
         val title = userText

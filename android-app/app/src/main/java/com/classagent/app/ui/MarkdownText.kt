@@ -43,6 +43,7 @@ private sealed interface MdBlock {
     data class NumberedItem(val number: String, val text: String) : MdBlock
     data class CodeBlock(val language: String, val code: String) : MdBlock
     data class UiComponent(val json: String, val isClosed: Boolean) : MdBlock
+    data class OpenUiComponent(val source: String, val isClosed: Boolean) : MdBlock
     data class Paragraph(val text: String) : MdBlock
 }
 
@@ -165,6 +166,17 @@ fun MarkdownText(
                         darkTheme = darkTheme,
                         isStreamingUnclosed = !block.isClosed,
                         onNodeClick = onUiNodeClick,
+                    )
+                }
+
+                is MdBlock.OpenUiComponent -> {
+                    OpenUiBlockView(
+                        source = block.source,
+                        textColor = textColor,
+                        accentColor = accentColor,
+                        darkTheme = darkTheme,
+                        isStreamingUnclosed = !block.isClosed,
+                        onAction = onUiNodeClick,
                     )
                 }
 
@@ -373,8 +385,11 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
         val trimmed = rawLine.trim()
         if (trimmed.startsWith("```")) {
             if (inCodeBlock) {
-                if (currentLang.lowercase() == "ui") {
+                val langLower = currentLang.lowercase()
+                if (langLower == "ui") {
                     result.add(MdBlock.UiComponent(codeBuf.joinToString("\n"), isClosed = true))
+                } else if (langLower == "openui") {
+                    result.add(MdBlock.OpenUiComponent(codeBuf.joinToString("\n"), isClosed = true))
                 } else {
                     result.add(MdBlock.CodeBlock(currentLang, codeBuf.joinToString("\n")))
                 }
@@ -415,8 +430,11 @@ private fun parseMarkdownBlocks(input: String): List<MdBlock> {
     }
 
     if (inCodeBlock) {
-        if (currentLang.lowercase() == "ui") {
+        val langLower = currentLang.lowercase()
+        if (langLower == "ui") {
             result.add(MdBlock.UiComponent(codeBuf.joinToString("\n"), isClosed = false))
+        } else if (langLower == "openui") {
+            result.add(MdBlock.OpenUiComponent(codeBuf.joinToString("\n"), isClosed = false))
         } else if (codeBuf.isNotEmpty()) {
             result.add(MdBlock.CodeBlock(currentLang, codeBuf.joinToString("\n")))
         }

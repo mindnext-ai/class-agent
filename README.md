@@ -8,6 +8,21 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28 · 接入 OpenUI Lang 声明式互动引擎 + 意图分流与按需工具调用（彻底消除提示词溢出）
+
+- **原生 OpenUI Lang 引擎 ([OpenUiEngine.kt](android-app/app/src/main/java/com/classagent/app/ui/OpenUiEngine.kt))**：参考 [thesysdev/openui](https://github.com/thesysdev/openui) 实现逐行声明式 ` ```openui ` 解析器与渐进渲染器，内置 **16+ 类双色克制原生 Jetpack Compose 组件**：
+  - 布局与导航：`Stack`、`Card`、`Tabs`/`TabItem`（可切换标签页）、`Accordion`/`AccordionItem`（可折叠手风琴）、`Carousel`；
+  - 原生 `Canvas` 数据可视化：`BarChart`（峰值高亮柱状图）、`LineChart`（渐变趋势折线图）、`DonutChart`/`PieChart`（双色环形占比图）、`StatGrid`/`Stat`（KPI 指标网格）、`ProgressRing`（环形进度仪表盘）；
+  - 交互学习控件：`Timeline`/`TimelineItem`（时间线规划）、`SliderCalc`（可拖动滑块）、`Steps`、`SegmentedCompare`、`Table`、`Callout`、`Badges`、`Buttons`（`@ToAssistant(...)` 一键回传小研）。
+- **Markdown 接入与快捷入口 ([MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：并行支持 ` ```openui ` 与既有 ` ```ui ` 代码块；侧边栏新增「OpenUI 互动看板」一键体验。
+- **意图分流 + 硬规则 + OpenAI Tool Calling（[chat.py](server/app/api/v1/chat.py)、[persona.py](server/app/services/persona.py)、[llm_openai.py](server/app/providers/llm_openai.py)）**：
+  - 在 `system_prompt` 最顶部加入硬规则：「先直接回答用户当前的问题。状态看板、规划、统计、作业提醒只在用户明确问到相关话题时出现，禁止主动附带。」
+  - 新增 `_classify_intent()`：`qa_or_chat`（如 `Python怎么弄`）仅注入人设与最多 3 条非课程偏好记忆；`planning_progress` 才开启 `get_study_memories` / `get_learning_snapshot` 工具调用，由模型按需主动查数据，不再全量硬塞提示词。
+  - 同步收紧 [CreativeFeatureCards.kt](android-app/app/src/main/java/com/classagent/app/ui/CreativeFeatureCards.kt) 的 `detectFocusTimer`，避免看板/图表请求里的「专注」误触发番茄钟。
+- **实机验证**：
+  - 后端实测带 3 条无关课程/作业/专注记忆发送 `Python怎么弄` → 零溢出、纯 Python 起步指引；
+  - `./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器实测点击「OpenUI 互动看板」，验证模型真实调用工具后流式渲染 `StatGrid`、`Tabs`、`DonutChart`、`BarChart`、`LineChart`、`Timeline`、`SliderCalc`、`Accordion` 与 `Buttons` 全部正常交互。
+
 ### 2026-12-27（续二十二）· 底部液态玻璃 TabBar 折射强度调至 `80.dp`
 
 - 将 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 中 `PrismalGlassBottomTabs` 的 `refractionAmount` 由 `26.dp` 调整为 **`80.dp`**（匹配参考截图 `Refraction amount: 80 pt`）。

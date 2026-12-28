@@ -122,6 +122,93 @@ class OpenAICompatibleLLMProvider(LLMProvider):
                     if text:
                         yield text
 
+    async def stream_chat_with_tools(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        tools: list[dict[str, Any]],
+        tool_executor: Any,
+        history: list[dict[str, str]] | None = None,
+        temperature: float = 0.3,
+    ) -> AsyncIterator[str]:
+        """Run one non-stream tool-check round when tools are provided, then stream the final reply."""
+        if not self.base_url or not self.api_key:
+            raise RuntimeError(f"LLM provider '{self.model_name}' is not configured")
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
+        if history:
+            messages.extend(history)
+        messages.append({"role": "user", "content": user_prompt})
+        timeout = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            check_payload: dict[str, Any] = {
+                "model": self.model_name,
+                "temperature": temperature,
+                "messages": messages,
+                "tools": tools,
+                "tool_choice": "auto",
+            }
+            resp = await client.post(
+                f"{self.base_url}/chat/completions",
+                headers=self._headers(),
+                json=check_payload,
+            )
+            resp.raise_for_status()
+            choice_msg = resp.json()["choices"][0]["message"]
+            tool_calls = choice_msg.get("tool_calls") or []
+            if not tool_calls:
+                content = choice_msg.get("content") or ""
+                if content:
+                    for i in range(0, len(content), 6):
+                        yield content[i : i + 6]
+                return
+
+            messages.append(choice_msg)
+            for tc in tool_calls:
+                fn = tc.get("function") or {}
+                name = str(fn.get("name", ""))
+                try:
+                    args = json.loads(fn.get("arguments") or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                result_obj = tool_executor(name, args)
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tc.get("id", ""),
+                    "content": json.dumps(result_obj, ensure_ascii=False),
+                })
+
+            final_payload: dict[str, Any] = {
+                "model": self.model_name,
+                "temperature": temperature,
+                "stream": True,
+                "messages": messages,
+            }
+            async with client.stream(
+                "POST",
+                f"{self.base_url}/chat/completions",
+                headers=self._headers(),
+                json=final_payload,
+            ) as sresp:
+                sresp.raise_for_status()
+                async for line in sresp.aiter_lines():
+                    if not line or not line.startswith("data:"):
+                        continue
+                    data_str = line[5:].strip()
+                    if data_str == "[DONE]":
+                        break
+                    try:
+                        chunk = json.loads(data_str)
+                    except json.JSONDecodeError:
+                        continue
+                    choices = chunk.get("choices") or []
+                    if not choices:
+                        continue
+                    delta = choices[0].get("delta") or {}
+                    text = delta.get("content")
+                    if text:
+                        yield text
+
     async def chat_json(
         self,
         *,

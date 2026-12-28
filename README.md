@@ -8,6 +8,12 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续九）· 右上角双图标液态玻璃胶囊接入 Q 弹按压回弹与色散动效
+
+- 在 [ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt) 为右上角 `✨ / 🔊` 双图标胶囊绑定 `modeInteraction` / `muteInteraction` 与 `Spring.DampingRatioMediumBouncy` 弹性缩放动画：
+  - 按压任意一侧时整颗胶囊 Q 弹形变（`1.09×` × `1.06×`）并向受力侧轻倾 `±3px`；
+  - 同步提升通透度与边缘色散（`0.25f → 0.42f`），松手后自然弹性回弹，手感对齐左上角液态玻璃搜索按钮。
+
 ### 2026-12-28（续八）· 建立自动化回归测试（JUnit 8 项 + 后端 10 项全绿）并根治两处正则漏网 Bug
 
 - **抽离可单测纯逻辑 ([MarkdownAndQuizLogic.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownAndQuizLogic.kt))**：将选择题/文本框分类逻辑抽离出 `@Composable`，新增 **`SAME_LINE_OPTIONS_RE`** 支持同行选项（如 `A. cos x  B. -cos x  C. -sin x  D. sin x`）直接识别为 `CHOICE_ONLY`。

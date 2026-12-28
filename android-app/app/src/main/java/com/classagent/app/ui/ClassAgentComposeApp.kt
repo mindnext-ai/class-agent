@@ -13,9 +13,11 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -30,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -1144,17 +1147,56 @@ fun ClassAgentComposeApp(
                         }
                     }
 
-                    // Right: dual-icon liquid-glass capsule (Soul/Memory + Mute/Focus)
+                    // Right: dual-icon liquid-glass capsule with bouncy liquid-glass press physics
+                    // matching the top-left Search button's Q-bounce feel
+                    val modeInteraction = remember { MutableInteractionSource() }
+                    val muteInteraction = remember { MutableInteractionSource() }
+                    val modePressed by modeInteraction.collectIsPressedAsState()
+                    val mutePressed by muteInteraction.collectIsPressedAsState()
+                    val capsulePressed = modePressed || mutePressed
+                    val capsuleScaleX by animateFloatAsState(
+                        targetValue = if (capsulePressed) 1.09f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "capsuleBounceX",
+                    )
+                    val capsuleScaleY by animateFloatAsState(
+                        targetValue = if (capsulePressed) 1.06f else 1f,
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        ),
+                        label = "capsuleBounceY",
+                    )
+                    val capsuleShiftX by animateFloatAsState(
+                        targetValue = when {
+                            modePressed -> -3f
+                            mutePressed -> 3f
+                            else -> 0f
+                        },
+                        animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMediumLow,
+                        ),
+                        label = "capsuleLeanX",
+                    )
                     PrismalGlassSurface(
                         backdrop = contentBackdrop,
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .height(44.dp),
+                            .height(44.dp)
+                            .graphicsLayer {
+                                scaleX = capsuleScaleX
+                                scaleY = capsuleScaleY
+                                translationX = capsuleShiftX
+                            },
                         shape = { PrismalRoundedRectangle(22.dp) },
                         blurRadius = 10.dp,
                         tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
-                        tintAlpha = if (darkTheme) 0.72f else 0.70f,
-                        chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
+                        tintAlpha = if (darkTheme) (if (capsulePressed) 0.62f else 0.72f) else (if (capsulePressed) 0.60f else 0.70f),
+                        chromaticAberration = if (chromaticEnabled) (if (capsulePressed) 0.42f else 0.25f) else 0f,
                     ) {
                         Row(
                             modifier = Modifier
@@ -1167,7 +1209,10 @@ fun ClassAgentComposeApp(
                                     .size(36.dp)
                                     .prismalMenuAnchor { modeMenuAnchorBounds = it }
                                     .clip(CircleShape)
-                                    .clickable { showModeMenu = true },
+                                    .clickable(
+                                        interactionSource = modeInteraction,
+                                        indication = null,
+                                    ) { showModeMenu = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val hasActiveMode = studyModeEnabled || feynmanModeEnabled
@@ -1182,7 +1227,10 @@ fun ClassAgentComposeApp(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .clickable {
+                                    .clickable(
+                                        interactionSource = muteInteraction,
+                                        indication = null,
+                                    ) {
                                         isMuted = !isMuted
                                         Toast.makeText(
                                             context,

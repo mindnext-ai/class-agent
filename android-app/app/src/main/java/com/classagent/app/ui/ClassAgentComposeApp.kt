@@ -14,6 +14,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -311,12 +312,25 @@ fun ClassAgentComposeApp(
     val backdrop = rememberPrismalGlassLayer()
     val contentBackdrop = rememberPrismalGlassLayer()
     val backdropPainter = remember(darkTheme) { AmbientBackdropPainter(darkTheme) }
-    val bgColor = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+    val bgColor = if (darkTheme) Color(0xFF0F172A) else Color(0xFFFFFFFF)
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val inkColor = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF0F172A)
-    val subInkColor = if (darkTheme) Color(0xB8E2E8F0) else Color(0xB8334155)
-    val accentColor = if (darkTheme) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    val imeBottomRaw = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val imeVisible = imeBottomRaw > navBottom + 24.dp
+    val imeBottomAnimated by animateDpAsState(
+        targetValue = if (imeVisible) imeBottomRaw else navBottom,
+        animationSpec = tween(durationMillis = 180, easing = LinearEasing),
+        label = "imeLinearLift",
+    )
+    LaunchedEffect(imeVisible) {
+        if (imeVisible && selectedTab == 0 && feed.isNotEmpty()) {
+            listState.animateScrollToItem(feed.lastIndex)
+        }
+    }
+    // Calm Muse cool-slate palette matching reference screenshot 4
+    val inkColor = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF111827)
+    val subInkColor = if (darkTheme) Color(0xB8E2E8F0) else Color(0xFF6B7280)
+    val accentColor = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF4A5B73)
     val chromatic = if (chromaticEnabled) 0.25f else 0f
 
     fun startRecordingFlow() {
@@ -765,7 +779,7 @@ fun ClassAgentComposeApp(
             when (selectedTab) {
                 0 -> {
                     val chatTopPad = statusTop + if (isRecording) 144.dp else 94.dp
-                    val chatBottomPad = navBottom + 156.dp
+                    val chatBottomPad = imeBottomAnimated + if (imeVisible) 88.dp else 156.dp
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
@@ -779,7 +793,7 @@ fun ClassAgentComposeApp(
                     ) {
                         items(feed, key = { it.id }) { entry ->
                             when (entry) {
-                                is ChatEntry.UserMessage -> UserBubble(entry, accentColor)
+                                is ChatEntry.UserMessage -> UserBubble(entry, darkTheme)
                                 is ChatEntry.AgentText -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     AgentBubble(
                                         entry = entry,
@@ -1388,9 +1402,10 @@ fun ClassAgentComposeApp(
         }
 
         // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
+        // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing (Muse style)
         EdgeProgressiveBlur(
             backdrop = contentBackdrop,
-            height = navBottom + if (selectedTab == 0) 176.dp else 118.dp,
+            height = imeBottomAnimated + if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp,
             edgeColor = bgColor,
             isTop = false,
             blurRadiusDp = 22.dp,
@@ -1401,7 +1416,7 @@ fun ClassAgentComposeApp(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .navigationBarsPadding(),
+                .padding(bottom = imeBottomAnimated),
         ) {
             if (selectedTab == 0) {
                 pendingAttachment?.let { att ->
@@ -1486,12 +1501,13 @@ fun ClassAgentComposeApp(
             val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Folder, TablerIcons.User)
             val tabLabels = remember { listOf("对话", "课堂档案", "我的") }
 
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 24.dp, vertical = 10.dp)
-                    .fillMaxWidth(),
-            ) {
-                PrismalGlassBottomTabs(
+            if (!imeVisible) {
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                        .fillMaxWidth(),
+                ) {
+                    PrismalGlassBottomTabs(
                     selectedTabIndex = { selectedTab },
                     onTabSelected = { selectedTab = it },
                     backdrop = contentBackdrop,
@@ -1525,6 +1541,9 @@ fun ClassAgentComposeApp(
                         }
                     }
                 }
+            }
+            } else {
+                Spacer(Modifier.height(6.dp))
             }
         }
 
@@ -1824,13 +1843,17 @@ private fun ProactiveCardView(
 }
 
 @Composable
-private fun UserBubble(entry: ChatEntry.UserMessage, accentColor: Color) {
+private fun UserBubble(entry: ChatEntry.UserMessage, darkTheme: Boolean) {
+    // Muse Screenshot 4 palette: muted cool blue-gray slate with crisp dark ink (light mode)
+    val bubbleBg = if (darkTheme) Color(0xFF334155) else Color(0xFFB8C0CC)
+    val bubbleInk = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF111827)
+    val chipBg = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.45f)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Column(
             modifier = Modifier
                 .widthIn(max = 304.dp)
                 .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
-                .background(accentColor)
+                .background(bubbleBg)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -1838,16 +1861,16 @@ private fun UserBubble(entry: ChatEntry.UserMessage, accentColor: Color) {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color.White.copy(alpha = 0.18f))
+                        .background(chipBg)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    Icon(TablerIcons.Paperclip, contentDescription = null, tint = Color.White, modifier = Modifier.size(13.dp))
-                    Text(entry.attachmentLabel, color = Color.White, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Icon(TablerIcons.Paperclip, contentDescription = null, tint = bubbleInk, modifier = Modifier.size(13.dp))
+                    Text(entry.attachmentLabel, color = bubbleInk, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Text(entry.text, color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
+            Text(entry.text, color = bubbleInk, fontSize = 14.sp, lineHeight = 21.sp)
         }
     }
 }
@@ -1864,7 +1887,8 @@ private fun AgentBubble(
     onUiNodeClick: ((String) -> Unit)? = null,
     onShare: (() -> Unit)? = null,
 ) {
-    val bubbleBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    // Muse Screenshot 4 palette: soft neutral mist-gray AI bubble
+    val bubbleBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFECEEF2)
     val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
     // Match Doubao / Muse: rich, multi-line, or code/UI-card replies expand full content width
     // so cards & code blocks breathe comfortably; short 1-line replies wrap naturally.

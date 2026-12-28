@@ -8,6 +8,13 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续十二）· 放行云端 HTTP 白名单、输入框随键盘线性升高、切换 Muse 冷灰蓝配色
+
+- **修复未接入后端根因 ([network_security_config.xml](android-app/app/src/main/res/xml/network_security_config.xml))**：原白名单仅放行 `10.0.2.2` / `127.0.0.1` / `localhost`，导致安卓系统拦截了 `http://45.205.29.84:8001` 并回退本地回复；新增 `45.205.29.84` 域后云端 `DeepSeek-V4.1-Flash` 直连成功。
+- **输入框随键盘线性升高 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：监听 `WindowInsets.ime`，使用 `animateDpAsState(tween(180, LinearEasing))` 线性抬升输入框与底渐变模糊层；键盘展开时自动隐藏底部 TabBar 并滚动到最新消息（对齐 Muse 交互）。
+- **Muse 冷灰蓝克制配色 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[AmbientBackdrop.kt](android-app/app/src/main/java/com/classagent/app/ui/AmbientBackdrop.kt))**：浅色模式切换为纯白底 `#FFFFFF`、柔和雾灰 AI 气泡 `#ECEEF2`、冷灰蓝用户气泡 `#B8C0CC` 配深字 `#111827`、主强调色收敛为石板蓝 `#4A5B73`，整体沉静耐看。
+- **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器完成三图复核（主屏配色、键盘线性抬升、云端 `DeepSeek-V4.1-Flash` 实连 OpenUI 看板）。
+
 ### 2026-12-28（续十一）· 后端生产部署至云服务器（`8001` 端口 + `systemd`）并切换至 `DeepSeek-V4.1-Flash`
 
 - **服务器部署**：将 `server/` 通过 `python3.11` + `uv` 部署至 `/opt/class-agent/server`（因服务器 `8000` 端口已被既有 Docker 服务占用，选用空闲 `8001` 端口并放行防火墙），配置 `class-agent.service` `systemd` 守护进程开机自启与异常自动重启；敏感密钥仅保存在服务器本地 `.env`（`chmod 600`），不入库。

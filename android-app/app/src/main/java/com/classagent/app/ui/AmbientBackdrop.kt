@@ -8,6 +8,6 @@ import android.graphics.Canvas
 class AmbientBackdropPainter(private val dark: Boolean) {
     fun draw(canvas: Canvas, width: Float, height: Float, density: Float) {
         if (width <= 0f || height <= 0f) return
-        canvas.drawColor(if (dark) 0xFF0F172A.toInt() else 0xFFF8FAFC.toInt())
+        canvas.drawColor(if (dark) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt())
     }
 }

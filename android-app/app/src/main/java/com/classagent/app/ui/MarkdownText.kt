@@ -115,9 +115,10 @@ fun MarkdownText(
                             lineHeight = lineHeight,
                         )
                         Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
-                            color = textColor,
+                        RichMathParagraphText(
+                            text = block.text,
+                            annotatedFallback = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
+                            textColor = textColor,
                             fontSize = fontSize,
                             lineHeight = lineHeight,
                             modifier = Modifier.weight(1f),
@@ -138,9 +139,10 @@ fun MarkdownText(
                             lineHeight = lineHeight,
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
-                            color = textColor,
+                        RichMathParagraphText(
+                            text = block.text,
+                            annotatedFallback = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
+                            textColor = textColor,
                             fontSize = fontSize,
                             lineHeight = lineHeight,
                             modifier = Modifier.weight(1f),
@@ -190,9 +192,10 @@ fun MarkdownText(
                 }
 
                 is MdBlock.Paragraph -> {
-                    Text(
-                        text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
-                        color = textColor,
+                    RichMathParagraphText(
+                        text = block.text,
+                        annotatedFallback = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg),
+                        textColor = textColor,
                         fontSize = fontSize,
                         lineHeight = lineHeight,
                     )

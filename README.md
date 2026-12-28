@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-28（续三）· 修复正文/列表行内竖式分式、`e^{-x²}` 花括号残留与斜体 `F`/`f`/双撇间距
+
+- **行内竖式分式 (`RichMathParagraphText` + [MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt))**：
+  - 根因：上一版仅在块级 `$$...$$` / `FormulaBlock` 中堆叠分式，未覆盖有序列表、无序列表与普通段落；
+  - 修复：通过 Compose `InlineTextContent` 在 `Paragraph`、`NumberedItem`、`BulletItem` 内直接将 `(ln e - ln 1)/(e - 1)`、`[f(b)-f(a)]/[g(b)-g(a)]`、`1/(e-1)`、`1/ξ` 与 `\frac{a}{b}` 渲染为**行内上下居中竖式分式**（自动跳过 `http://` / `https://` 链接）。
+- **间距与双撇细节 ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：
+  - 在斜体变量（`F`/`f`/`g`/`h`/`φ`）与 `(` / `[` 之间自动插入细空隙（`\u200A`），解决斜体右倾压紧括号的问题；
+  - 双重导数 `''` / `′′` 拆分为带细间距的独立 `′ ′`，不再粘连成一坨；
+  - 扩展 `AUTO_MATH_RE` 识别 `e^{-x²}`、`e^{-1}`、`[a-zA-Z]^{...}` 与 `φ(a)`，彻底消除原始 `^{...}` 花括号残留。
+
 ### 2026-12-28（续二）· 公式细节精修：舒适间距 + 竖式分式自动堆叠
 
 - **舒适阅读间距 ([MathFormulaText.kt](android-app/app/src/main/java/com/classagent/app/ui/MathFormulaText.kt))**：

@@ -13,12 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -119,9 +123,14 @@ private val ROMAN_MATH_WORDS = setOf(
     "log", "ln", "lg", "sin", "cos", "tan", "cot", "lim", "max", "min", "exp", "mod",
 )
 
-// Auto-detects plain math snippets when the LLM omits $...$ delimiters (common in QuizCard JSON)
+// Auto-detects plain math snippets when the LLM omits $...$ delimiters (common in QuizCard & list items)
 private val AUTO_MATH_RE = Regex(
-    """(?<![A-Za-z0-9_])(O\([^)]+\)|\([a-zA-Z0-9+\-]+,\s*[fghFGH]'?\([^)]+\)\)|[fghFGH]'?\([^)]+\)(?:\s*[=<>≤≥≠]\s*(?:\|[^|]+\||(?:sin|cos|tan|log|ln)\s+[A-Za-z0-9_]+|[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-*/^]+))?|[xyzabn](?:\s*[=<>≤≥≠]\s*[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-]+)|\[(?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\]|\((?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\)|[a-zA-Z][₀-₉⁰-⁹ⁿ]+|\|[^|\s]{1,8}\||[α-ωΑ-Ωξ]|(?<![A-Za-z])[xy](?=\s*轴))""",
+    """(?<![A-Za-z0-9_])(O\([^)]+\)|e\^\{[^}]+\}|e\^[A-Za-z0-9_+\-]+|[A-Za-z]\^\{[^}]+\}|\([a-zA-Z0-9+\-]+,\s*[fghFGH]'?\([^)]+\)\)|[fghFGHφΦ](?:'+|′+)?\([^)]+\)(?:\s*[=<>≤≥≠]\s*(?:\|[^|]+\||(?:sin|cos|tan|log|ln)\s+[A-Za-z0-9_]+|[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-*/^'′]+))?|[xyzabnk](?:\s*[=<>≤≥≠]\s*[A-Za-z0-9_₀-₉⁰-⁹ⁿ+\-]+)|\[(?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\]|\((?:[-−]?\d+|[a-z]),\s*(?:[-−]?\d+|[a-z])\)|[a-zA-Z][₀-₉⁰-⁹ⁿ]+|\|[^|\s]{1,8}\||[α-ωΑ-ΩξφΦ]|(?<![A-Za-z])[xy](?=\s*轴))""",
+)
+
+// Matches inline fraction patterns inside prose/lists: \frac{a}{b}, [a]/[b], (a)/(b), 1/(e-1), 1/ξ
+private val INLINE_FRAC_RE = Regex(
+    """\\frac\{([^{}]+)\}\{([^{}]+)\}|\[([^\[\]]+)\]\s*/\s*\[([^\[\]]+)\]|\(([^()]+)\)\s*/\s*\(([^()]+)\)|(\d+|[A-Za-zξφ])\s*/\s*\(([^()]+)\)|(\d+|[A-Za-zξφ])\s*/\s*([ξφ]|[A-Za-z0-9_]+)""",
 )
 
 private val SIMPLE_FRAC_RE = Regex("""^\\frac\{([^{}]+)\}\{([^{}]+)\}$""")
@@ -240,29 +249,43 @@ fun AnnotatedString.Builder.appendMathSpan(
                 SpanStyle(
                     fontFamily = FontFamily.Serif,
                     fontStyle = if (upright) FontStyle.Normal else FontStyle.Italic,
-                    letterSpacing = 0.03.em,
+                    letterSpacing = 0.04.em,
                     color = textColor,
                     fontWeight = fontWeight,
                 ),
             )
             append(word)
             pop()
+            // Italic Serif leans right: give extra visual clearance before `(` or `[` so f(x) / F(x) never cramp
+            if (!upright && i < n && (expr[i] == '(' || expr[i] == '[')) {
+                pushStyle(SpanStyle(fontSize = 0.24.em))
+                append("\u200A")
+                pop()
+            }
             continue
         }
-        // Gentle extra breathing room after prime symbol so f'(ξ) never cramps
-        if (c == '\'') {
+        // Prime symbols (single/double derivative): separate double primes clearly & add clearance before `(`
+        if (c == '\'' || c == '′') {
+            val pStart = i
+            while (i < n && (expr[i] == '\'' || expr[i] == '′')) i++
+            val count = i - pStart
             pushStyle(
                 SpanStyle(
                     fontFamily = FontFamily.Serif,
                     fontStyle = FontStyle.Normal,
-                    letterSpacing = 0.05.em,
+                    letterSpacing = 0.06.em,
                     color = textColor,
                     fontWeight = fontWeight,
                 ),
             )
-            append("′")
+            // Separate double primes with a hair space so they never merge into a thick blob
+            append(List(count) { "′" }.joinToString("\u200A"))
             pop()
-            i++
+            if (i < n && (expr[i] == '(' || expr[i] == '[')) {
+                pushStyle(SpanStyle(fontSize = 0.28.em))
+                append("\u200A")
+                pop()
+            }
             continue
         }
         // Digits, operators, brackets, whitespace -> upright Serif
@@ -270,7 +293,7 @@ fun AnnotatedString.Builder.appendMathSpan(
             SpanStyle(
                 fontFamily = FontFamily.Serif,
                 fontStyle = FontStyle.Normal,
-                letterSpacing = 0.025.em,
+                letterSpacing = 0.03.em,
                 color = textColor,
                 fontWeight = fontWeight,
             ),
@@ -430,16 +453,19 @@ private fun splitEquationSegments(raw: String): List<EqSegment> {
         return start to s.substring(start, end).trim()
     }
 
+    val hasBalancedBracketFrac = { ch: Char -> ch == ')' || ch == ']' }
     fun readBalancedForward(slashIdx: Int): Pair<Int, String>? {
         var j = slashIdx + 1
         while (j < n && s[j].isWhitespace()) j++
         if (j >= n) return null
-        if (s[j] == '(') {
+        if (s[j] == '(' || s[j] == '[') {
+            val open = s[j]
+            val close = if (open == '(') ')' else ']'
             var depth = 0
             val start = j + 1
             while (j < n) {
-                if (s[j] == '(') depth++
-                else if (s[j] == ')') {
+                if (s[j] == open) depth++
+                else if (s[j] == close) {
                     depth--
                     if (depth == 0) return (j + 1) to s.substring(start, j).trim()
                 }
@@ -448,7 +474,7 @@ private fun splitEquationSegments(raw: String): List<EqSegment> {
             return null
         }
         val start = j
-        while (j < n && (s[j].isLetterOrDigit() || s[j] in "_^'′.")) j++
+        while (j < n && (s[j].isLetterOrDigit() || s[j] in "_^'′.ξφ")) j++
         if (j <= start) return null
         return j to s.substring(start, j).trim()
     }
@@ -465,21 +491,22 @@ private fun splitEquationSegments(raw: String): List<EqSegment> {
                 continue
             }
         }
-        // Horizontal slash division: `(f(b) - f(a)) / (b - a)` or `a / b`
+        // Horizontal slash division: `(f(b) - f(a)) / (b - a)`, `[f(b)-f(a)]/[g(b)-g(a)]`, or `a / b`
         if (s[i] == '/' && (i == 0 || s[i - 1] != '\\')) {
             val currentBuf = buf.toString()
-            // Compute balanced back on currentBuf directly
             val leftOnBuf = run {
                 var j = currentBuf.length - 1
                 while (j >= 0 && currentBuf[j].isWhitespace()) j--
                 if (j < 0) null
-                else if (currentBuf[j] == ')') {
+                else if (hasBalancedBracketFrac(currentBuf[j])) {
+                    val close = currentBuf[j]
+                    val open = if (close == ')') '(' else '['
                     var depth = 0
                     val end = j
                     var found: Pair<Int, String>? = null
                     while (j >= 0) {
-                        if (currentBuf[j] == ')') depth++
-                        else if (currentBuf[j] == '(') {
+                        if (currentBuf[j] == close) depth++
+                        else if (currentBuf[j] == open) {
                             depth--
                             if (depth == 0) {
                                 found = j to currentBuf.substring(j + 1, end).trim()
@@ -491,7 +518,7 @@ private fun splitEquationSegments(raw: String): List<EqSegment> {
                     found
                 } else {
                     val end = j + 1
-                    while (j >= 0 && (currentBuf[j].isLetterOrDigit() || currentBuf[j] in "_^'′.")) j--
+                    while (j >= 0 && (currentBuf[j].isLetterOrDigit() || currentBuf[j] in "_^'′.ξφ")) j--
                     val start = j + 1
                     if (start < end) start to currentBuf.substring(start, end).trim() else null
                 }
@@ -511,6 +538,127 @@ private fun splitEquationSegments(raw: String): List<EqSegment> {
     }
     flushBuf()
     return segments
+}
+
+/**
+ * Renders prose/list text containing inline fractions (`(a)/(b)`, `[a]/[b]`, `1/ξ`, `\frac{a}{b}`)
+ * as true vertical stacked fractions inline using Compose `InlineTextContent`.
+ */
+@Composable
+fun RichMathParagraphText(
+    text: String,
+    annotatedFallback: AnnotatedString,
+    textColor: Color,
+    fontSize: TextUnit,
+    lineHeight: TextUnit,
+    modifier: Modifier = Modifier,
+) {
+    // Quick exit: no slash or \frac -> zero overhead plain Text
+    if (!text.contains('/') && !text.contains("\\frac")) {
+        Text(
+            text = annotatedFallback,
+            color = textColor,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val fracMatches = INLINE_FRAC_RE.findAll(text).filter { m ->
+        // Skip URLs like https:// or http://
+        val before = if (m.range.first > 0) text.substring(maxOf(0, m.range.first - 6), m.range.first) else ""
+        !before.contains("http") && !before.endsWith(":")
+    }.toList()
+
+    if (fracMatches.isEmpty()) {
+        Text(
+            text = annotatedFallback,
+            color = textColor,
+            fontSize = fontSize,
+            lineHeight = lineHeight,
+            modifier = modifier,
+        )
+        return
+    }
+
+    val inlineContent = mutableMapOf<String, InlineTextContent>()
+    val built = buildAnnotatedString {
+        var last = 0
+        fracMatches.forEachIndexed { idx, m ->
+            if (m.range.first > last) {
+                append(formatMathText(text.substring(last, m.range.first), textColor, autoDetectMath = true))
+            }
+            val num: String
+            val den: String
+            when {
+                m.groupValues[1].isNotEmpty() -> { num = m.groupValues[1]; den = m.groupValues[2] }
+                m.groupValues[3].isNotEmpty() -> { num = m.groupValues[3]; den = m.groupValues[4] }
+                m.groupValues[5].isNotEmpty() -> { num = m.groupValues[5]; den = m.groupValues[6] }
+                m.groupValues[7].isNotEmpty() -> { num = m.groupValues[7]; den = m.groupValues[8] }
+                else -> { num = m.groupValues[9]; den = m.groupValues[10] }
+            }
+            val maxChars = maxOf(num.length, den.length)
+            val widthEm = (maxChars * 0.62f + 1.0f).coerceIn(1.8f, 9.2f).em
+            val heightEm = 2.45.em
+            val id = "frac_$idx"
+            inlineContent[id] = InlineTextContent(
+                placeholder = Placeholder(
+                    width = widthEm,
+                    height = heightEm,
+                    placeholderVerticalAlign = PlaceholderVerticalAlign.Center,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = buildAnnotatedString { appendMathSpan(num.trim(), textColor) },
+                        fontSize = (fontSize.value * 0.78f).sp,
+                        letterSpacing = 0.025.em,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 1.dp)
+                            .height(0.9.dp)
+                            .background(textColor.copy(alpha = 0.85f)),
+                    )
+                    Text(
+                        text = buildAnnotatedString { appendMathSpan(den.trim(), textColor) },
+                        fontSize = (fontSize.value * 0.78f).sp,
+                        letterSpacing = 0.025.em,
+                        maxLines = 1,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+            pushStyle(SpanStyle(fontSize = 0.30.em))
+            append(" ")
+            pop()
+            appendInlineContent(id, "$num/$den")
+            pushStyle(SpanStyle(fontSize = 0.30.em))
+            append(" ")
+            pop()
+            last = m.range.last + 1
+        }
+        if (last < text.length) {
+            append(formatMathText(text.substring(last), textColor, autoDetectMath = true))
+        }
+    }
+
+    Text(
+        text = built,
+        inlineContent = inlineContent,
+        color = textColor,
+        fontSize = fontSize,
+        lineHeight = (fontSize.value * 1.65f).sp,
+        modifier = modifier,
+    )
 }
 
 /**

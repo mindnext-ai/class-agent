@@ -38,16 +38,18 @@ class Settings(BaseSettings):
     asr_realtime_model: str = "paraformer-realtime-v2"
     asr_offline_model: str = "paraformer-v2"
 
-    # LLM_FAST (OpenAI-compatible)
+    # LLM_FAST (OpenAI-compatible) — everyday QA / chat Flash pool
     llm_fast_base_url: str = ""
     llm_fast_api_key: str = ""
     llm_fast_model: str = "agnes"
+    llm_fast_models: str = ""
     llm_fast_timeout_sec: int = 20
 
-    # LLM_STRONG (OpenAI-compatible)
+    # LLM_STRONG (OpenAI-compatible) — quizzes, planning, OpenUI dashboards Pro pool
     llm_strong_base_url: str = ""
     llm_strong_api_key: str = ""
     llm_strong_model: str = "agnes"
+    llm_strong_models: str = ""
     llm_strong_timeout_sec: int = 60
 
     # Embedding (OpenAI-compatible)
@@ -60,6 +62,17 @@ class Settings(BaseSettings):
     rag_min_score: float = 0.35
     rag_top_k: int = 6
 
+    @staticmethod
+    def _parse_pool(raw_csv: str, fallback: str) -> list[str]:
+        items = [m.strip() for m in raw_csv.split(",") if m.strip()]
+        return items if items else ([fallback.strip()] if fallback.strip() else [])
+
+    def fast_model_pool(self) -> list[str]:
+        return self._parse_pool(self.llm_fast_models, self.llm_fast_model)
+
+    def strong_model_pool(self) -> list[str]:
+        return self._parse_pool(self.llm_strong_models, self.llm_strong_model)
+
     def public_ai_summary(self) -> dict:
         """Non-sensitive summary of active AI providers for health checks."""
         return {
@@ -67,7 +80,9 @@ class Settings(BaseSettings):
             "asr_realtime_model": self.asr_realtime_model,
             "asr_offline_model": self.asr_offline_model,
             "llm_fast_model": self.llm_fast_model,
+            "llm_fast_models": self.fast_model_pool(),
             "llm_strong_model": self.llm_strong_model,
+            "llm_strong_models": self.strong_model_pool(),
             "embedding_model": self.embedding_model,
             "embedding_dim": self.embedding_dim,
             "oss_configured": bool(self.oss_bucket and self.oss_endpoint),

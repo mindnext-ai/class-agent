@@ -349,6 +349,11 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
             else:
                 system_prompt = f"{base_prompt}{planning_hint}{ui_guide_for_turn}"
             providers = get_providers()
+            # Dual-pool routing:
+            # - qa_or_chat -> Flash pool (fast round-robin + failover)
+            # - quiz / planning_progress -> Pro pool (strong round-robin + failover)
+            active_llm = providers.llm_strong if intent in ("quiz", "planning_progress") else providers.llm_fast
+            pool_tag = "llm_strong" if intent in ("quiz", "planning_progress") else "llm_fast"
 
             # Auto-detect quiz / test requests and emit a structured interactive QuizCard
             if intent == "quiz":
@@ -363,18 +368,18 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                     '{"key":"C","label":"选项C"},{"key":"D","label":"选项D"}],"correct_key":"B","explanation":"简明解析"}]}'
                 )
                 try:
-                    yield _sse_line({
-                        "type": "meta",
-                        "provider": "llm_strong",
-                        "model": settings.llm_strong_model,
-                        "citation_label": None,
-                    })
-                    raw_quiz = await providers.llm_strong.chat_json(
+                    raw_quiz = await active_llm.chat_json(
                         system_prompt=quiz_system,
                         user_prompt=payload.question,
                         history=hist,
                         temperature=0.3,
                     )
+                    yield _sse_line({
+                        "type": "meta",
+                        "provider": pool_tag,
+                        "model": active_llm.last_model,
+                        "citation_label": None,
+                    })
                     normalized = _normalize_quiz_payload(raw_quiz)
                     if normalized is not None:
                         intro = str(raw_quiz.get("intro", "好嘞，我为你准备了互动选择题，直接在卡片里作答即可：")).strip()
@@ -389,15 +394,9 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
 
             sent_any = False
             try:
-                yield _sse_line({
-                    "type": "meta",
-                    "provider": "llm_strong",
-                    "model": settings.llm_strong_model,
-                    "citation_label": None,
-                })
                 if intent == "planning_progress":
                     try:
-                        async for delta in providers.llm_strong.stream_chat_with_tools(
+                        async for delta in active_llm.stream_chat_with_tools(
                             system_prompt=system_prompt,
                             user_prompt=payload.question,
                             tools=_AGENT_DATA_TOOLS,
@@ -405,6 +404,13 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                             history=hist,
                             temperature=0.35,
                         ):
+                            if not sent_any:
+                                yield _sse_line({
+                                    "type": "meta",
+                                    "provider": pool_tag,
+                                    "model": active_llm.last_model,
+                                    "citation_label": None,
+                                })
                             sent_any = True
                             yield _sse_line({"type": "delta", "text": delta})
                         yield _sse_line({"type": "done"})
@@ -425,12 +431,19 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                         )
                         system_prompt = f"{mem_fallback}{_INTELLIGENT_UI_GUIDE}"
 
-                async for delta in providers.llm_strong.stream_chat_text(
+                async for delta in active_llm.stream_chat_text(
                     system_prompt=system_prompt,
                     user_prompt=payload.question,
                     history=hist,
                     temperature=0.4,
                 ):
+                    if not sent_any:
+                        yield _sse_line({
+                            "type": "meta",
+                            "provider": pool_tag,
+                            "model": active_llm.last_model,
+                            "citation_label": None,
+                        })
                     sent_any = True
                     yield _sse_line({"type": "delta", "text": delta})
                 yield _sse_line({"type": "done"})

@@ -8,6 +8,17 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-29 · 后端上线双池多模型轮询（日常聊走 Flash 池 / 出题与看板走 Pro 池 + 自动故障转移）
+
+- **配置与池化 ([config.py](server/app/core/config.py)、[registry.py](server/app/providers/registry.py)、[llm_openai.py](server/app/providers/llm_openai.py))**：
+  - 新增 `LLM_FAST_MODELS` 与 `LLM_STRONG_MODELS` 环境变量（逗号分隔），向后兼容单模型配置；
+  - `OpenAICompatibleLLMProvider` 内置 `itertools.count()` 轮询游标与自动故障转移（任一模型报错/限流/超时且未输出首字时自动切到池内下一个模型），并记录实际命中的 `last_model`；
+  - `/api/v1/health` 同步暴露两池模型清单（非敏感）。
+- **意图分流路由 ([chat.py](server/app/api/v1/chat.py))**：
+  - 日常问答/闲聊（`qa_or_chat`）→ **Flash 池**（8 模型：`DeepSeek-V4.1-Flash`、`GLM-5.3-Flash`、`Qwen3.8-Flash`、`MiniMax-M3.1-Flash`、`Kimi K3.2 Flash`、`MiMo-V2.6-Flash`、`Hy4.1 Flash`、`Doubao-Seed-2.1-Turbo`）；
+  - 出题与规划/看板（`quiz` / `planning_progress`）→ **Pro 池**（5 模型：`DeepSeek-V4-Pro`、`Qwen4-Max`、`Qwen3.8-Max`、`Doubao-Seed-2.1-Pro-max`、`MiniMax-M4`）。
+- **云端部署与实测**：已部署至 `45.205.29.84:8001` 并重启 `class-agent.service`；实测连续两轮日常对话按顺序命中 `DeepSeek-V4.1-Flash` → `GLM-5.3-Flash`，出题请求命中 Pro 池 `Qwen3.8-Max` 并正常返回互动 `quiz` 卡片。
+
 ### 2026-12-28（续十六）· 恢复右上角胶囊浅色模式下的玻璃阴影与折射高光边缘
 
 - **根因**：上一版在外层 `PrismalGlassSurface` 直接挂载 `.clip(RoundedCornerShape(22.dp))`，把组件自身向外部绘制的柔和阴影与高光光晕一起裁掉了，导致浅色纯白底上显得发平。

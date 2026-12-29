@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator
+import itertools
 import json
 import re
 from typing import Any
@@ -32,12 +33,28 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         base_url: str,
         api_key: str,
         model_name: str,
+        model_pool: list[str] | None = None,
         timeout_sec: int = 30,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
-        self.model_name = model_name
+        pool = [m.strip() for m in (model_pool or []) if m.strip()]
+        self.model_pool = pool if pool else [model_name]
+        self.model_name = self.model_pool[0]
+        self.last_model = self.model_name
         self.timeout_sec = timeout_sec
+        self._rr = itertools.count()
+
+    def _model_order(self) -> list[str]:
+        """Round-robin starting point with remaining models in the pool as failover order."""
+        n = len(self.model_pool)
+        if n <= 1:
+            return list(self.model_pool)
+        start = next(self._rr) % n
+        return self.model_pool[start:] + self.model_pool[:start]
+
+    def peek_next_model(self) -> str:
+        return self.last_model
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -59,21 +76,28 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         if history:
             messages.extend(history)
         messages.append({"role": "user", "content": user_prompt})
-        payload = {
-            "model": self.model_name,
-            "temperature": temperature,
-            "messages": messages,
-        }
         timeout = httpx.Timeout(connect=10.0, read=float(self.timeout_sec), write=15.0, pool=10.0)
+        last_err: Exception | None = None
         async with httpx.AsyncClient(timeout=timeout) as client:
-            resp = await client.post(
-                f"{self.base_url}/chat/completions",
-                headers=self._headers(),
-                json=payload,
-            )
-            resp.raise_for_status()
-            data = resp.json()
-        return data["choices"][0]["message"]["content"]
+            for model in self._model_order():
+                payload = {
+                    "model": model,
+                    "temperature": temperature,
+                    "messages": messages,
+                }
+                try:
+                    resp = await client.post(
+                        f"{self.base_url}/chat/completions",
+                        headers=self._headers(),
+                        json=payload,
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+                    self.last_model = model
+                    return data["choices"][0]["message"]["content"]
+                except Exception as exc:
+                    last_err = exc
+        raise last_err or RuntimeError("All models in pool failed")
 
     async def stream_chat_text(
         self,
@@ -89,38 +113,50 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         if history:
             messages.extend(history)
         messages.append({"role": "user", "content": user_prompt})
-        payload = {
-            "model": self.model_name,
-            "temperature": temperature,
-            "stream": True,
-            "messages": messages,
-        }
         timeout = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
+        last_err: Exception | None = None
         async with httpx.AsyncClient(timeout=timeout) as client:
-            async with client.stream(
-                "POST",
-                f"{self.base_url}/chat/completions",
-                headers=self._headers(),
-                json=payload,
-            ) as resp:
-                resp.raise_for_status()
-                async for line in resp.aiter_lines():
-                    if not line or not line.startswith("data:"):
-                        continue
-                    data_str = line[5:].strip()
-                    if data_str == "[DONE]":
-                        break
-                    try:
-                        chunk = json.loads(data_str)
-                    except json.JSONDecodeError:
-                        continue
-                    choices = chunk.get("choices") or []
-                    if not choices:
-                        continue
-                    delta = choices[0].get("delta") or {}
-                    text = delta.get("content")
-                    if text:
-                        yield text
+            for model in self._model_order():
+                sent_any = False
+                payload = {
+                    "model": model,
+                    "temperature": temperature,
+                    "stream": True,
+                    "messages": messages,
+                }
+                try:
+                    async with client.stream(
+                        "POST",
+                        f"{self.base_url}/chat/completions",
+                        headers=self._headers(),
+                        json=payload,
+                    ) as resp:
+                        resp.raise_for_status()
+                        self.last_model = model
+                        async for line in resp.aiter_lines():
+                            if not line or not line.startswith("data:"):
+                                continue
+                            data_str = line[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_str)
+                            except json.JSONDecodeError:
+                                continue
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                continue
+                            delta = choices[0].get("delta") or {}
+                            text = delta.get("content")
+                            if text:
+                                sent_any = True
+                                yield text
+                    return
+                except Exception as exc:
+                    last_err = exc
+                    if sent_any:
+                        return
+        raise last_err or RuntimeError("All models in pool failed")
 
     async def stream_chat_with_tools(
         self,
@@ -140,74 +176,88 @@ class OpenAICompatibleLLMProvider(LLMProvider):
             messages.extend(history)
         messages.append({"role": "user", "content": user_prompt})
         timeout = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
+        last_err: Exception | None = None
         async with httpx.AsyncClient(timeout=timeout) as client:
-            check_payload: dict[str, Any] = {
-                "model": self.model_name,
-                "temperature": temperature,
-                "messages": messages,
-                "tools": tools,
-                "tool_choice": "auto",
-            }
-            resp = await client.post(
-                f"{self.base_url}/chat/completions",
-                headers=self._headers(),
-                json=check_payload,
-            )
-            resp.raise_for_status()
-            choice_msg = resp.json()["choices"][0]["message"]
-            tool_calls = choice_msg.get("tool_calls") or []
-            if not tool_calls:
-                content = choice_msg.get("content") or ""
-                if content:
-                    for i in range(0, len(content), 6):
-                        yield content[i : i + 6]
-                return
-
-            messages.append(choice_msg)
-            for tc in tool_calls:
-                fn = tc.get("function") or {}
-                name = str(fn.get("name", ""))
+            for model in self._model_order():
+                sent_any = False
                 try:
-                    args = json.loads(fn.get("arguments") or "{}")
-                except json.JSONDecodeError:
-                    args = {}
-                result_obj = tool_executor(name, args)
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": tc.get("id", ""),
-                    "content": json.dumps(result_obj, ensure_ascii=False),
-                })
+                    check_payload: dict[str, Any] = {
+                        "model": model,
+                        "temperature": temperature,
+                        "messages": list(messages),
+                        "tools": tools,
+                        "tool_choice": "auto",
+                    }
+                    resp = await client.post(
+                        f"{self.base_url}/chat/completions",
+                        headers=self._headers(),
+                        json=check_payload,
+                    )
+                    resp.raise_for_status()
+                    self.last_model = model
+                    choice_msg = resp.json()["choices"][0]["message"]
+                    tool_calls = choice_msg.get("tool_calls") or []
+                    if not tool_calls:
+                        content = choice_msg.get("content") or ""
+                        if content:
+                            for i in range(0, len(content), 6):
+                                sent_any = True
+                                yield content[i : i + 6]
+                        return
 
-            final_payload: dict[str, Any] = {
-                "model": self.model_name,
-                "temperature": temperature,
-                "stream": True,
-                "messages": messages,
-            }
-            async with client.stream(
-                "POST",
-                f"{self.base_url}/chat/completions",
-                headers=self._headers(),
-                json=final_payload,
-            ) as sresp:
-                sresp.raise_for_status()
-                async for line in sresp.aiter_lines():
-                    if not line or not line.startswith("data:"):
-                        continue
-                    data_str = line[5:].strip()
-                    if data_str == "[DONE]":
-                        break
-                    try:
-                        chunk = json.loads(data_str)
-                    except json.JSONDecodeError:
-                        continue
-                    choices = chunk.get("choices") or []
-                    if not choices:
-                        continue
-                    delta = choices[0].get("delta") or {}
-                    text = delta.get("content")
-                    if text:
-                        yield text
+                    call_messages = list(messages)
+                    call_messages.append(choice_msg)
+                    for tc in tool_calls:
+                        fn = tc.get("function") or {}
+                        name = str(fn.get("name", ""))
+                        try:
+                            args = json.loads(fn.get("arguments") or "{}")
+                        except json.JSONDecodeError:
+                            args = {}
+                        result_obj = tool_executor(name, args)
+                        call_messages.append({
+                            "role": "tool",
+                            "tool_call_id": tc.get("id", ""),
+                            "content": json.dumps(result_obj, ensure_ascii=False),
+                        })
+
+                    final_payload: dict[str, Any] = {
+                        "model": model,
+                        "temperature": temperature,
+                        "stream": True,
+                        "messages": call_messages,
+                    }
+                    async with client.stream(
+                        "POST",
+                        f"{self.base_url}/chat/completions",
+                        headers=self._headers(),
+                        json=final_payload,
+                    ) as sresp:
+                        sresp.raise_for_status()
+                        async for line in sresp.aiter_lines():
+                            if not line or not line.startswith("data:"):
+                                continue
+                            data_str = line[5:].strip()
+                            if data_str == "[DONE]":
+                                break
+                            try:
+                                chunk = json.loads(data_str)
+                            except json.JSONDecodeError:
+                                continue
+                            choices = chunk.get("choices") or []
+                            if not choices:
+                                continue
+                            delta = choices[0].get("delta") or {}
+                            text = delta.get("content")
+                            if text:
+                                sent_any = True
+                                yield text
+                    return
+                except Exception as exc:
+                    last_err = exc
+                    if sent_any:
+                        return
+        raise last_err or RuntimeError("All models in pool failed")
 
     async def chat_json(
         self,

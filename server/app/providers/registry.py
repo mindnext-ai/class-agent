@@ -31,12 +31,14 @@ def build_providers(settings: Settings) -> ProviderRegistry:
         base_url=settings.llm_fast_base_url,
         api_key=settings.llm_fast_api_key,
         model_name=settings.llm_fast_model,
+        model_pool=settings.fast_model_pool(),
         timeout_sec=settings.llm_fast_timeout_sec,
     )
     llm_strong = OpenAICompatibleLLMProvider(
         base_url=settings.llm_strong_base_url,
         api_key=settings.llm_strong_api_key,
         model_name=settings.llm_strong_model,
+        model_pool=settings.strong_model_pool(),
         timeout_sec=settings.llm_strong_timeout_sec,
     )
     embedding = OpenAICompatibleEmbeddingProvider(

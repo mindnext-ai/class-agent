@@ -5,17 +5,20 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.env_lock import HostAllowlistMiddleware, verify_runtime_lock
 from app.ws.stream import router as ws_router
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    verify_runtime_lock(settings)
     application = FastAPI(
         title=settings.app_name,
         version="0.1.0",
         docs_url="/docs",
         redoc_url="/redoc",
     )
+    application.add_middleware(HostAllowlistMiddleware, settings=settings)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     embedding_model: str = "text-embedding-v3"
     embedding_dim: int = 1024
 
+    # Environment Lock (restrict backend to authorized local/server machines & hosts)
+    env_lock_enabled: bool = True
+    env_lock_allowed_fingerprints: str = ""
+    env_lock_allowed_hosts: str = "127.0.0.1,localhost,::1,10.0.2.2"
+
     # RAG
     rag_min_score: float = 0.35
     rag_top_k: int = 6
@@ -72,6 +77,12 @@ class Settings(BaseSettings):
 
     def strong_model_pool(self) -> list[str]:
         return self._parse_pool(self.llm_strong_models, self.llm_strong_model)
+
+    def allowed_fingerprints(self) -> list[str]:
+        return [x.strip() for x in self.env_lock_allowed_fingerprints.split(",") if x.strip()]
+
+    def allowed_hosts(self) -> list[str]:
+        return [x.strip().lower() for x in self.env_lock_allowed_hosts.split(",") if x.strip()]
 
     def public_ai_summary(self) -> dict:
         """Non-sensitive summary of active AI providers for health checks."""

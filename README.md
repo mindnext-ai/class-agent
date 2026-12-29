@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-29（续一）· 后端启用可逆环境锁、Host 白名单与 `.env.enc` 加密工具
+
+- **运行环境锁与 Host 白名单 ([env_lock.py](server/app/core/env_lock.py)、[config.py](server/app/core/config.py)、[main.py](server/app/main.py))**：
+  - 启动时校验当前机器 SHA-256 指纹（`hostname + /etc/machine-id`），仅放行已授权的本地开发机与当前生产服务器；
+  - 新增 `HostAllowlistMiddleware`，对非白名单 `Host` 请求直接返回 `403 Forbidden`；
+  - 通过 `.env` 中 `ENV_LOCK_ENABLED`、`ENV_LOCK_ALLOWED_FINGERPRINTS`、`ENV_LOCK_ALLOWED_HOSTS` 控制，不在源码中硬编码服务器 IP 或指纹。
+- **密钥加密与解密工具 ([env_vault.py](server/scripts/env_vault.py)、[ENV_LOCK_UNLOCK.md](server/ENV_LOCK_UNLOCK.md))**：
+  - 基于 `Fernet`（AES-128-CBC + HMAC-SHA256）+ `PBKDF2HMAC` 将 `.env` 加密为 `.env.enc`（已被 `.gitignore` 忽略，`chmod 600`），支持 `--machine-bound` 绑定机器或 `--key` 口令加密，并提供 3 种一键解除/迁移方法。
+- **实测验证**：云端已生成 `.env.enc`（1124 bytes）并重启生效，授权请求返回 `200 OK`，伪造 `Host: evil.example.com` 返回 `403 Forbidden`。
+
 ### 2026-12-29 · 后端上线双池多模型轮询（日常聊走 Flash 池 / 出题与看板走 Pro 池 + 自动故障转移）
 
 - **配置与池化 ([config.py](server/app/core/config.py)、[registry.py](server/app/providers/registry.py)、[llm_openai.py](server/app/providers/llm_openai.py))**：

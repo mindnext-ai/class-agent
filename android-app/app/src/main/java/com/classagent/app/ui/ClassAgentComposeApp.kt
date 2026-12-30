@@ -3,6 +3,7 @@ package com.classagent.app.ui
 import android.app.Activity
 import android.content.Intent
 import android.content.res.Configuration
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -320,17 +321,23 @@ fun ClassAgentComposeApp(
         }
     }
 
+    val tokens = remember(darkTheme) { if (darkTheme) DarkDesignTokens else LightDesignTokens }
+    val reduceMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        }.getOrDefault(false)
+    }
     val backdrop = rememberPrismalGlassLayer()
     val contentBackdrop = rememberPrismalGlassLayer()
     val backdropPainter = remember(darkTheme) { AmbientBackdropPainter(darkTheme) }
-    val bgColor = if (darkTheme) Color(0xFF0F172A) else Color(0xFFFFFFFF)
+    val bgColor = tokens.background
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottomRaw = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val imeVisible = imeBottomRaw > navBottom + 24.dp
     val imeBottomAnimated by animateDpAsState(
         targetValue = if (imeVisible) imeBottomRaw else navBottom,
-        animationSpec = tween(durationMillis = 180, easing = LinearEasing),
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 180, easing = LinearEasing),
         label = "imeLinearLift",
     )
     LaunchedEffect(imeVisible) {
@@ -338,10 +345,10 @@ fun ClassAgentComposeApp(
             listState.animateScrollToItem(feed.lastIndex)
         }
     }
-    // Calm Muse cool-slate palette matching reference screenshot 4
-    val inkColor = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF111827)
-    val subInkColor = if (darkTheme) Color(0xB8E2E8F0) else Color(0xFF6B7280)
-    val accentColor = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF4A5B73)
+    // Calm Muse cool-slate palette backed by WCAG-verified DesignColorTokens
+    val inkColor = tokens.textPrimary
+    val subInkColor = tokens.textSecondary
+    val accentColor = tokens.accent
     val chromatic = if (chromaticEnabled) 0.25f else 0f
 
     fun startRecordingFlow() {
@@ -660,7 +667,7 @@ fun ClassAgentComposeApp(
     // Muse-style linear push reveal: 0f = closed, 1f = drawer open & main screen rounded + pushed right
     val drawerProgress by animateFloatAsState(
         targetValue = if (showSearchDialog) 1f else 0f,
-        animationSpec = tween(durationMillis = 240, easing = LinearEasing),
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 240, easing = LinearEasing),
         label = "museDrawerLinearProgress",
     )
     val drawerSearchResults = if (searchQuery.trim().isEmpty()) emptyList()
@@ -1040,6 +1047,7 @@ fun ClassAgentComposeApp(
                     onForgetMemory = { id -> memories.removeAll { it.id == id } },
                     rapport = rapport,
                     backdrop = backdrop,
+                    tokens = tokens,
                     inkColor = inkColor,
                     subInkColor = subInkColor,
                     accentColor = accentColor,
@@ -1213,7 +1221,7 @@ fun ClassAgentComposeApp(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(width = 42.dp, height = 44.dp)
                                     .prismalMenuAnchor { modeMenuAnchorBounds = it }
                                     .clip(CircleShape)
                                     .clickable { showModeMenu = true },
@@ -1239,7 +1247,7 @@ fun ClassAgentComposeApp(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(36.dp)
+                                    .size(width = 42.dp, height = 44.dp)
                                     .clip(CircleShape)
                                     .clickable {
                                         isMuted = !isMuted
@@ -1399,14 +1407,20 @@ fun ClassAgentComposeApp(
                             )
                         }
                         Text(att.label, fontSize = 12.sp, color = inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Icon(
-                            imageVector = TablerIcons.X,
-                            contentDescription = "移除附件",
-                            tint = subInkColor,
+                        Box(
                             modifier = Modifier
-                                .size(16.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
                                 .clickable { pendingAttachment = null },
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = TablerIcons.X,
+                                contentDescription = "移除附件",
+                                tint = subInkColor,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
                     }
                 }
                 ComposerBar(
@@ -1485,7 +1499,7 @@ fun ClassAgentComposeApp(
                             )
                             Text(
                                 text = label,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = itemColor,
                             )
@@ -2238,6 +2252,7 @@ private fun ProfileTab(
     onForgetMemory: (String) -> Unit,
     rapport: RapportMetrics,
     backdrop: PrismalBackdrop,
+    tokens: DesignColorTokens,
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
@@ -2291,7 +2306,7 @@ private fun ProfileTab(
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(backendHealth.modelSummary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                        Text("点击重连 · $backendBaseUrl", fontSize = 11.sp, color = subInkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("点击重连 · $backendBaseUrl", fontSize = 12.sp, color = subInkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
                         text = if (editingUrl) "收起" else "地址",
@@ -2350,16 +2365,16 @@ private fun ProfileTab(
             onForgetMemory = onForgetMemory,
             rapport = rapport,
             backdrop = backdrop,
+            tokens = tokens,
             inkColor = inkColor,
             subInkColor = subInkColor,
             accentColor = accentColor,
         )
 
-        PrismalGlassSurface(
-            backdrop = backdrop,
+        ContentSurfaceCard(
+            tokens = tokens,
             modifier = Modifier.fillMaxWidth(),
-            shape = { PrismalRoundedRectangle(20.dp) },
-            blurRadius = 3.dp,
+            cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("主动服务授权", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
@@ -2369,11 +2384,10 @@ private fun ProfileTab(
             }
         }
 
-        PrismalGlassSurface(
-            backdrop = backdrop,
+        ContentSurfaceCard(
+            tokens = tokens,
             modifier = Modifier.fillMaxWidth(),
-            shape = { PrismalRoundedRectangle(20.dp) },
-            blurRadius = 3.dp,
+            cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("外观与渲染（PrismalAGSL ${PrismalGlass.pipeline}）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
@@ -2382,28 +2396,43 @@ private fun ProfileTab(
             }
         }
 
-        PrismalGlassSurface(
-            backdrop = backdrop,
+        ContentSurfaceCard(
+            tokens = tokens,
             modifier = Modifier.fillMaxWidth(),
-            shape = { PrismalRoundedRectangle(20.dp) },
-            blurRadius = 3.dp,
+            cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("Agent 主动动作日志", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                actionLogs.take(6).forEach { log ->
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(log.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = inkColor)
-                            Text(if (log.undone) "已撤销" else log.detail, fontSize = 12.sp, color = subInkColor)
-                        }
-                        if (!log.undone) {
-                            Text(
-                                "撤销",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = accentColor,
-                                modifier = Modifier.clickable { onUndoLog(log.id) },
-                            )
+                if (actionLogs.isEmpty()) {
+                    Text(
+                        text = "暂无主动执行记录，触发日程或待办后会记录在这里，支持一键撤销。",
+                        fontSize = 12.sp,
+                        color = subInkColor,
+                    )
+                } else {
+                    actionLogs.take(6).forEach { log ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(log.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = inkColor)
+                                Text(if (log.undone) "已撤销" else log.detail, fontSize = 12.sp, color = subInkColor)
+                            }
+                            if (!log.undone) {
+                                Box(
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = DesignTouchTargets.minTouch, minHeight = 40.dp)
+                                        .clip(RoundedCornerShape(DesignRadii.media))
+                                        .clickable { onUndoLog(log.id) }
+                                        .padding(horizontal = 8.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "撤销",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accentColor,
+                                    )
+                                }
+                            }
                         }
                     }
                 }

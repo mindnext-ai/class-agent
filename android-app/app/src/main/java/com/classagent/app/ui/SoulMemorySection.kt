@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
@@ -24,9 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
-import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.components.PrismalGlassButton
-import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import com.styropyr0.prismal.specular.PrismalSpecular
 
 @Composable
@@ -39,6 +38,7 @@ fun SoulAndMemoryCards(
     onForgetMemory: (String) -> Unit,
     rapport: RapportMetrics,
     backdrop: PrismalBackdrop,
+    tokens: DesignColorTokens,
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
@@ -47,14 +47,11 @@ fun SoulAndMemoryCards(
     var newMemoryText by remember { mutableStateOf("") }
     var newMemoryType by remember { mutableStateOf(MemoryType.PROFILE) }
 
-    // 1. 默契成长卡
-    PrismalGlassSurface(
-        backdrop = backdrop,
+    // 1. 默契成长卡（内容层实色语义卡片，遵循 design-agent.md §3.2）
+    ContentSurfaceCard(
+        tokens = tokens,
         modifier = Modifier.fillMaxWidth(),
-        shape = { PrismalRoundedRectangle(22.dp) },
-        blurRadius = 4.dp,
-        tint = accentColor,
-        tintAlpha = 0.08f,
+        cornerRadius = DesignRadii.card,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -65,7 +62,7 @@ fun SoulAndMemoryCards(
                         .background(accentColor.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
-                    Text("${rapport.level} · ${rapport.score} 分", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                    Text("${rapport.level} · ${rapport.score} 分", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
                 }
             }
             Box(
@@ -91,12 +88,11 @@ fun SoulAndMemoryCards(
         }
     }
 
-    // 2. 培养它的灵魂卡
-    PrismalGlassSurface(
-        backdrop = backdrop,
+    // 2. 培养它的灵魂卡（内容层实色语义卡片）
+    ContentSurfaceCard(
+        tokens = tokens,
         modifier = Modifier.fillMaxWidth(),
-        shape = { PrismalRoundedRectangle(22.dp) },
-        blurRadius = 3.dp,
+        cornerRadius = DesignRadii.card,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("培养它的灵魂", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
@@ -167,12 +163,11 @@ fun SoulAndMemoryCards(
         }
     }
 
-    // 3. 长期记忆管理卡（透明、可新增、可置顶、可遗忘）
-    PrismalGlassSurface(
-        backdrop = backdrop,
+    // 3. 长期记忆管理卡（透明、可新增、可置顶、可遗忘；内容层实色语义卡片）
+    ContentSurfaceCard(
+        tokens = tokens,
         modifier = Modifier.fillMaxWidth(),
-        shape = { PrismalRoundedRectangle(22.dp) },
-        blurRadius = 3.dp,
+        cornerRadius = DesignRadii.card,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("长期记忆（可查看、置顶与忘记）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
@@ -185,36 +180,63 @@ fun SoulAndMemoryCards(
             }
 
             val shown = if (filterType == null) memories else memories.filter { it.type == filterType }
-            shown.forEach { item ->
-                Row(
+            if (shown.isEmpty()) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(accentColor.copy(alpha = if (item.pinned) 0.08f else 0.04f))
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .clip(RoundedCornerShape(DesignRadii.media))
+                        .background(accentColor.copy(alpha = 0.04f))
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
                 ) {
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(item.content, fontSize = 13.sp, color = inkColor, fontWeight = FontWeight.Medium)
-                        Text("${item.type.label} · ${item.source}", fontSize = 11.sp, color = subInkColor)
+                    Text(
+                        text = "暂无该分类记忆，可在下方添加一条让小研记住。",
+                        fontSize = 12.sp,
+                        color = subInkColor,
+                    )
+                }
+            } else {
+                shown.forEach { item ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(accentColor.copy(alpha = if (item.pinned) 0.08f else 0.04f))
+                            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(item.content, fontSize = 13.sp, color = inkColor, fontWeight = FontWeight.Medium)
+                            Text("${item.type.label} · ${item.source}", fontSize = 12.sp, color = subInkColor)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(DesignTouchTargets.minTouch)
+                                .clip(CircleShape)
+                                .clickable { onTogglePin(item.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = TablerIcons.Pin,
+                                contentDescription = if (item.pinned) "取消置顶记忆" else "置顶记忆",
+                                tint = if (item.pinned) accentColor else subInkColor.copy(alpha = 0.65f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(DesignTouchTargets.minTouch)
+                                .clip(CircleShape)
+                                .clickable { onForgetMemory(item.id) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = TablerIcons.Trash,
+                                contentDescription = "忘记这条记忆",
+                                tint = subInkColor.copy(alpha = 0.72f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
                     }
-                    Icon(
-                        imageVector = TablerIcons.Pin,
-                        contentDescription = "置顶记忆",
-                        tint = if (item.pinned) accentColor else subInkColor.copy(alpha = 0.5f),
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { onTogglePin(item.id) },
-                    )
-                    Icon(
-                        imageVector = TablerIcons.Trash,
-                        contentDescription = "忘记这条记忆",
-                        tint = subInkColor.copy(alpha = 0.72f),
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clickable { onForgetMemory(item.id) },
-                    )
                 }
             }
 
@@ -277,7 +299,7 @@ private fun InlineEditField(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = subInkColor)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = subInkColor)
         Box(
             modifier = Modifier
                 .fillMaxWidth()

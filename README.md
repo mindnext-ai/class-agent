@@ -8,6 +8,20 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-30（续二）· 对齐 `design-agent.md` 规范体系与全自动设计审计
+
+- **统一语义 Design Token 与层级解耦 ([DesignTokens.kt](android-app/app/src/main/java/com/classagent/app/ui/DesignTokens.kt))**：
+  - 建立 `LightDesignTokens` / `DarkDesignTokens`、`DesignRadii`、`DesignSpacing`（4dp 基数）、`DesignTouchTargets`（≥44dp）语义层；
+  - 新增实色语义容器 `ContentSurfaceCard`，将「我的」页 6 张内容层滚动卡片从常驻液态玻璃切换为实色语义卡片，严格遵循 `design-agent.md` §3.2「Liquid Glass 仅用于浮动功能层（搜索键、右上胶囊、提示胶囊、输入框、弹窗、弹层、底部 TabBar）」。
+- **无障碍热区、字号、空状态与减弱动态效果 ([SoulMemorySection.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulMemorySection.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 长期记忆置顶/删除图标、附件移除 `×`、动作日志「撤销」、右上角模式与静音按钮热区提升至 `40–44dp`；
+  - 底部 TabBar 标签、后端地址副标题与灵魂/记忆标签字号提升至 `≥12sp`；
+  - 新增「长期记忆」与「Agent 主动动作日志」空状态文案；
+  - 联动系统 `ANIMATOR_DURATION_SCALE == 0` 减弱动态效果（抽屉与键盘过渡时长置 `0`）。
+- **自动化规范单测与 E2E 审计 ([DesignSpecAuditTest.kt](android-app/app/src/test/java/com/classagent/app/ui/DesignSpecAuditTest.kt)、[run_design_audit_e2e.py](scripts/run_design_audit_e2e.py))**：
+  - JUnit 校验浅/深色 WCAG 2.1 对比度（深色主文本 `>5.0` 且 `≤17.6`）、`minTouch ≥ 44dp`、间距 `4dp` 倍数与圆角阶梯递增；
+  - 全自动脚本覆盖后端 4 项校验（健康 `200`、非白名单 Host `403`、Flash 流式 `Hy4.1 Flash`、Pro 出题 `MiniMax-M4` `ui_card=True`）、干净重启模拟器、XML 热区/无障碍扫描、深浅模式无重建切换与 `150%` 大字体截图矩阵（11 张，0 崩溃 / 0 ANR）。
+
 ### 2026-12-30（续一）· 真实用户走查 7 项细节打磨
 
 - **防止暗黑切换重建导致 IME 偏移残留 ([AndroidManifest.xml](android-app/app/src/main/AndroidManifest.xml))**：为 `MainActivity` 添加 `android:configChanges="uiMode|screenSize|orientation|keyboardHidden"`，切换系统深浅色时不再重建 Activity。

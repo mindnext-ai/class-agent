@@ -459,7 +459,6 @@ private fun StyledCodeBlockCard(
     textColor: Color,
     accentColor: Color,
 ) {
-    val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
     val cardBg = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6)
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
@@ -507,7 +506,8 @@ private fun StyledCodeBlockCard(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
                     .clickable {
-                        clipboard.setText(AnnotatedString(rawCodeToCopy))
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("code", rawCodeToCopy))
                         Toast.makeText(context, "已复制代码", Toast.LENGTH_SHORT).show()
                     }
                     .padding(horizontal = 8.dp, vertical = 4.dp),

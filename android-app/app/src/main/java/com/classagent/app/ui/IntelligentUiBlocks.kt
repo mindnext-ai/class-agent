@@ -202,7 +202,7 @@ private fun PillsBlock(
                         .background(accentColor.copy(alpha = if (darkTheme) 0.24f else 0.12f))
                         .clickable {
                             val summary = selected.joinToString("、")
-                            onNodeClick?.invoke("我选了：$summary")
+                            onNodeClick("我选了：$summary")
                             selected.clear()
                         }
                         .padding(horizontal = 12.dp, vertical = 5.dp),

@@ -8,6 +8,20 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-30（续五）· 全量审查问题修复（头像叠层置于铭牌上方、横屏限宽、200% 字体与 13/13 pytest 全绿）
+
+- **头像置于名字铭牌上层 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 调整顶部 `Box` 绘制顺序，先绘制圆角白底铭牌「小研」，再在上层绘制圆形动态头像（底缘轻轻压住铭牌上沿，还原参考图叠层质感）；
+  - 为铭牌（`≤1.05x`）与底部 TabBar（`≤1.25x`）限制局部 `fontScale`，保障 `200%` 系统大字体下正文完整放大、同时顶部头像与底部栏图文零遮挡/零碰撞。
+- **横屏限宽、大字体折行与 44dp 热区 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 首页 `LazyColumn` 增加 `widthIn(max = 720.dp)` 居中约束，防止横屏/宽屏卡片过度拉伸；
+  - 主动推送卡片操作按钮行由 `Row` 改为 `FlowRow`，150%–200% 字体自动折行无右裁切；
+  - 右上角胶囊内模式与静音按钮热区由 `42×44dp` 扩至 `44×44dp`。
+- **消除编译警告与修复 4 条旧后端测试 ([IntelligentUiBlocks.kt](android-app/app/src/main/java/com/classagent/app/ui/IntelligentUiBlocks.kt)、[MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt)、[test_chat.py](server/tests/test_chat.py)、[test_scaffold.py](server/tests/test_scaffold.py))**：
+  - 移除非空回调上的多余 `?.`，将已弃用的 `LocalClipboardManager` 替换为系统 `ClipboardManager`，实现 **0 Kotlin 编译警告**；
+  - 为旧 `TestClient` 用例补齐 `Host: localhost` 请求头，默认值测试隔离 `.env` 覆盖，自适应在线 LLM 改写表述；
+  - **测试结果**：Android `assembleDebug` + `testDebugUnitTest` 全绿（0 警告），Python 后端 **`pytest` 13/13 全绿**。
+
 ### 2026-12-30（续四）· 离线中文 ASR 准确率提升至 `99.71%`（多模型实测选型 + 严格纯拼音 STEM 热词词典）
 
 - **严格纯拼音高校 STEM 术语恢复引擎 ([asr_hotwords.py](server/app/providers/asr_hotwords.py)、[asr_local_offline.py](server/app/providers/asr_local_offline.py)、[asr.py](server/app/api/v1/asr.py))**：

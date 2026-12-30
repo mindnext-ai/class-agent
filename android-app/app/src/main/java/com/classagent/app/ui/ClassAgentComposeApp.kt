@@ -82,6 +82,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classagent.app.R
@@ -799,9 +800,13 @@ fun ClassAgentComposeApp(
                 0 -> {
                     val chatTopPad = statusTop + if (isRecording) 144.dp else 94.dp
                     val chatBottomPad = imeBottomAnimated + if (imeVisible) 88.dp else 156.dp
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
                         state = listState,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth()
+                            .widthIn(max = 720.dp),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -983,6 +988,7 @@ fun ClassAgentComposeApp(
                             }
                         }
                     }
+                    }
                 }
 
                 1 -> ArchivesTab(
@@ -1140,7 +1146,12 @@ fun ClassAgentComposeApp(
                     }
 
                     // Keep the outer circle 100% still — animation comes strictly from the GIF frames itself
+                    // Per user design reference: circular avatar sits ON TOP OF the rounded name pill
                     val avatarBorderColor = if (darkTheme) Color(0xFF334155) else Color.White
+                    val currentDensity = LocalDensity.current
+                    val chromeDensity = remember(currentDensity) {
+                        Density(currentDensity.density, currentDensity.fontScale.coerceAtMost(1.05f))
+                    }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -1148,9 +1159,28 @@ fun ClassAgentComposeApp(
                             .clickable { selectedTab = 2 },
                     ) {
                         Box(contentAlignment = Alignment.BottomCenter) {
+                            // Layer 0 (under): rounded name/status pill tucked gently beneath avatar
+                            CompositionLocalProvider(LocalDensity provides chromeDensity) {
+                                Box(
+                                    modifier = Modifier
+                                        .shadow(3.dp, RoundedCornerShape(999.dp))
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
+                                        .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 3.dp),
+                                ) {
+                                    Text(
+                                        text = pillText,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (effectiveAvatarState == AgentAvatarState.IDLE) inkColor else accentColor,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                            // Layer 1 (top): circular animated mascot avatar overlaps top edge of pill
                             Box(
                                 modifier = Modifier
-                                    .padding(bottom = 10.dp)
+                                    .padding(bottom = 14.dp)
                                     .size(56.dp)
                                     .shadow(4.dp, CircleShape, clip = false)
                                     .clip(CircleShape)
@@ -1164,21 +1194,6 @@ fun ClassAgentComposeApp(
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .shadow(3.dp, RoundedCornerShape(999.dp))
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
-                                    .padding(horizontal = 11.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = pillText,
-                                    fontSize = 11.5.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (effectiveAvatarState == AgentAvatarState.IDLE) inkColor else accentColor,
-                                    maxLines = 1,
-                                )
                             }
                         }
                     }
@@ -1221,7 +1236,7 @@ fun ClassAgentComposeApp(
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(width = 42.dp, height = 44.dp)
+                                    .size(44.dp)
                                     .prismalMenuAnchor { modeMenuAnchorBounds = it }
                                     .clip(CircleShape)
                                     .clickable { showModeMenu = true },
@@ -1247,7 +1262,7 @@ fun ClassAgentComposeApp(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(width = 42.dp, height = 44.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .clickable {
                                         isMuted = !isMuted
@@ -1467,6 +1482,11 @@ fun ClassAgentComposeApp(
             val tabLabels = remember { listOf("对话", "课堂档案", "我的") }
 
             if (!imeVisible) {
+                val baseDensity = LocalDensity.current
+                val tabChromeDensity = remember(baseDensity) {
+                    Density(baseDensity.density, baseDensity.fontScale.coerceAtMost(1.25f))
+                }
+                CompositionLocalProvider(LocalDensity provides tabChromeDensity) {
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 24.dp, vertical = 10.dp)
@@ -1502,11 +1522,13 @@ fun ClassAgentComposeApp(
                                 fontSize = 12.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = itemColor,
+                                maxLines = 1,
                             )
                         }
                     }
                 }
-            }
+                }
+                }
             } else {
                 Spacer(Modifier.height(6.dp))
             }
@@ -1796,11 +1818,11 @@ private fun ProactiveCardView(
                     }
                 }
             } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                @OptIn(ExperimentalLayoutApi::class)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     entry.actions.forEach { action ->
                         Box(

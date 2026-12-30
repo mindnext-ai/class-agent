@@ -8,6 +8,19 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-30（续一）· 真实用户走查 7 项细节打磨
+
+- **防止暗黑切换重建导致 IME 偏移残留 ([AndroidManifest.xml](android-app/app/src/main/AndroidManifest.xml))**：为 `MainActivity` 添加 `android:configChanges="uiMode|screenSize|orientation|keyboardHidden"`，切换系统深浅色时不再重建 Activity。
+- **侧边栏搜索框适配键盘抬升 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：为底部搜索 Dock 添加 `.imePadding()`（及对应 import），输入时搜索框不再被软键盘遮挡。
+- **学习模式常驻标识与顶部应用内玻璃提示 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 陪学/费曼模式激活时，右上角 `✨` 图标右上角显示 6dp 克制主题色圆点；
+  - 新增顶部自动淡出的液态玻璃提示胶囊，替代会遮挡底部 TabBar 的系统默认 `Toast`（模式切换与静音切换）。
+- **文案与双色克制优化 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[SoulMemorySection.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulMemorySection.kt))**：
+  - 「按建议安排今晚」回复改为自然的「好嘞，已帮你排好今晚：」（仅在自定义非「你」称呼时带前缀，不再念出内部预设名）；
+  - 修正「偏好把临时提醒延后到晚间 20:00 提醒」重复用词；
+  - 将长期记忆垃圾桶删除图标由高饱和亮红调整为柔和次级灰，保持两色克制。
+- **构建与测试**：`assembleDebug` 与 `testDebugUnitTest` 全部通过（40s）。
+
 ### 2026-12-30 · 全流程自动化回归测试与 4 项问题修复
 
 - **灵魂设定输入框防换行与历史脏数据清洗 ([SoulMemorySection.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulMemorySection.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：

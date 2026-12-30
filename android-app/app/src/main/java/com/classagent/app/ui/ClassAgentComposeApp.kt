@@ -153,6 +153,13 @@ fun ClassAgentComposeApp(
     var searchQuery by remember { mutableStateOf("") }
     var isMuted by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
+    var topToastMessage by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(topToastMessage) {
+        if (topToastMessage != null) {
+            kotlinx.coroutines.delay(1700L)
+            topToastMessage = null
+        }
+    }
 
     val initialState = remember { AgentLocalStore.load(context) }
     val courses = remember { mutableStateListOf<CourseScheduleItem>().apply { addAll(initialState.courses) } }
@@ -588,10 +595,11 @@ fun ClassAgentComposeApp(
             "plan_evening" -> {
                 acceptedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已生成今晚计划", canUndo = false)
+                val callPrefix = soul.userCallName.trim().takeIf { it.isNotEmpty() && it != "你" }?.let { "${it}，" } ?: ""
                 feed.add(
                     ChatEntry.AgentText(
                         id = "plan-${System.currentTimeMillis()}",
-                        text = "${soul.userCallName}，已按「${soul.preset.label}」风格排好今晚：\n• 19:30–20:30《数据结构》实验报告二\n• 20:35–20:45 回顾「拉格朗日中值定理」\n随时可以让我调整时间。",
+                        text = "${callPrefix}好嘞，已帮你排好今晚：\n• 19:30–20:30《数据结构》实验报告二\n• 20:35–20:45 回顾「拉格朗日中值定理」\n随时可以让我调整时间。",
                         timeLabel = "刚刚",
                     ),
                 )
@@ -609,8 +617,8 @@ fun ClassAgentComposeApp(
             "snooze" -> {
                 dismissedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已延后至今晚 20:00 提醒", canUndo = true)
-                if (memories.none { it.content.contains("晚间 20:00 提醒") }) {
-                    memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", MemoryType.HABIT, "偏好把临时提醒延后到晚间 20:00 提醒", "互动学习"))
+                if (memories.none { it.content.contains("晚间 20:00") }) {
+                    memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", MemoryType.HABIT, "偏好把临时提醒延后到晚间 20:00", "互动学习"))
                 }
             }
             "dismiss" -> {
@@ -1218,6 +1226,16 @@ fun ClassAgentComposeApp(
                                     tint = if (hasActiveMode) accentColor else inkColor,
                                     modifier = Modifier.size(20.dp),
                                 )
+                                if (hasActiveMode) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 6.dp, end = 6.dp)
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(accentColor),
+                                    )
+                                }
                             }
                             Box(
                                 modifier = Modifier
@@ -1225,11 +1243,7 @@ fun ClassAgentComposeApp(
                                     .clip(CircleShape)
                                     .clickable {
                                         isMuted = !isMuted
-                                        Toast.makeText(
-                                            context,
-                                            if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
+                                        topToastMessage = if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒"
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -1299,7 +1313,7 @@ fun ClassAgentComposeApp(
                     studyModeEnabled = false
                     feynmanModeEnabled = false
                     showModeMenu = false
-                    Toast.makeText(context, "已切回普通对话模式", Toast.LENGTH_SHORT).show()
+                    topToastMessage = "已切回普通对话模式"
                 },
             )
             PrismalGlassMenuItem(
@@ -1311,7 +1325,7 @@ fun ClassAgentComposeApp(
                     studyModeEnabled = true
                     feynmanModeEnabled = false
                     showModeMenu = false
-                    Toast.makeText(context, "已开启陪学引导模式", Toast.LENGTH_SHORT).show()
+                    topToastMessage = "已开启陪学引导模式"
                 },
             )
             PrismalGlassMenuItem(
@@ -1323,7 +1337,7 @@ fun ClassAgentComposeApp(
                     studyModeEnabled = false
                     feynmanModeEnabled = true
                     showModeMenu = false
-                    Toast.makeText(context, "已开启费曼教学模式", Toast.LENGTH_SHORT).show()
+                    topToastMessage = "已开启费曼教学模式"
                 },
             )
             PrismalGlassMenuDivider()
@@ -1414,17 +1428,17 @@ fun ClassAgentComposeApp(
                             !studyModeEnabled && !feynmanModeEnabled -> {
                                 studyModeEnabled = true
                                 feynmanModeEnabled = false
-                                Toast.makeText(context, "已开启陪学引导模式", Toast.LENGTH_SHORT).show()
+                                topToastMessage = "已开启陪学引导模式"
                             }
                             studyModeEnabled -> {
                                 studyModeEnabled = false
                                 feynmanModeEnabled = true
-                                Toast.makeText(context, "已切换为费曼教学模式（你来讲，我追问）", Toast.LENGTH_SHORT).show()
+                                topToastMessage = "已切换为费曼教学模式"
                             }
                             else -> {
                                 studyModeEnabled = false
                                 feynmanModeEnabled = false
-                                Toast.makeText(context, "已切回普通对话模式", Toast.LENGTH_SHORT).show()
+                                topToastMessage = "已切回普通对话模式"
                             }
                         }
                     },
@@ -1531,6 +1545,28 @@ fun ClassAgentComposeApp(
                     filePickerLauncher.launch(arrayOf("*/*"))
                 },
             )
+        }
+
+        // Subtle top in-app glass toast pill (replaces system Android Toast that covered the bottom TabBar)
+        topToastMessage?.let { msg ->
+            PrismalGlassSurface(
+                backdrop = contentBackdrop,
+                shape = { PrismalRoundedRectangle(999.dp) },
+                blurRadius = 6.dp,
+                tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                tintAlpha = if (darkTheme) 0.85f else 0.90f,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = statusTop + 86.dp),
+            ) {
+                Text(
+                    text = msg,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = inkColor,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                )
+            }
         }
 
         // Layer 4: In-app liquid-glass modal dialogs (replacing remaining native Android AlertDialogs)

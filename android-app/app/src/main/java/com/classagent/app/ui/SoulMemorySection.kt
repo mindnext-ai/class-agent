@@ -210,7 +210,7 @@ fun SoulAndMemoryCards(
                     Icon(
                         imageVector = TablerIcons.Trash,
                         contentDescription = "忘记这条记忆",
-                        tint = Color(0xFFDC2626).copy(alpha = 0.8f),
+                        tint = subInkColor.copy(alpha = 0.72f),
                         modifier = Modifier
                             .size(18.dp)
                             .clickable { onForgetMemory(item.id) },

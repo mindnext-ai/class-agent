@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
+from app.providers.asr_hotwords import DEFAULT_UNIVERSITY_STEM_GLOSSARY
 from app.providers.registry import get_providers
 
 router = APIRouter(prefix="/asr", tags=["asr-offline"])
@@ -13,11 +14,12 @@ async def offline_asr_status() -> dict:
     model_file = local.resolve_model_file()
     return {
         "ready": local.is_ready(),
-        "engine": "sherpa-onnx-paraformer-zh",
+        "engine": local.engine_label(),
         "model_dir": str(local.model_dir.name),
         "model_file": model_file.name if model_file else None,
         "num_threads": local.num_threads,
         "provider": local.provider,
+        "glossary_terms": len(DEFAULT_UNIVERSITY_STEM_GLOSSARY),
     }
 
 
@@ -25,6 +27,7 @@ async def offline_asr_status() -> dict:
 async def offline_asr_transcribe(
     file: UploadFile = File(...),
     hotwords: str = Form(default=""),
+    use_default_glossary: bool = Form(default=True),
 ) -> dict:
     local = get_providers().asr_local
     if not local.is_ready():
@@ -40,7 +43,11 @@ async def offline_asr_transcribe(
 
     hw_list = [w.strip() for w in hotwords.split(",") if w.strip()] or None
     try:
-        result = local.transcribe_wav_bytes(raw, hotwords=hw_list)
+        result = local.transcribe_wav_bytes(
+            raw,
+            hotwords=hw_list,
+            use_default_glossary=use_default_glossary,
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid audio file: {exc}") from exc
     except Exception as exc:

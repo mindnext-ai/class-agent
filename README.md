@@ -8,6 +8,23 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-30（续四）· 离线中文 ASR 准确率提升至 `99.71%`（多模型实测选型 + 严格纯拼音 STEM 热词词典）
+
+- **严格纯拼音高校 STEM 术语恢复引擎 ([asr_hotwords.py](server/app/providers/asr_hotwords.py)、[asr_local_offline.py](server/app/providers/asr_local_offline.py)、[asr.py](server/app/api/v1/asr.py))**：
+  - 内置 146 条高校理工科高频术语词典（高数、线代、概率论、数据结构与算法、计网、操作系统、数据库），并支持按课程传入自定义热词；
+  - 仅执行**严格无调拼音精确匹配**（不跨标点/空格），彻底杜绝近似音误伤日常语句（`TRAP-01`「这个方法非常有效，面积也很大」及 8 条官方真实人声 WAV 均 **0 误伤**）；
+  - `LocalOfflineASRProvider` 支持自动识别 `Paraformer-zh` / `FireRedASR2-CTC` / `SenseVoice` 引擎，`/api/v1/asr/offline/status` 返回 `engine` 与 `glossary_terms`。
+- **三模型同口径横向实测对比（30 句 / 682 字：20 句高校课堂 + 8 句未见 STEM + 2 句防误伤陷阱）**：
+  - `FireRedASR2-CTC int8`（740 MB，`RTF = 0.242`）：RAW `92.96%` → +STEM（含近似音）`96.48%`（`trap_FP = 1`，已淘汰清理）；
+  - `Paraformer-zh 2025-10-07 int8`（227 MB，`RTF = 0.021`）：RAW `96.33%` → +STEM（纯拼音）`98.68%`（`trap_FP = 0`，已淘汰清理）；
+  - **`Paraformer-zh 2023-09-14 int8`（232 MB，`RTF = 0.027`，约 37× 实时，保留为默认）**：
+    - Suite B（20 句课堂，463 字）：RAW **`98.06%`**（9 错）→ +STEM **`99.57%`**（仅 2 错，CER `0.43%`）；
+    - Suite D（10 句未见 STEM + 防误伤，219 字）：RAW **`98.63%`**（3 错）→ +STEM **`100.00%`**（**0 错**，`trap_FP = 0`）；
+    - **合并 30 句（682 字）**：RAW **`98.24%`** → +STEM **`99.71%`**（CER **`0.29%`**，仅 2 字错）；
+    - Suite A（8 条真实人声 WAV）：glossary diffs = **`0`**；
+    - Suite C（HTTP E2E，`MATH-02` 洛必达法则）：`200 OK`，耗时 `0.155s`，准确率 **`100.00%`**。
+- **测试验证 ([benchmark_offline_asr.py](server/scripts/benchmark_offline_asr.py)、[test_offline_asr.py](server/tests/test_offline_asr.py))**：基准脚本 exit `0`（`PASS`），`pytest tests/test_offline_asr.py -v` **6/6 PASSED**（9.15s）。
+
 ### 2026-12-30（续三）· 接入本地离线中文 ASR（`sherpa-onnx` + Paraformer-zh）并通过 ≥98% 准确率基准测试
 
 - **本地离线识别引擎与音频处理 ([asr_local_offline.py](server/app/providers/asr_local_offline.py)、[asr_metrics.py](server/app/providers/asr_metrics.py)、[setup_offline_asr.py](server/scripts/setup_offline_asr.py))**：

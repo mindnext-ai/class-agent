@@ -9,6 +9,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
+from app.providers.asr_hotwords import build_hotword_corrector
 from app.providers.base import ASROfflineProvider
 
 # Remove stray whitespace between adjacent CJK characters.
@@ -46,19 +47,23 @@ class OfflineTranscriptionResult:
         }
 
 
-def postprocess_zh_text(text: str, hotwords: Optional[list[str]] = None) -> str:
-    """Clean spacing between CJK characters and apply optional conservative hotword normalization."""
+def postprocess_zh_text(
+    text: str,
+    hotwords: Optional[list[str]] = None,
+    *,
+    use_default_glossary: bool = False,
+) -> str:
+    """Clean spacing between CJK characters and optionally restore domain STEM terms via Pinyin."""
     cleaned = text.strip()
     cleaned = _CJK_SPACE_RE.sub("", cleaned)
     cleaned = _MULTI_SPACE_RE.sub(" ", cleaned)
-    if hotwords:
-        # Optional exact-phrase trimming only (never aggressively rewrites arbitrary text).
-        for hw in hotwords:
-            hw_s = hw.strip()
-            if len(hw_s) >= 2 and " " in hw_s:
-                compact = hw_s.replace(" ", "")
-                if compact in cleaned:
-                    continue
+    if use_default_glossary or hotwords:
+        corrector = build_hotword_corrector(
+            extra_hotwords=hotwords,
+            use_default_glossary=use_default_glossary,
+        )
+        if corrector is not None:
+            cleaned = corrector.correct(cleaned)
     return cleaned
 
 
@@ -123,10 +128,7 @@ def split_long_audio(
     sample_rate: int = 16000,
     max_chunk_sec: float = 25.0,
 ) -> list[tuple[int, int, Any]]:
-    """Split long audio near low-energy silence boundaries to preserve timestamps & bound memory.
-
-    Returns list of (start_sample, end_sample, chunk_array).
-    """
+    """Split long audio near low-energy silence boundaries to preserve timestamps & bound memory."""
     import numpy as np
 
     total = int(samples.shape[0])
@@ -152,7 +154,6 @@ def split_long_audio(
         else:
             framed = window_slice[: n_frames * win].reshape(n_frames, win)
             rms = np.sqrt(np.mean(framed * framed, axis=1))
-            # Search in the trailing 60% of the chunk window to avoid tiny fragments.
             tail_start = int(n_frames * 0.4)
             best_idx = tail_start + int(np.argmin(rms[tail_start:]))
             split_at = search_start + best_idx * win + win // 2
@@ -163,7 +164,11 @@ def split_long_audio(
 
 
 class LocalOfflineASRProvider(ASROfflineProvider):
-    """100% local offline Chinese ASR backed by sherpa-onnx + Alibaba FunASR Paraformer-zh."""
+    """100% local offline Chinese/English ASR backed by sherpa-onnx.
+
+    Auto-detects FireRedASR2-CTC (2026 SOTA), SenseVoice, and FunASR Paraformer-zh models.
+    Includes conservative Pinyin-based STEM term restoration (configurable per request).
+    """
 
     def __init__(
         self,
@@ -172,23 +177,51 @@ class LocalOfflineASRProvider(ASROfflineProvider):
         num_threads: int = 4,
         use_int8: bool = True,
         provider: str = "cpu",
+        engine_type: str = "auto",
     ) -> None:
         self.model_dir = Path(model_dir)
         self.num_threads = num_threads
         self.use_int8 = use_int8
         self.provider = provider
+        self.engine_type = engine_type
         self._recognizer: Any = None
         self._model_file: Optional[Path] = None
         self._tasks: dict[str, dict[str, Any]] = {}
 
+    def detect_engine(self) -> str:
+        if self.engine_type != "auto":
+            return self.engine_type
+        name = self.model_dir.name.lower()
+        if "fire-red" in name or "firered" in name:
+            return "fire_red_asr_ctc"
+        if "sense-voice" in name or "sensevoice" in name:
+            return "sense_voice"
+        return "paraformer"
+
+    def engine_label(self) -> str:
+        eng = self.detect_engine()
+        return {
+            "fire_red_asr_ctc": "sherpa-onnx-fire-red-asr2-ctc",
+            "sense_voice": "sherpa-onnx-sense-voice",
+            "paraformer": "sherpa-onnx-paraformer-zh",
+        }.get(eng, f"sherpa-onnx-{eng}")
+
     def resolve_model_file(self) -> Optional[Path]:
-        if self.use_int8:
-            candidates = [self.model_dir / "model.int8.onnx", self.model_dir / "model.onnx"]
-        else:
-            candidates = [self.model_dir / "model.onnx", self.model_dir / "model.int8.onnx"]
-        for c in candidates:
+        if not self.model_dir.exists():
+            return None
+        preferred = ["model.int8.onnx", "model.onnx"] if self.use_int8 else ["model.onnx", "model.int8.onnx"]
+        for name in preferred:
+            c = self.model_dir / name
             if c.exists():
                 return c
+        # Fallback: pick any single *.onnx model file
+        onnx_files = sorted(self.model_dir.glob("*.onnx"))
+        if onnx_files:
+            if self.use_int8:
+                int8 = [f for f in onnx_files if "int8" in f.name.lower()]
+                if int8:
+                    return int8[0]
+            return onnx_files[0]
         return None
 
     def is_ready(self) -> bool:
@@ -214,15 +247,38 @@ class LocalOfflineASRProvider(ASROfflineProvider):
         assert model_file is not None
         tokens_file = self.model_dir / "tokens.txt"
         self._model_file = model_file
-        self._recognizer = sherpa_onnx.OfflineRecognizer.from_paraformer(
-            paraformer=str(model_file),
-            tokens=str(tokens_file),
-            num_threads=self.num_threads,
-            sample_rate=16000,
-            feature_dim=80,
-            decoding_method="greedy_search",
-            provider=self.provider,
-        )
+        eng = self.detect_engine()
+
+        if eng == "fire_red_asr_ctc":
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_fire_red_asr_ctc(
+                model=str(model_file),
+                tokens=str(tokens_file),
+                num_threads=self.num_threads,
+                decoding_method="greedy_search",
+                provider=self.provider,
+            )
+        elif eng == "sense_voice":
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+                model=str(model_file),
+                tokens=str(tokens_file),
+                num_threads=self.num_threads,
+                sample_rate=16000,
+                feature_dim=80,
+                decoding_method="greedy_search",
+                provider=self.provider,
+                language="zh",
+                use_itn=False,
+            )
+        else:
+            self._recognizer = sherpa_onnx.OfflineRecognizer.from_paraformer(
+                paraformer=str(model_file),
+                tokens=str(tokens_file),
+                num_threads=self.num_threads,
+                sample_rate=16000,
+                feature_dim=80,
+                decoding_method="greedy_search",
+                provider=self.provider,
+            )
         return self._recognizer
 
     def _transcribe_samples(
@@ -230,6 +286,8 @@ class LocalOfflineASRProvider(ASROfflineProvider):
         samples: Any,
         sample_rate: int = 16000,
         hotwords: Optional[list[str]] = None,
+        *,
+        use_default_glossary: bool = True,
     ) -> OfflineTranscriptionResult:
         recognizer = self._ensure_recognizer()
         duration_sec = float(samples.shape[0]) / float(sample_rate)
@@ -243,7 +301,11 @@ class LocalOfflineASRProvider(ASROfflineProvider):
             stream = recognizer.create_stream()
             stream.accept_waveform(sample_rate, chunk)
             recognizer.decode_stream(stream)
-            seg_text = postprocess_zh_text(stream.result.text, hotwords=hotwords)
+            seg_text = postprocess_zh_text(
+                stream.result.text,
+                hotwords=hotwords,
+                use_default_glossary=use_default_glossary,
+            )
             if seg_text:
                 texts.append(seg_text)
                 segments.append(
@@ -255,7 +317,11 @@ class LocalOfflineASRProvider(ASROfflineProvider):
                 )
 
         elapsed_sec = time.perf_counter() - t0
-        full_text = postprocess_zh_text("".join(texts), hotwords=hotwords)
+        full_text = postprocess_zh_text(
+            "".join(texts),
+            hotwords=hotwords,
+            use_default_glossary=use_default_glossary,
+        )
         rtf = elapsed_sec / duration_sec if duration_sec > 0 else 0.0
         return OfflineTranscriptionResult(
             text=full_text,
@@ -270,17 +336,31 @@ class LocalOfflineASRProvider(ASROfflineProvider):
         self,
         audio_path: str | Path,
         hotwords: Optional[list[str]] = None,
+        *,
+        use_default_glossary: bool = True,
     ) -> OfflineTranscriptionResult:
         samples, sr = load_audio_mono_16k(Path(audio_path))
-        return self._transcribe_samples(samples, sample_rate=sr, hotwords=hotwords)
+        return self._transcribe_samples(
+            samples,
+            sample_rate=sr,
+            hotwords=hotwords,
+            use_default_glossary=use_default_glossary,
+        )
 
     def transcribe_wav_bytes(
         self,
         wav_bytes: bytes,
         hotwords: Optional[list[str]] = None,
+        *,
+        use_default_glossary: bool = True,
     ) -> OfflineTranscriptionResult:
         samples, sr = load_audio_mono_16k(wav_bytes)
-        return self._transcribe_samples(samples, sample_rate=sr, hotwords=hotwords)
+        return self._transcribe_samples(
+            samples,
+            sample_rate=sr,
+            hotwords=hotwords,
+            use_default_glossary=use_default_glossary,
+        )
 
     async def submit_file_task(
         self,

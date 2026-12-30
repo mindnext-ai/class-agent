@@ -92,9 +92,7 @@ class Settings(BaseSettings):
         p = Path(self.asr_local_model_dir)
         if not p.is_absolute():
             p = Path(__file__).resolve().parent.parent.parent / p
-        return (p / "tokens.txt").exists() and (
-            (p / "model.int8.onnx").exists() or (p / "model.onnx").exists()
-        )
+        return (p / "tokens.txt").exists() and any(p.glob("*.onnx"))
 
     def public_ai_summary(self) -> dict:
         """Non-sensitive summary of active AI providers for health checks."""

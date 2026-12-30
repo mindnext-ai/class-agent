@@ -3,13 +3,17 @@ from __future__ import annotations
 import asyncio
 import io
 import wave
-from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.providers.asr_hotwords import (
+    DEFAULT_UNIVERSITY_STEM_GLOSSARY,
+    PinyinHotwordCorrector,
+    get_default_hotword_corrector,
+)
 from app.providers.asr_local_offline import (
     load_audio_mono_16k,
     postprocess_zh_text,
@@ -40,6 +44,24 @@ def test_postprocess_zh_text_strips_cjk_spaces() -> None:
     assert postprocess_zh_text("使用 Python 编写") == "使用 Python 编写"
 
 
+def test_pinyin_hotword_corrector_stem_and_no_false_positives() -> None:
+    corrector = get_default_hotword_corrector()
+    assert len(DEFAULT_UNIVERSITY_STEM_GLOSSARY) >= 80
+    # Exact toneless Pinyin academic homophone restorations
+    assert corrector.correct("使用落臂打法则求极限") == "使用洛必达法则求极限"
+    assert corrector.correct("拥色控制中的慢启动阶段会增大拥色窗口") == "拥塞控制中的慢启动阶段会增大拥塞窗口"
+    assert corrector.correct("哈希表可以通过练地址法来解决冲突") == "哈希表可以通过链地址法来解决冲突"
+    assert corrector.correct("单元最短路径算法") == "单源最短路径算法"
+    assert corrector.correct("贝叶思定理用于更新后验概率") == "贝叶斯定理用于更新后验概率"
+    # Everyday false-positive traps MUST stay untouched (even without comma!)
+    assert corrector.correct("这个方法非常有效面积也很大") == "这个方法非常有效面积也很大"
+    assert corrector.correct("这个方法非常有效，面积也很大。") == "这个方法非常有效，面积也很大。"
+    assert corrector.correct("今天下午去图书馆借了两本历史小说。") == "今天下午去图书馆借了两本历史小说。"
+    # Custom per-course hotword support
+    custom = PinyinHotwordCorrector(["欧拉公式"])
+    assert custom.correct("我们学习欧拉公事") == "我们学习欧拉公式"
+
+
 def test_load_audio_stereo_resample_and_split() -> None:
     sr = 48000
     t = np.linspace(0.0, 1.0, sr, endpoint=False, dtype=np.float32)
@@ -56,7 +78,6 @@ def test_load_audio_stereo_resample_and_split() -> None:
     assert samples.ndim == 1
     assert 15990 <= samples.shape[0] <= 16010
 
-    # Long audio chunking near silence
     seg_loud = np.ones(16000 * 14, dtype=np.float32) * 0.2
     seg_quiet = np.zeros(16000 * 2, dtype=np.float32)
     long_audio = np.concatenate([seg_loud, seg_quiet, seg_loud])
@@ -64,7 +85,6 @@ def test_load_audio_stereo_resample_and_split() -> None:
     assert len(chunks) == 2
     assert chunks[0][0] == 0
     assert chunks[-1][1] == long_audio.shape[0]
-    # Split point should fall in the quiet middle window (14s..16s)
     assert 14 * 16000 <= chunks[0][1] <= 16 * 16000
 
 
@@ -73,8 +93,9 @@ def test_offline_asr_status_endpoint() -> None:
     resp = client.get("/api/v1/asr/offline/status", headers=AUTH_HEADERS)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["engine"] == "sherpa-onnx-paraformer-zh"
     assert data["ready"] is True
+    assert "sherpa-onnx-" in data["engine"]
+    assert data["glossary_terms"] >= 80
 
 
 def test_offline_asr_http_e2e_and_accuracy() -> None:
@@ -83,9 +104,10 @@ def test_offline_asr_http_e2e_and_accuracy() -> None:
         pytest.skip("Offline ASR model not downloaded")
 
     test_cases = [
-        ("今天天气真好，我们去图书馆复习高等数学。", "zh-CN-XiaoxiaoNeural"),
-        ("拉格朗日中值定理要求函数在闭区间连续且在开区间可导。", "zh-CN-YunxiNeural"),
-        ("红黑树的插入和删除操作时间复杂度都是对数级别。", "zh-CN-XiaoxiaoNeural"),
+        ("使用洛必达法则求极限之前必须先检查是否为未定式。", "zh-CN-YunxiNeural"),
+        ("拉格朗日中值定理要求函数在闭区间连续且在开区间可导。", "zh-CN-XiaoxiaoNeural"),
+        ("拥塞控制中的慢启动阶段会按指数规律增大拥塞窗口。", "zh-CN-XiaoxiaoNeural"),
+        ("红黑树的插入和删除操作时间复杂度都是对数级别。", "zh-CN-YunxiNeural"),
     ]
 
     try:
@@ -119,6 +141,7 @@ def test_offline_asr_http_e2e_and_accuracy() -> None:
         resp = client.post(
             "/api/v1/asr/offline/transcribe",
             files={"file": (f"sample_{idx}.wav", wav_bytes, "audio/wav")},
+            data={"use_default_glossary": "true"},
             headers=AUTH_HEADERS,
         )
         assert resp.status_code == 200, resp.text
@@ -130,4 +153,4 @@ def test_offline_asr_http_e2e_and_accuracy() -> None:
 
     overall_cer = total_edits / max(1, total_ref_len)
     overall_acc = (1.0 - overall_cer) * 100.0
-    assert overall_acc >= 98.0, f"Overall accuracy {overall_acc:.2f}% < 98.0% (edits={total_edits}/{total_ref_len})"
+    assert overall_acc >= 99.5, f"Overall accuracy {overall_acc:.2f}% < 99.5% (edits={total_edits}/{total_ref_len})"

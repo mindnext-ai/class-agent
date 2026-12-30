@@ -30,9 +30,15 @@ def build_providers(settings: Settings) -> ProviderRegistry:
         realtime_model=settings.asr_realtime_model,
         offline_model=settings.asr_offline_model,
     )
+    server_root = Path(__file__).resolve().parent.parent.parent
     local_dir = Path(settings.asr_local_model_dir)
     if not local_dir.is_absolute():
-        local_dir = Path(__file__).resolve().parent.parent.parent / local_dir
+        local_dir = server_root / local_dir
+    # Fallback cleanly to bundled Paraformer-zh if FireRedASR2-CTC isn't downloaded yet.
+    if not (local_dir / "tokens.txt").exists():
+        fallback_dir = server_root / "models" / "asr" / "sherpa-onnx-paraformer-zh-2023-09-14"
+        if (fallback_dir / "tokens.txt").exists():
+            local_dir = fallback_dir
     asr_local = LocalOfflineASRProvider(
         model_dir=local_dir,
         num_threads=settings.asr_local_num_threads,

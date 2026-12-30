@@ -11,8 +11,16 @@ android {
         applicationId = "com.classagent.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0-prismal"
+        versionCode = 4
+        versionName = "0.4.0-offline-asr"
+
+        ndk {
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+    }
+
+    androidResources {
+        noCompress += listOf("onnx", "txt")
     }
 
     buildTypes {
@@ -54,6 +62,9 @@ dependencies {
 
     // PrismalAGSL (MIT License, Copyright 2026 Saurav Sajeev)
     implementation("com.github.styropyr0.PrismalAGSL:Prismal:v1.0.9")
+
+    // On-device offline Chinese ASR (sherpa-onnx 2.0.4, static-link onnxruntime)
+    implementation(files("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"))
 
     testImplementation("junit:junit:4.13.2")
 }

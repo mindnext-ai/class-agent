@@ -8,6 +8,19 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-30（续六）· Android APK 内置 100% 端侧离线中文语音识别（`sherpa-onnx 2.0.4` + `Paraformer-zh int8`）
+
+- **端侧离线推理与术语恢复 ([OfflineZhAsrEngine.kt](android-app/app/src/main/java/com/classagent/app/asr/OfflineZhAsrEngine.kt)、[ZhStemHotwordCorrector.kt](android-app/app/src/main/java/com/classagent/app/asr/ZhStemHotwordCorrector.kt))**：
+  - 接入 `sherpa-onnx-static-link-onnxruntime-2.0.4.aar`（仅保留 `arm64-v8a` + `x86_64`，静态链接 `onnxruntime`）；
+  - 内置 `Paraformer-zh 2023-09-14 int8`（`model.int8.onnx` 232.1 MB + `tokens.txt` 0.07 MB，配置 `noCompress` 避免解压内存峰值；大型二进制已加入 `.gitignore` 不入库）；
+  - 首次调用自动解压至 `filesDir` 并以文件路径加载，支持长音频能量 VAD 静音切分与纯 Kotlin 高校 STEM 术语精确同音纠错（断网/飞行模式可用）。
+- **真机录音采集与自动转写联动 ([RecordingForegroundService.kt](android-app/app/src/main/java/com/classagent/app/RecordingForegroundService.kt)、[RecordingMarkerBus.kt](android-app/app/src/main/java/com/classagent/app/RecordingMarkerBus.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 前台录音服务新增 16kHz 16-bit 单声道 `AudioRecord` PCM 采集（安全落盘至 `cacheDir/last_classroom_recording.pcm`）；
+  - 结束录音后自动在 `Dispatchers.IO` 调用 `OfflineZhAsrEngine.transcribePcmFile()`，将转写结果、时长、耗时与 RTF 直接展示在对话流中。
+- **构建与测试 ([build.gradle.kts](android-app/app/build.gradle.kts)、[ZhStemHotwordCorrectorTest.kt](android-app/app/src/test/java/com/classagent/app/asr/ZhStemHotwordCorrectorTest.kt))**：
+  - `versionCode = 4` / `versionName = "0.4.0-offline-asr"`；
+  - `assembleDebug` + `testDebugUnitTest` 全部通过（**50s，0 警告**），APK 体积 **`307.4 MB`**（含 `lib/arm64-v8a/libsherpa-onnx-jni.so` 25.3 MB、`lib/x86_64/libsherpa-onnx-jni.so` 28.45 MB、`assets/asr/paraformer-zh/model.int8.onnx` 232.1 MB、`tokens.txt` 0.07 MB）。
+
 ### 2026-12-30（续五）· 全量审查问题修复（头像叠层置于铭牌上方、横屏限宽、200% 字体与 13/13 pytest 全绿）
 
 - **头像置于名字铭牌上层 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：

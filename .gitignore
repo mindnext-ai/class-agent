@@ -27,8 +27,10 @@ build/
 tmp/
 uploads/
 
-# Local Offline ASR Models (large binaries)
+# Local Offline ASR Models & Android AAR (large binaries)
 server/models/
+android-app/app/libs/*.aar
+android-app/app/src/main/assets/asr/
 *.onnx
 *.tar.bz2
 

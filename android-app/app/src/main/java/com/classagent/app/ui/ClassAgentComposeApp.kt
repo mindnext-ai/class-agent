@@ -87,6 +87,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
+import com.classagent.app.asr.OfflineZhAsrEngine
 import com.classagent.app.data.AgentLocalStore
 import com.classagent.app.data.BackendHealth
 import com.classagent.app.data.ChatHistoryItem
@@ -402,6 +403,28 @@ fun ClassAgentComposeApp(
         )
         actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "结束课堂录音", "时长 $elapsed，标记 $count 条"))
         scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+    }
+
+    // Collect saved 16kHz PCM recordings and run 100% on-device offline Chinese ASR
+    LaunchedEffect(Unit) {
+        RecordingMarkerBus.audioFiles.collect { saved ->
+            if (!OfflineZhAsrEngine.isModelBundled(context)) return@collect
+            val res = runCatching {
+                OfflineZhAsrEngine.transcribePcmFile(context, saved.pcmFile)
+            }.getOrNull()
+            if (res != null && res.text.isNotBlank()) {
+                val rtfStr = "%.3f".format(res.rtf)
+                feed.add(
+                    ChatEntry.AgentText(
+                        id = "asr-${System.currentTimeMillis()}",
+                        text = "**端侧离线转写完成**（${"%.1f".format(res.durationSec)}s · 耗时 ${res.elapsedMs}ms · RTF $rtfStr）\n\n${res.text}",
+                        timeLabel = "离线本地",
+                    ),
+                )
+                actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "离线语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
+                listState.animateScrollToItem(feed.lastIndex)
+            }
+        }
     }
 
     fun sendUserMessage(overrideText: String? = null) {

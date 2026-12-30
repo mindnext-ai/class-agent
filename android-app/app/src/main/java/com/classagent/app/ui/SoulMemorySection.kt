@@ -105,19 +105,21 @@ fun SoulAndMemoryCards(
                 InlineEditField(
                     label = "Agent 名字",
                     value = soul.agentName,
-                    onValueChange = { onSoulChange(soul.copy(agentName = it)) },
+                    onValueChange = { onSoulChange(soul.copy(agentName = it.replace(Regex("[\\r\\n]+"), ""))) },
                     inkColor = inkColor,
                     subInkColor = subInkColor,
                     accentColor = accentColor,
+                    singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
                 InlineEditField(
                     label = "对你的称呼",
                     value = soul.userCallName,
-                    onValueChange = { onSoulChange(soul.copy(userCallName = it)) },
+                    onValueChange = { onSoulChange(soul.copy(userCallName = it.replace(Regex("[\\r\\n]+"), ""))) },
                     inkColor = inkColor,
                     subInkColor = subInkColor,
                     accentColor = accentColor,
+                    singleLine = true,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -271,6 +273,7 @@ private fun InlineEditField(
     inkColor: Color,
     subInkColor: Color,
     accentColor: Color,
+    singleLine: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -285,6 +288,8 @@ private fun InlineEditField(
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
+                singleLine = singleLine,
+                maxLines = if (singleLine) 1 else Int.MAX_VALUE,
                 textStyle = TextStyle(color = inkColor, fontSize = 13.sp),
                 cursorBrush = SolidColor(accentColor),
                 modifier = Modifier.fillMaxWidth(),

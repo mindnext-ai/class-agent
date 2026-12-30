@@ -38,6 +38,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -129,7 +130,9 @@ fun ClassAgentComposeApp(
     val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0=对话, 1=课堂档案, 2=我的
-    var darkTheme by remember { mutableStateOf(false) }
+    val systemDark = isSystemInDarkTheme()
+    var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
+    val darkTheme = darkThemeOverride ?: systemDark
     var chromaticEnabled by remember { mutableStateOf(true) }
     var enableClassReminder by remember { mutableStateOf(true) }
     var enableDailyBrief by remember { mutableStateOf(true) }
@@ -1038,7 +1041,7 @@ fun ClassAgentComposeApp(
                     enableDailyBrief = enableDailyBrief,
                     enableHomeworkPrompt = enableHomeworkPrompt,
                     actionLogs = actionLogs,
-                    onToggleDark = { darkTheme = it },
+                    onToggleDark = { darkThemeOverride = it },
                     onToggleChromatic = { chromaticEnabled = it },
                     onToggleClassReminder = { enableClassReminder = it },
                     onToggleDailyBrief = { enableDailyBrief = it },

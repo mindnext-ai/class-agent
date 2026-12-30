@@ -47,8 +47,8 @@ object AgentLocalStore {
             val presetKey = soulObj?.optString("preset", SoulPreset.WARM_BUDDY.key) ?: SoulPreset.WARM_BUDDY.key
             val preset = SoulPreset.entries.firstOrNull { it.key == presetKey } ?: SoulPreset.WARM_BUDDY
             val soul = AgentSoulConfig(
-                agentName = soulObj?.optString("agentName", "小研")?.ifBlank { "小研" } ?: "小研",
-                userCallName = soulObj?.optString("userCallName", "你")?.ifBlank { "你" } ?: "你",
+                agentName = soulObj?.optString("agentName", "小研")?.replace(Regex("[\\r\\n]+"), "")?.trim()?.ifBlank { "小研" } ?: "小研",
+                userCallName = soulObj?.optString("userCallName", "你")?.replace(Regex("[\\r\\n]+"), "")?.trim()?.ifBlank { "你" } ?: "你",
                 preset = preset,
                 customPrompt = soulObj?.optString("customPrompt", "先说最重要的一件事，别堆长篇大论。") ?: "",
             )

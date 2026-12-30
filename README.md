@@ -8,6 +8,22 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-30 · 全流程自动化回归测试与 4 项问题修复
+
+- **灵魂设定输入框防换行与历史脏数据清洗 ([SoulMemorySection.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulMemorySection.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：
+  - `InlineEditField` 支持 `singleLine` 参数，`Agent 名字` 与 `对你的称呼` 设为单行并过滤 `\r`/`\n`；
+  - `AgentLocalStore.load()` 读取时自动清洗历史残留的回车换行，修复「与「小研\n\n\n\n\n」的默契」卡片撑裂与左右输入框高度不齐的问题。
+- **自动跟随系统暗黑模式 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 将固定初始 `darkTheme = false` 改为联动 `isSystemInDarkTheme()`（保留应用内手动覆盖开关），实测系统切换深浅模式后全局界面与液态玻璃控件同步切换。
+- **代码块横向滚动渐变提示 ([MarkdownText.kt](android-app/app/src/main/java/com/classagent/app/ui/MarkdownText.kt))**：
+  - `StyledCodeBlockCard` 在 `canScrollForward` 时于右侧叠加与卡片底色一致的柔和渐变遮罩，提示长代码行支持左右滑动查看。
+- **后端首包超时收紧与快速故障转移 ([llm_openai.py](server/app/providers/llm_openai.py))**：
+  - 将连接/读取超时由 `10s / 45s` 收紧至 `6s / 18s`，避免个别慢模型首字卡顿时长时间停留在「思考中...」；已部署至云端服务并重启。
+- **回归验证**：
+  - Android `assembleDebug` 与 `testDebugUnitTest` 全部通过；全程 `logcat` 0 异常；
+  - 云端双池轮询实测 `FLASH_1`（2.15s `DeepSeek-V4.1-Flash`）→ `FLASH_2`（2.66s `GLM-5.3-Flash`）→ `FLASH_3`（3.40s `MiniMax-M3.1-Flash`），`QUIZ_PRO`（17.22s `DeepSeek-V4-Pro`，`ui_card=True`）；
+  - 模拟器实测：单行「Agent 名字」与「与「小研」的默契」恢复整齐，系统暗黑模式自动切换成功，软键盘抬升验证 `ComposerBar` 正常位于键盘上方。
+
 ### 2026-12-29（续一）· 后端启用可逆环境锁、Host 白名单与 `.env.enc` 加密工具
 
 - **运行环境锁与 Host 白名单 ([env_lock.py](server/app/core/env_lock.py)、[config.py](server/app/core/config.py)、[main.py](server/app/main.py))**：

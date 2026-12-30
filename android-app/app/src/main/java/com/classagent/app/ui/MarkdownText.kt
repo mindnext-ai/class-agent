@@ -528,18 +528,33 @@ private fun StyledCodeBlockCard(
             }
         }
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
-        ) {
-            Text(
-                text = highlightCode(code, textColor, accentColor, darkTheme),
-                fontSize = 12.5.sp,
-                fontFamily = FontFamily.Monospace,
-                lineHeight = 19.sp,
-            )
+        val codeScrollState = rememberScrollState()
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(codeScrollState)
+                    .padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 12.dp),
+            ) {
+                Text(
+                    text = highlightCode(code, textColor, accentColor, darkTheme),
+                    fontSize = 12.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    lineHeight = 19.sp,
+                )
+            }
+            if (codeScrollState.canScrollForward) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .background(
+                            androidx.compose.ui.graphics.Brush.horizontalGradient(
+                                0.86f to Color.Transparent,
+                                1.0f to cardBg,
+                            ),
+                        ),
+                )
+            }
         }
     }
 }

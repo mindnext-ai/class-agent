@@ -76,7 +76,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         if history:
             messages.extend(history)
         messages.append({"role": "user", "content": user_prompt})
-        timeout = httpx.Timeout(connect=10.0, read=float(self.timeout_sec), write=15.0, pool=10.0)
+        timeout = httpx.Timeout(connect=6.0, read=float(min(self.timeout_sec, 18)), write=15.0, pool=8.0)
         last_err: Exception | None = None
         async with httpx.AsyncClient(timeout=timeout) as client:
             for model in self._model_order():
@@ -113,7 +113,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         if history:
             messages.extend(history)
         messages.append({"role": "user", "content": user_prompt})
-        timeout = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
+        timeout = httpx.Timeout(connect=6.0, read=18.0, write=15.0, pool=8.0)
         last_err: Exception | None = None
         async with httpx.AsyncClient(timeout=timeout) as client:
             for model in self._model_order():
@@ -175,7 +175,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
         if history:
             messages.extend(history)
         messages.append({"role": "user", "content": user_prompt})
-        timeout = httpx.Timeout(connect=10.0, read=45.0, write=15.0, pool=10.0)
+        timeout = httpx.Timeout(connect=6.0, read=18.0, write=15.0, pool=8.0)
         last_err: Exception | None = None
         async with httpx.AsyncClient(timeout=timeout) as client:
             for model in self._model_order():

@@ -27,6 +27,11 @@ build/
 tmp/
 uploads/
 
+# Local Offline ASR Models (large binaries)
+server/models/
+*.onnx
+*.tar.bz2
+
 # Flutter / Dart
 app/.dart_tool/
 app/.flutter-plugins

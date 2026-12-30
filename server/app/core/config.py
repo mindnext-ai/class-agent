@@ -32,11 +32,14 @@ class Settings(BaseSettings):
     oss_access_key_secret: str = ""
     oss_signed_url_expire_sec: int = 6 * 3600
 
-    # ASR (DashScope)
+    # ASR (DashScope + Local Offline sherpa-onnx Paraformer-zh)
     asr_provider: str = "dashscope"
     asr_api_key: str = ""
     asr_realtime_model: str = "paraformer-realtime-v2"
     asr_offline_model: str = "paraformer-v2"
+    asr_local_model_dir: str = "models/asr/sherpa-onnx-paraformer-zh-2023-09-14"
+    asr_local_num_threads: int = 4
+    asr_local_use_int8: bool = True
 
     # LLM_FAST (OpenAI-compatible) — everyday QA / chat Flash pool
     llm_fast_base_url: str = ""
@@ -84,12 +87,23 @@ class Settings(BaseSettings):
     def allowed_hosts(self) -> list[str]:
         return [x.strip().lower() for x in self.env_lock_allowed_hosts.split(",") if x.strip()]
 
+    def is_local_asr_ready(self) -> bool:
+        from pathlib import Path
+        p = Path(self.asr_local_model_dir)
+        if not p.is_absolute():
+            p = Path(__file__).resolve().parent.parent.parent / p
+        return (p / "tokens.txt").exists() and (
+            (p / "model.int8.onnx").exists() or (p / "model.onnx").exists()
+        )
+
     def public_ai_summary(self) -> dict:
         """Non-sensitive summary of active AI providers for health checks."""
         return {
             "asr_provider": self.asr_provider,
             "asr_realtime_model": self.asr_realtime_model,
             "asr_offline_model": self.asr_offline_model,
+            "asr_local_model_dir": self.asr_local_model_dir,
+            "asr_local_ready": self.is_local_asr_ready(),
             "llm_fast_model": self.llm_fast_model,
             "llm_fast_models": self.fast_model_pool(),
             "llm_strong_model": self.llm_strong_model,

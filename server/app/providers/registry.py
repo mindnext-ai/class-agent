@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import lru_cache
+from pathlib import Path
 
 from app.core.config import Settings, get_settings
 from app.providers.asr_dashscope import DashScopeASRProvider
+from app.providers.asr_local_offline import LocalOfflineASRProvider
 from app.providers.llm_openai import (
     OpenAICompatibleEmbeddingProvider,
     OpenAICompatibleLLMProvider,
@@ -15,6 +17,7 @@ from app.providers.storage_oss import AliyunOSSStorageProvider
 @dataclass(slots=True)
 class ProviderRegistry:
     asr: DashScopeASRProvider
+    asr_local: LocalOfflineASRProvider
     llm_fast: OpenAICompatibleLLMProvider
     llm_strong: OpenAICompatibleLLMProvider
     embedding: OpenAICompatibleEmbeddingProvider
@@ -26,6 +29,14 @@ def build_providers(settings: Settings) -> ProviderRegistry:
         api_key=settings.asr_api_key,
         realtime_model=settings.asr_realtime_model,
         offline_model=settings.asr_offline_model,
+    )
+    local_dir = Path(settings.asr_local_model_dir)
+    if not local_dir.is_absolute():
+        local_dir = Path(__file__).resolve().parent.parent.parent / local_dir
+    asr_local = LocalOfflineASRProvider(
+        model_dir=local_dir,
+        num_threads=settings.asr_local_num_threads,
+        use_int8=settings.asr_local_use_int8,
     )
     llm_fast = OpenAICompatibleLLMProvider(
         base_url=settings.llm_fast_base_url,
@@ -56,6 +67,7 @@ def build_providers(settings: Settings) -> ProviderRegistry:
     )
     return ProviderRegistry(
         asr=asr,
+        asr_local=asr_local,
         llm_fast=llm_fast,
         llm_strong=llm_strong,
         embedding=embedding,

@@ -8,6 +8,20 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-30（续三）· 接入本地离线中文 ASR（`sherpa-onnx` + Paraformer-zh）并通过 ≥98% 准确率基准测试
+
+- **本地离线识别引擎与音频处理 ([asr_local_offline.py](server/app/providers/asr_local_offline.py)、[asr_metrics.py](server/app/providers/asr_metrics.py)、[setup_offline_asr.py](server/scripts/setup_offline_asr.py))**：
+  - 基于 `sherpa-onnx 2.0.4` + FunASR `sherpa-onnx-paraformer-zh-2023-09-14`（`model.int8.onnx`，232.1 MB，已加入 `.gitignore` 不入库）实现 100% 本地 CPU 离线中文转写；
+  - 支持多声道混音与自动重采样至 16kHz 单声道 PCM、长音频能量 VAD 静音切分（保留毫秒级时间戳）以及标准中文 CER/准确率评测（仅去标点与空白，不做词面作弊改写）。
+- **配置、注册表与 FastAPI 接口 ([config.py](server/app/core/config.py)、[registry.py](server/app/providers/registry.py)、[asr.py](server/app/api/v1/asr.py)、[router.py](server/app/api/v1/router.py))**：
+  - 新增 `GET /api/v1/asr/offline/status` 与 `POST /api/v1/asr/offline/transcribe`（支持 WAV 上传与可选课程热词字段）；`/api/v1/health` 同步暴露 `asr_local_ready`。
+- **基准测试与端到端校验 ([benchmark_offline_asr.py](server/scripts/benchmark_offline_asr.py)、[test_offline_asr.py](server/tests/test_offline_asr.py))**：
+  - **模型冷加载**：`1.67s`（CPU 4 线程）；
+  - **Suite A（官方真实人声 WAV，含普通话/四川/天津/河南/中英混说/8k）**：8 条全部快速转写，`RTF = 0.024–0.029`（约 35–42× 实时）；
+  - **Suite B（20 句高校课堂中文基准，463 字，高数/数据结构/计网与系统/课堂提醒，双发音人）**：**原始中文准确率 `98.06%`（CER `1.94%`，仅 9 处字错，14/20 句 100.00% 命中），平均 `RTF = 0.0258`（约 39× 实时）**，达标 ≥98.0%；
+  - **Suite C（FastAPI HTTP E2E）**：`status` / `transcribe` 均返回 `200`（6.12s 音频推理耗时 `0.156s`，准确率 `100.00%`）；
+  - **`pytest tests/test_offline_asr.py -v`**：**5/5 PASSED**（7.01s）。
+
 ### 2026-12-30（续二）· 对齐 `design-agent.md` 规范体系与全自动设计审计
 
 - **统一语义 Design Token 与层级解耦 ([DesignTokens.kt](android-app/app/src/main/java/com/classagent/app/ui/DesignTokens.kt))**：

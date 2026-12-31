@@ -8,6 +8,18 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续）· 重构四栏导航（对话 / 课程表 / 课程 / 我的）与多课程工作台
+
+- **底部四栏 TabBar 与侧边栏同步 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：
+  - 底部 `PrismalGlassBottomTabs` 改为 **对话 / 课程表 / 课程 / 我的** 四栏（沿用 Tabler 图标），同步更新侧边栏、头像菜单与所有跳转索引。
+- **基础周课程表 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt))**：
+  - 支持「周视图 / 周一~周日」切换、节次时间网格、今日高亮、`.ics` 课表导入及点击课程方块直达对应课程详情页。
+- **「课堂档案」升级为多课程学习工作台 ([CourseWorkspaceModels.kt](android-app/app/src/main/java/com/classagent/app/ui/CourseWorkspaceModels.kt)、[CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：
+  - 列表页支持多课程卡片（进度条、「学到哪里」、待办/知识点/待巩固/导图节点统计）、内联「新建课程」表单、保留「错题本重练」「学习周报」与「最近课堂录音档案」；
+  - 课程详情页提供 **5 大子模块**：**进度**（章节勾选自动重算百分比与「当前」标签）、**待办**（新增/勾选/删除）、**知识点**（掌握度筛选、点击切换掌握度、AI 拆解、新增）、**思维导图**（可折叠交互树 + 节点提问 + 对话生成）、**档案与笔记**（课堂笔记新增 + 关联录音档案 + 随堂小测 / 费曼自测快捷入口）；
+  - 全量 `courseHubs` 状态通过 `AgentLocalStore` 原子 JSON 持久化（向下兼容旧存档）。
+- **构建与测试**：`assembleSlimDebug testSlimDebugUnitTest` 一次通过（**33s，0 警告**）。
+
 ### 2026-12-31 · 后端部署离线中文 ASR + Android 拆分 `slim` / `offline` 双风味并打包精简版 APK
 
 - **云端后端部署与实测 (`server/`)**：

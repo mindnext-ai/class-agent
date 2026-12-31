@@ -1,0 +1,324 @@
+package com.classagent.app.ui
+
+import androidx.compose.runtime.Immutable
+
+enum class KnowledgeMastery(val label: String) {
+    MASTERED("已掌握"),
+    LEARNING("学习中"),
+    REVIEW("待复习"),
+    WEAK("薄弱");
+
+    fun next(): KnowledgeMastery = when (this) {
+        LEARNING -> MASTERED
+        MASTERED -> REVIEW
+        REVIEW -> WEAK
+        WEAK -> LEARNING
+    }
+}
+
+@Immutable
+data class CourseTodoItem(
+    val id: String,
+    val title: String,
+    val dueLabel: String,
+    val done: Boolean = false,
+    val sourceHint: String = "手动添加",
+)
+
+@Immutable
+data class CourseKnowledgePoint(
+    val id: String,
+    val title: String,
+    val summary: String,
+    val mastery: KnowledgeMastery = KnowledgeMastery.LEARNING,
+    val importance: Int = 2, // 1=了解, 2=重点, 3=高频考点
+)
+
+@Immutable
+data class CourseChapterItem(
+    val id: String,
+    val title: String,
+    val completed: Boolean = false,
+    val keyPointsCount: Int = 3,
+)
+
+@Immutable
+data class CourseMindMapNode(
+    val id: String,
+    val title: String,
+    val mastery: KnowledgeMastery = KnowledgeMastery.LEARNING,
+    val children: List<CourseMindMapNode> = emptyList(),
+)
+
+@Immutable
+data class CourseNoteItem(
+    val id: String,
+    val title: String,
+    val content: String,
+    val dateLabel: String,
+)
+
+@Immutable
+data class CourseHub(
+    val id: String,
+    val name: String,
+    val teacher: String,
+    val room: String,
+    val scheduleDay: Int, // 1=周一 .. 7=周日
+    val startSlot: Int, // 1..10 (节次)
+    val endSlot: Int,
+    val timeRange: String, // e.g. "14:00-15:40"
+    val credit: String,
+    val semester: String = "2026 秋",
+    val examCountdown: String = "",
+    val todos: List<CourseTodoItem> = emptyList(),
+    val knowledgePoints: List<CourseKnowledgePoint> = emptyList(),
+    val chapters: List<CourseChapterItem> = emptyList(),
+    val mindMap: CourseMindMapNode,
+    val notes: List<CourseNoteItem> = emptyList(),
+) {
+    val progressPercent: Int
+        get() {
+            if (chapters.isEmpty()) return 0
+            return ((chapters.count { it.completed } * 100f) / chapters.size).toInt().coerceIn(0, 100)
+        }
+
+    val currentChapterTitle: String
+        get() = chapters.firstOrNull { !it.completed }?.title
+            ?: chapters.lastOrNull()?.title
+            ?: "尚未开始"
+
+    val pendingTodoCount: Int
+        get() = todos.count { !it.done }
+
+    val weakPointCount: Int
+        get() = knowledgePoints.count { it.mastery == KnowledgeMastery.WEAK || it.mastery == KnowledgeMastery.REVIEW }
+
+    val masteredPointCount: Int
+        get() = knowledgePoints.count { it.mastery == KnowledgeMastery.MASTERED }
+}
+
+object CourseSampleData {
+    fun initialCourses(): List<CourseHub> = listOf(
+        CourseHub(
+            id = "course-ds",
+            name = "数据结构",
+            teacher = "李教授",
+            room = "教二 304",
+            scheduleDay = 1,
+            startSlot = 6,
+            endSlot = 7,
+            timeRange = "14:00-15:40",
+            credit = "4.0 学分",
+            examCountdown = "距期末 24 天",
+            todos = listOf(
+                CourseTodoItem("ds-t1", "完成实验报告二（附时间复杂度分析）", "明天 23:59", false, "源自录音 [42:18]"),
+                CourseTodoItem("ds-t2", "手写红黑树左旋/右旋插入 3 例", "本周五", false, "随堂重点"),
+                CourseTodoItem("ds-t3", "整理二叉树遍历非递归模板", "已完成", true, "手动添加"),
+            ),
+            knowledgePoints = listOf(
+                CourseKnowledgePoint("ds-k1", "红黑树 5 条性质", "根黑、叶黑、红子必黑、黑高一致。", KnowledgeMastery.LEARNING, 3),
+                CourseKnowledgePoint("ds-k2", "插入失衡与双旋调整", "区分叔节点红/黑两种情况，LL/RR/LR/RL。", KnowledgeMastery.WEAK, 3),
+                CourseKnowledgePoint("ds-k3", "AVL 树平衡因子", "左右子树高度差绝对值 ≤ 1。", KnowledgeMastery.MASTERED, 2),
+                CourseKnowledgePoint("ds-k4", "Dijkstra 单源最短路径", "贪心松弛，要求边权非负，堆优化 O(E log V)。", KnowledgeMastery.REVIEW, 3),
+                CourseKnowledgePoint("ds-k5", "哈希表链地址法", "装填因子与平均查找长度分析。", KnowledgeMastery.MASTERED, 2),
+            ),
+            chapters = listOf(
+                CourseChapterItem("ds-c1", "第 1 章 绪论与复杂度分析", true, 4),
+                CourseChapterItem("ds-c2", "第 2 章 线性表、栈与队列", true, 5),
+                CourseChapterItem("ds-c3", "第 3 章 二叉树与遍历", true, 6),
+                CourseChapterItem("ds-c4", "第 4 章 平衡树与红黑树", false, 5),
+                CourseChapterItem("ds-c5", "第 5 章 图论与最短路径", false, 6),
+                CourseChapterItem("ds-c6", "第 6 章 查找与排序", false, 5),
+            ),
+            mindMap = CourseMindMapNode(
+                id = "ds-m0",
+                title = "数据结构核心体系",
+                mastery = KnowledgeMastery.LEARNING,
+                children = listOf(
+                    CourseMindMapNode(
+                        id = "ds-m1",
+                        title = "树与平衡结构",
+                        mastery = KnowledgeMastery.LEARNING,
+                        children = listOf(
+                            CourseMindMapNode("ds-m1a", "BST 二叉搜索树", KnowledgeMastery.MASTERED),
+                            CourseMindMapNode("ds-m1b", "AVL 严格平衡树", KnowledgeMastery.MASTERED),
+                            CourseMindMapNode("ds-m1c", "红黑树插入与旋转", KnowledgeMastery.WEAK),
+                        ),
+                    ),
+                    CourseMindMapNode(
+                        id = "ds-m2",
+                        title = "图算法",
+                        mastery = KnowledgeMastery.REVIEW,
+                        children = listOf(
+                            CourseMindMapNode("ds-m2a", "BFS / DFS 遍历", KnowledgeMastery.MASTERED),
+                            CourseMindMapNode("ds-m2b", "Dijkstra 最短路径", KnowledgeMastery.REVIEW),
+                            CourseMindMapNode("ds-m2c", "拓扑排序", KnowledgeMastery.LEARNING),
+                        ),
+                    ),
+                    CourseMindMapNode(
+                        id = "ds-m3",
+                        title = "查找与散列",
+                        mastery = KnowledgeMastery.MASTERED,
+                        children = listOf(
+                            CourseMindMapNode("ds-m3a", "二分查找边界", KnowledgeMastery.MASTERED),
+                            CourseMindMapNode("ds-m3b", "哈希冲突处理", KnowledgeMastery.MASTERED),
+                        ),
+                    ),
+                ),
+            ),
+            notes = listOf(
+                CourseNoteItem("ds-n1", "红黑树变色口诀", "新插节点默认为红；叔红变色上溢，叔黑旋转再变色。", "12月25日"),
+            ),
+        ),
+        CourseHub(
+            id = "course-math",
+            name = "高等数学 A",
+            teacher = "王副教授",
+            room = "理教 108",
+            scheduleDay = 2,
+            startSlot = 3,
+            endSlot = 4,
+            timeRange = "10:00-11:40",
+            credit = "5.0 学分",
+            examCountdown = "距期末 21 天",
+            todos = listOf(
+                CourseTodoItem("m-t1", "重做拉格朗日中值定理证明 2 题", "今晚 21:00", false, "复习提醒"),
+                CourseTodoItem("m-t2", "完成课后习题 3.2 单数题", "本周六", false, "课堂布置"),
+            ),
+            knowledgePoints = listOf(
+                CourseKnowledgePoint("m-k1", "拉格朗日中值定理", "闭连续开可导，f'(ξ) = [f(b)-f(a)]/(b-a)。", KnowledgeMastery.WEAK, 3),
+                CourseKnowledgePoint("m-k2", "柯西中值定理", "双函数变化率之比，洛必达法则证明核心。", KnowledgeMastery.REVIEW, 3),
+                CourseKnowledgePoint("m-k3", "洛必达法则", "0/0 或 ∞/∞ 未定式，注意使用前提。", KnowledgeMastery.LEARNING, 3),
+                CourseKnowledgePoint("m-k4", "罗尔定理辅助函数构造", "常见凑导数与积分因子法。", KnowledgeMastery.MASTERED, 2),
+            ),
+            chapters = listOf(
+                CourseChapterItem("m-c1", "第 1 章 函数与极限", true, 5),
+                CourseChapterItem("m-c2", "第 2 章 导数与微分", true, 6),
+                CourseChapterItem("m-c3", "第 3 章 微分中值定理与导数应用", false, 5),
+                CourseChapterItem("m-c4", "第 4 章 不定积分", false, 4),
+                CourseChapterItem("m-c5", "第 5 章 定积分及应用", false, 5),
+            ),
+            mindMap = CourseMindMapNode(
+                id = "m-m0",
+                title = "微分中值定理链",
+                mastery = KnowledgeMastery.REVIEW,
+                children = listOf(
+                    CourseMindMapNode(
+                        id = "m-m1",
+                        title = "三大中值定理",
+                        mastery = KnowledgeMastery.REVIEW,
+                        children = listOf(
+                            CourseMindMapNode("m-m1a", "罗尔定理（特例）", KnowledgeMastery.MASTERED),
+                            CourseMindMapNode("m-m1b", "拉格朗日中值定理", KnowledgeMastery.WEAK),
+                            CourseMindMapNode("m-m1c", "柯西中值定理（推广）", KnowledgeMastery.REVIEW),
+                        ),
+                    ),
+                    CourseMindMapNode(
+                        id = "m-m2",
+                        title = "求极限与展开",
+                        mastery = KnowledgeMastery.LEARNING,
+                        children = listOf(
+                            CourseMindMapNode("m-m2a", "洛必达法则", KnowledgeMastery.LEARNING),
+                            CourseMindMapNode("m-m2b", "泰勒展开公式", KnowledgeMastery.LEARNING),
+                        ),
+                    ),
+                ),
+            ),
+            notes = listOf(
+                CourseNoteItem("m-n1", "辅助函数技巧", "看到 f'(x) + f(x)g'(x) 优先想到乘以 e^{g(x)}。", "12月24日"),
+            ),
+        ),
+        CourseHub(
+            id = "course-net",
+            name = "计算机网络",
+            teacher = "赵老师",
+            room = "计科楼 201",
+            scheduleDay = 3,
+            startSlot = 1,
+            endSlot = 2,
+            timeRange = "08:00-09:40",
+            credit = "3.0 学分",
+            examCountdown = "距期末 28 天",
+            todos = listOf(
+                CourseTodoItem("n-t1", "用 Wireshark 抓一次 TCP 三次握手", "下周一", false, "实验任务"),
+            ),
+            knowledgePoints = listOf(
+                CourseKnowledgePoint("n-k1", "TCP 慢启动与拥塞避免", "cwnd < ssthresh 指数增长，超过后线性加 1。", KnowledgeMastery.LEARNING, 3),
+                CourseKnowledgePoint("n-k2", "快重传与快恢复", "收到 3 个冗余 ACK 立即重传。", KnowledgeMastery.REVIEW, 2),
+                CourseKnowledgePoint("n-k3", "HTTP/1.1 与 HTTP/2 区别", "多路复用、头部压缩与队头阻塞。", KnowledgeMastery.MASTERED, 2),
+            ),
+            chapters = listOf(
+                CourseChapterItem("n-c1", "第 1 章 体系结构与分层", true, 4),
+                CourseChapterItem("n-c2", "第 2 章 物理层与数据链路层", true, 4),
+                CourseChapterItem("n-c3", "第 3 章 网络层与路由协议", true, 5),
+                CourseChapterItem("n-c4", "第 4 章 传输层与 TCP 拥塞控制", false, 5),
+                CourseChapterItem("n-c5", "第 5 章 应用层协议", false, 4),
+            ),
+            mindMap = CourseMindMapNode(
+                id = "n-m0",
+                title = "TCP/IP 协议栈",
+                mastery = KnowledgeMastery.LEARNING,
+                children = listOf(
+                    CourseMindMapNode(
+                        id = "n-m1",
+                        title = "传输层 TCP",
+                        mastery = KnowledgeMastery.LEARNING,
+                        children = listOf(
+                            CourseMindMapNode("n-m1a", "三次握手 / 四次挥手", KnowledgeMastery.MASTERED),
+                            CourseMindMapNode("n-m1b", "拥塞控制四阶段", KnowledgeMastery.LEARNING),
+                            CourseMindMapNode("n-m1c", "流量控制滑动窗口", KnowledgeMastery.REVIEW),
+                        ),
+                    ),
+                    CourseMindMapNode(
+                        id = "n-m2",
+                        title = "网络层 IP",
+                        mastery = KnowledgeMastery.MASTERED,
+                        children = listOf(
+                            CourseMindMapNode("n-m2a", "CIDR 与子网划分", KnowledgeMastery.MASTERED),
+                            CourseMindMapNode("n-m2b", "OSPF / BGP 路由", KnowledgeMastery.LEARNING),
+                        ),
+                    ),
+                ),
+            ),
+            notes = listOf(
+                CourseNoteItem("n-n1", "拥塞窗口区分", "ssthresh 在超时发生时设为 cwnd/2，cwnd 归 1。", "12月22日"),
+            ),
+        ),
+        CourseHub(
+            id = "course-os",
+            name = "操作系统",
+            teacher = "陈教授",
+            room = "教一 412",
+            scheduleDay = 4,
+            startSlot = 6,
+            endSlot = 7,
+            timeRange = "14:00-15:40",
+            credit = "3.5 学分",
+            examCountdown = "距期末 30 天",
+            todos = listOf(
+                CourseTodoItem("os-t1", "预习银行家算法与死锁避免", "周四课前", false, "课前预习"),
+            ),
+            knowledgePoints = listOf(
+                CourseKnowledgePoint("os-k1", "死锁产生的四个必要条件", "互斥、占有并等待、非抢占、循环等待。", KnowledgeMastery.LEARNING, 3),
+                CourseKnowledgePoint("os-k2", "进程与线程切换开销", "线程共享地址空间，无需切换页表。", KnowledgeMastery.MASTERED, 3),
+            ),
+            chapters = listOf(
+                CourseChapterItem("os-c1", "第 1 章 操作系统导论", true, 3),
+                CourseChapterItem("os-c2", "第 2 章 进程管理与调度", true, 5),
+                CourseChapterItem("os-c3", "第 3 章 同步互斥与死锁", false, 5),
+                CourseChapterItem("os-c4", "第 4 章 内存管理与虚拟内存", false, 5),
+            ),
+            mindMap = CourseMindMapNode(
+                id = "os-m0",
+                title = "操作系统核心",
+                mastery = KnowledgeMastery.LEARNING,
+                children = listOf(
+                    CourseMindMapNode("os-m1", "进程与线程调度", KnowledgeMastery.MASTERED),
+                    CourseMindMapNode("os-m2", "死锁检测与避免", KnowledgeMastery.LEARNING),
+                    CourseMindMapNode("os-m3", "虚拟页式存储", KnowledgeMastery.REVIEW),
+                ),
+            ),
+        ),
+    )
+}

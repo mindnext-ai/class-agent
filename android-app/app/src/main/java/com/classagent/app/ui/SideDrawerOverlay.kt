@@ -186,19 +186,26 @@ fun GlassSideDrawerContent(
                         inkColor = inkColor,
                     ) { onSelectTab(0); onDismiss() }
                     DrawerNavRow(
-                        icon = if (selectedTab == 1) TablerIcons.FolderFilled else TablerIcons.Folder,
-                        label = "课堂档案",
+                        icon = TablerIcons.Clock,
+                        label = "课程表",
                         active = selectedTab == 1,
                         activePill = activePill,
                         inkColor = inkColor,
                     ) { onSelectTab(1); onDismiss() }
                     DrawerNavRow(
-                        icon = if (selectedTab == 2) TablerIcons.UserFilled else TablerIcons.User,
-                        label = "灵魂与记忆",
+                        icon = TablerIcons.Book,
+                        label = "课程",
                         active = selectedTab == 2,
                         activePill = activePill,
                         inkColor = inkColor,
                     ) { onSelectTab(2); onDismiss() }
+                    DrawerNavRow(
+                        icon = if (selectedTab == 3) TablerIcons.UserFilled else TablerIcons.User,
+                        label = "灵魂与记忆",
+                        active = selectedTab == 3,
+                        activePill = activePill,
+                        inkColor = inkColor,
+                    ) { onSelectTab(3); onDismiss() }
 
                     Spacer(Modifier.height(24.dp))
 
@@ -252,7 +259,7 @@ fun GlassSideDrawerContent(
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(surfaceControl)
-                        .clickable { onSelectTab(2); onDismiss() },
+                        .clickable { onSelectTab(3); onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(TablerIcons.Settings, contentDescription = "设置", tint = inkColor, modifier = Modifier.size(22.dp))

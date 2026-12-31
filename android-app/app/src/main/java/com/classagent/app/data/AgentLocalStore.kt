@@ -6,6 +6,14 @@ import com.classagent.app.ui.AgentSampleData
 import com.classagent.app.ui.AgentSoulConfig
 import com.classagent.app.ui.AgentSoulEngine
 import com.classagent.app.ui.ClassArchiveItem
+import com.classagent.app.ui.CourseChapterItem
+import com.classagent.app.ui.CourseHub
+import com.classagent.app.ui.CourseKnowledgePoint
+import com.classagent.app.ui.CourseMindMapNode
+import com.classagent.app.ui.CourseNoteItem
+import com.classagent.app.ui.CourseSampleData
+import com.classagent.app.ui.CourseTodoItem
+import com.classagent.app.ui.KnowledgeMastery
 import com.classagent.app.ui.MemoryItem
 import com.classagent.app.ui.MemoryType
 import com.classagent.app.ui.QuizOption
@@ -27,6 +35,7 @@ data class PersistedAgentState(
     val backendBaseUrl: String,
     val courses: List<CourseScheduleItem> = emptyList(),
     val wrongQuestions: List<WrongQuestionItem> = emptyList(),
+    val courseHubs: List<CourseHub> = CourseSampleData.initialCourses(),
 )
 
 /**
@@ -148,6 +157,36 @@ object AgentLocalStore {
                 }
             }.filter { it.prompt.isNotBlank() }
 
+            val courseHubs = buildList {
+                val arr = json.optJSONArray("courseHubs") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val name = o.optString("name", "").trim()
+                    if (name.isEmpty()) continue
+                    add(
+                        CourseHub(
+                            id = o.optString("id", "course-$i"),
+                            name = name,
+                            teacher = o.optString("teacher", "任课教师"),
+                            room = o.optString("room", ""),
+                            scheduleDay = o.optInt("scheduleDay", 1).coerceIn(1, 7),
+                            startSlot = o.optInt("startSlot", 1).coerceIn(1, 10),
+                            endSlot = o.optInt("endSlot", 2).coerceIn(1, 10),
+                            timeRange = o.optString("timeRange", "08:00-09:40"),
+                            credit = o.optString("credit", "2.0 学分"),
+                            semester = o.optString("semester", "2026 秋"),
+                            examCountdown = o.optString("examCountdown", ""),
+                            todos = parseTodos(o.optJSONArray("todos")),
+                            knowledgePoints = parseKnowledgePoints(o.optJSONArray("knowledgePoints")),
+                            chapters = parseChapters(o.optJSONArray("chapters")),
+                            mindMap = o.optJSONObject("mindMap")?.let { parseMindMapNode(it) }
+                                ?: CourseMindMapNode("mm-$i", "$name 知识框架"),
+                            notes = parseNotes(o.optJSONArray("notes")),
+                        ),
+                    )
+                }
+            }
+
             PersistedAgentState(
                 soul = soul,
                 memories = if (memories.isEmpty()) AgentSoulEngine.initialMemories() else memories,
@@ -164,6 +203,7 @@ object AgentLocalStore {
                     },
                 courses = courses,
                 wrongQuestions = wrongQuestions,
+                courseHubs = if (courseHubs.isEmpty()) CourseSampleData.initialCourses() else courseHubs,
             )
         }.getOrElse { defaults() }
     }
@@ -279,11 +319,194 @@ object AgentLocalStore {
                         }
                     },
                 )
+                put(
+                    "courseHubs",
+                    JSONArray().apply {
+                        state.courseHubs.forEach { c ->
+                            put(
+                                JSONObject().apply {
+                                    put("id", c.id)
+                                    put("name", c.name)
+                                    put("teacher", c.teacher)
+                                    put("room", c.room)
+                                    put("scheduleDay", c.scheduleDay)
+                                    put("startSlot", c.startSlot)
+                                    put("endSlot", c.endSlot)
+                                    put("timeRange", c.timeRange)
+                                    put("credit", c.credit)
+                                    put("semester", c.semester)
+                                    put("examCountdown", c.examCountdown)
+                                    put("todos", encodeTodos(c.todos))
+                                    put("knowledgePoints", encodeKnowledgePoints(c.knowledgePoints))
+                                    put("chapters", encodeChapters(c.chapters))
+                                    put("mindMap", encodeMindMapNode(c.mindMap))
+                                    put("notes", encodeNotes(c.notes))
+                                },
+                            )
+                        }
+                    },
+                )
             }
             val tmp = File(context.filesDir, "$FILE_NAME.tmp")
             val target = File(context.filesDir, FILE_NAME)
             tmp.writeText(root.toString(), Charsets.UTF_8)
             tmp.renameTo(target)
+        }
+    }
+
+    private fun parseTodos(arr: JSONArray?): List<CourseTodoItem> = buildList {
+        if (arr == null) return@buildList
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val title = o.optString("title", "").trim()
+            if (title.isEmpty()) continue
+            add(
+                CourseTodoItem(
+                    id = o.optString("id", "todo-$i"),
+                    title = title,
+                    dueLabel = o.optString("dueLabel", "待定"),
+                    done = o.optBoolean("done", false),
+                    sourceHint = o.optString("sourceHint", "手动添加"),
+                ),
+            )
+        }
+    }
+
+    private fun encodeTodos(items: List<CourseTodoItem>): JSONArray = JSONArray().apply {
+        items.forEach { t ->
+            put(
+                JSONObject().apply {
+                    put("id", t.id)
+                    put("title", t.title)
+                    put("dueLabel", t.dueLabel)
+                    put("done", t.done)
+                    put("sourceHint", t.sourceHint)
+                },
+            )
+        }
+    }
+
+    private fun parseKnowledgePoints(arr: JSONArray?): List<CourseKnowledgePoint> = buildList {
+        if (arr == null) return@buildList
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val title = o.optString("title", "").trim()
+            if (title.isEmpty()) continue
+            val mastery = KnowledgeMastery.entries.firstOrNull { it.name == o.optString("mastery") }
+                ?: KnowledgeMastery.LEARNING
+            add(
+                CourseKnowledgePoint(
+                    id = o.optString("id", "kp-$i"),
+                    title = title,
+                    summary = o.optString("summary", ""),
+                    mastery = mastery,
+                    importance = o.optInt("importance", 2).coerceIn(1, 3),
+                ),
+            )
+        }
+    }
+
+    private fun encodeKnowledgePoints(items: List<CourseKnowledgePoint>): JSONArray = JSONArray().apply {
+        items.forEach { k ->
+            put(
+                JSONObject().apply {
+                    put("id", k.id)
+                    put("title", k.title)
+                    put("summary", k.summary)
+                    put("mastery", k.mastery.name)
+                    put("importance", k.importance)
+                },
+            )
+        }
+    }
+
+    private fun parseChapters(arr: JSONArray?): List<CourseChapterItem> = buildList {
+        if (arr == null) return@buildList
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val title = o.optString("title", "").trim()
+            if (title.isEmpty()) continue
+            add(
+                CourseChapterItem(
+                    id = o.optString("id", "ch-$i"),
+                    title = title,
+                    completed = o.optBoolean("completed", false),
+                    keyPointsCount = o.optInt("keyPointsCount", 3),
+                ),
+            )
+        }
+    }
+
+    private fun encodeChapters(items: List<CourseChapterItem>): JSONArray = JSONArray().apply {
+        items.forEach { ch ->
+            put(
+                JSONObject().apply {
+                    put("id", ch.id)
+                    put("title", ch.title)
+                    put("completed", ch.completed)
+                    put("keyPointsCount", ch.keyPointsCount)
+                },
+            )
+        }
+    }
+
+    private fun parseMindMapNode(o: JSONObject): CourseMindMapNode {
+        val mastery = KnowledgeMastery.entries.firstOrNull { it.name == o.optString("mastery") }
+            ?: KnowledgeMastery.LEARNING
+        val children = buildList {
+            val arr = o.optJSONArray("children") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                val c = arr.optJSONObject(i) ?: continue
+                add(parseMindMapNode(c))
+            }
+        }
+        return CourseMindMapNode(
+            id = o.optString("id", "mm-${System.nanoTime()}"),
+            title = o.optString("title", "节点"),
+            mastery = mastery,
+            children = children,
+        )
+    }
+
+    private fun encodeMindMapNode(node: CourseMindMapNode): JSONObject = JSONObject().apply {
+        put("id", node.id)
+        put("title", node.title)
+        put("mastery", node.mastery.name)
+        put(
+            "children",
+            JSONArray().apply {
+                node.children.forEach { put(encodeMindMapNode(it)) }
+            },
+        )
+    }
+
+    private fun parseNotes(arr: JSONArray?): List<CourseNoteItem> = buildList {
+        if (arr == null) return@buildList
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val title = o.optString("title", "").trim()
+            if (title.isEmpty()) continue
+            add(
+                CourseNoteItem(
+                    id = o.optString("id", "note-$i"),
+                    title = title,
+                    content = o.optString("content", ""),
+                    dateLabel = o.optString("dateLabel", "今天"),
+                ),
+            )
+        }
+    }
+
+    private fun encodeNotes(items: List<CourseNoteItem>): JSONArray = JSONArray().apply {
+        items.forEach { n ->
+            put(
+                JSONObject().apply {
+                    put("id", n.id)
+                    put("title", n.title)
+                    put("content", n.content)
+                    put("dateLabel", n.dateLabel)
+                },
+            )
         }
     }
 
@@ -297,5 +520,6 @@ object AgentLocalStore {
         dismissedCount = 1,
         studyModeEnabled = false,
         backendBaseUrl = ClassAgentApiClient.DEFAULT_BASE_URL,
+        courseHubs = CourseSampleData.initialCourses(),
     )
 }

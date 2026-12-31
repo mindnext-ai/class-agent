@@ -132,7 +132,7 @@ fun ClassAgentComposeApp(
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=对话, 1=课堂档案, 2=我的
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=对话, 1=课程表, 2=课程, 3=我的
     val systemDark = isSystemInDarkTheme()
     var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
     val darkTheme = darkThemeOverride ?: systemDark
@@ -166,6 +166,8 @@ fun ClassAgentComposeApp(
 
     val initialState = remember { AgentLocalStore.load(context) }
     val courses = remember { mutableStateListOf<CourseScheduleItem>().apply { addAll(initialState.courses) } }
+    val courseHubs = remember { mutableStateListOf<CourseHub>().apply { addAll(initialState.courseHubs) } }
+    var selectedCourseHubId by remember { mutableStateOf<String?>(null) }
     val wrongQuestions = remember { mutableStateListOf<WrongQuestionItem>().apply { addAll(initialState.wrongQuestions) } }
     val feed = remember {
         mutableStateListOf<ChatEntry>().apply {
@@ -263,6 +265,7 @@ fun ClassAgentComposeApp(
         memories.toList(),
         archives.toList(),
         courses.toList(),
+        courseHubs.toList(),
         wrongQuestions.toList(),
         actionLogs.toList(),
         acceptedCount,
@@ -285,6 +288,7 @@ fun ClassAgentComposeApp(
                 backendBaseUrl = backendBaseUrl,
                 courses = courses.toList(),
                 wrongQuestions = wrongQuestions.toList(),
+                courseHubs = courseHubs.toList(),
             ),
         )
     }
@@ -632,7 +636,7 @@ fun ClassAgentComposeApp(
         val idx = feed.indexOfFirst { it.id == entry.id }
         if (idx < 0) return
         when (action.id) {
-            "open_archives" -> selectedTab = 1
+            "open_archives" -> selectedTab = 2
             "add_calendar" -> {
                 acceptedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已写入日历（可撤销）", canUndo = true)
@@ -1034,11 +1038,65 @@ fun ClassAgentComposeApp(
                     }
                 }
 
-                1 -> ArchivesTab(
-                    archives = archives,
-                    courses = courses,
-                    wrongQuestions = wrongQuestions,
+                1 -> ScheduleTabView(
+                    courseHubs = courseHubs,
+                    importedCourses = courses,
+                    tokens = tokens,
+                    darkTheme = darkTheme,
+                    topPadding = statusTop + 24.dp,
+                    bottomPadding = navBottom + 104.dp,
                     onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
+                    onOpenCourse = { course ->
+                        selectedCourseHubId = course.id
+                        selectedTab = 2
+                    },
+                )
+
+                2 -> CoursesTabView(
+                    courseHubs = courseHubs,
+                    selectedCourseId = selectedCourseHubId,
+                    onSelectCourse = { selectedCourseHubId = it },
+                    onUpdateCourse = { updated ->
+                        val idx = courseHubs.indexOfFirst { it.id == updated.id }
+                        if (idx >= 0) courseHubs[idx] = updated
+                    },
+                    onAddCourse = { name, teacher, room, day ->
+                        val timeRange = when (day) {
+                            1, 4 -> "14:00-15:40"
+                            2 -> "10:00-11:40"
+                            else -> "08:00-09:40"
+                        }
+                        val slotPair = when (day) {
+                            1, 4 -> 6 to 7
+                            2 -> 3 to 4
+                            else -> 1 to 2
+                        }
+                        val created = CourseHub(
+                            id = "course-${System.currentTimeMillis()}",
+                            name = name,
+                            teacher = teacher,
+                            room = room,
+                            scheduleDay = day,
+                            startSlot = slotPair.first,
+                            endSlot = slotPair.second,
+                            timeRange = timeRange,
+                            credit = "3.0 学分",
+                            chapters = listOf(
+                                CourseChapterItem("ch-${System.currentTimeMillis()}-1", "第 1 章 绪论与基础", false, 3),
+                                CourseChapterItem("ch-${System.currentTimeMillis()}-2", "第 2 章 核心概念", false, 4),
+                            ),
+                            mindMap = CourseMindMapNode(
+                                id = "mm-${System.currentTimeMillis()}",
+                                title = "$name 知识体系",
+                                mastery = KnowledgeMastery.LEARNING,
+                            ),
+                        )
+                        courseHubs.add(0, created)
+                        selectedCourseHubId = created.id
+                        topToastMessage = "已创建课程《$name》"
+                    },
+                    archives = archives,
+                    wrongQuestions = wrongQuestions,
                     onOpenArchive = { selectedArchiveDetail = it },
                     onRetryWrongQuestions = {
                         if (wrongQuestions.isNotEmpty()) {
@@ -1061,10 +1119,16 @@ fun ClassAgentComposeApp(
                         selectedTab = 0
                         sendUserMessage("生成本周学习周报")
                     },
+                    onAskAi = { prompt, feynman ->
+                        if (feynman) {
+                            feynmanModeEnabled = true
+                            studyModeEnabled = false
+                        }
+                        selectedTab = 0
+                        sendUserMessage(prompt)
+                    },
+                    tokens = tokens,
                     darkTheme = darkTheme,
-                    inkColor = inkColor,
-                    subInkColor = subInkColor,
-                    accentColor = accentColor,
                     topPadding = statusTop + 24.dp,
                     bottomPadding = navBottom + 104.dp,
                 )
@@ -1413,7 +1477,7 @@ fun ClassAgentComposeApp(
                 selectedColor = accentColor,
                 onClick = {
                     showModeMenu = false
-                    selectedTab = 2
+                    selectedTab = 3
                 },
             )
         }
@@ -1521,8 +1585,8 @@ fun ClassAgentComposeApp(
                 )
             }
 
-            val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Folder, TablerIcons.User)
-            val tabLabels = remember { listOf("对话", "课堂档案", "我的") }
+            val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Clock, TablerIcons.Book, TablerIcons.User)
+            val tabLabels = remember { listOf("对话", "课程表", "课程", "我的") }
 
             if (!imeVisible) {
                 val baseDensity = LocalDensity.current

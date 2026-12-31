@@ -1,0 +1,1256 @@
+package com.classagent.app.ui
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val COURSE_WEEKDAYS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+/**
+ * Upgraded Tab 2: 课程 (evolves the former 课堂档案 into a multi-course learning hub).
+ * List view -> tap any course -> rich Course Detail Hub with:
+ *   1. 进度 (学到哪里 + chapter checklist)
+ *   2. 待办 (per-course tasks, add/toggle/delete)
+ *   3. 知识点 (mastery filter, cycle status, AI 拆解, add)
+ *   4. 思维导图 (interactive expandable/collapsible tree)
+ *   5. 档案与笔记 (linked recording archives + quick notes + AI quiz/feynman)
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun CoursesTabView(
+    courseHubs: List<CourseHub>,
+    selectedCourseId: String?,
+    onSelectCourse: (String?) -> Unit,
+    onUpdateCourse: (CourseHub) -> Unit,
+    onAddCourse: (name: String, teacher: String, room: String, day: Int) -> Unit,
+    archives: List<ClassArchiveItem>,
+    wrongQuestions: List<WrongQuestionItem>,
+    onOpenArchive: (ClassArchiveItem) -> Unit,
+    onRetryWrongQuestions: () -> Unit,
+    onGenerateWeeklyReport: () -> Unit,
+    onAskAi: (prompt: String, feynman: Boolean) -> Unit,
+    tokens: DesignColorTokens,
+    darkTheme: Boolean,
+    topPadding: Dp,
+    bottomPadding: Dp,
+) {
+    val selectedCourse = remember(courseHubs, selectedCourseId) {
+        courseHubs.firstOrNull { it.id == selectedCourseId }
+    }
+
+    if (selectedCourse != null) {
+        CourseDetailView(
+            course = selectedCourse,
+            archives = archives.filter {
+                it.courseName.equals(selectedCourse.name, ignoreCase = true) ||
+                    it.courseName.contains(selectedCourse.name) ||
+                    selectedCourse.name.contains(it.courseName)
+            },
+            onBack = { onSelectCourse(null) },
+            onUpdateCourse = onUpdateCourse,
+            onOpenArchive = onOpenArchive,
+            onAskAi = onAskAi,
+            tokens = tokens,
+            darkTheme = darkTheme,
+            topPadding = topPadding,
+            bottomPadding = bottomPadding,
+        )
+        return
+    }
+
+    var showAddForm by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newTeacher by remember { mutableStateOf("") }
+    var newRoom by remember { mutableStateOf("") }
+    var newDay by remember { mutableIntStateOf(1) }
+
+    val totalPendingTodos = courseHubs.sumOf { it.pendingTodoCount }
+    val totalWeakPoints = courseHubs.sumOf { it.weakPointCount }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = topPadding + 42.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Header + Add course button
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("课程", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text(
+                        "${courseHubs.size} 门在修 · $totalPendingTodos 项待办 · $totalWeakPoints 个待巩固知识点",
+                        fontSize = 12.5.sp,
+                        color = tokens.textSecondary,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(DesignRadii.pill))
+                        .background(tokens.accent)
+                        .clickable { showAddForm = !showAddForm }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(
+                            if (showAddForm) TablerIcons.X else TablerIcons.Plus,
+                            contentDescription = "新建课程",
+                            tint = tokens.onAccent,
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Text(
+                            if (showAddForm) "收起" else "新建课程",
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.onAccent,
+                        )
+                    }
+                }
+            }
+
+            // Inline Add Course Card (zero native Android popup)
+            AnimatedVisibility(visible = showAddForm) {
+                ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("添加新课程", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        StyledInlineInput(newName, { newName = it }, "课程名称（如：概率论与数理统计）", tokens)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Box(Modifier.weight(1f)) {
+                                StyledInlineInput(newTeacher, { newTeacher = it }, "任课教师（选填）", tokens)
+                            }
+                            Box(Modifier.weight(1f)) {
+                                StyledInlineInput(newRoom, { newRoom = it }, "教室（选填）", tokens)
+                            }
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            COURSE_WEEKDAYS.forEachIndexed { idx, label ->
+                                val dayNum = idx + 1
+                                val active = newDay == dayNum
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(DesignRadii.pill))
+                                        .background(if (active) tokens.accent else tokens.surfaceElevated)
+                                        .clickable { newDay = dayNum }
+                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 12.sp,
+                                        color = if (active) tokens.onAccent else tokens.textSecondary,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(DesignRadii.control))
+                                .background(if (newName.isNotBlank()) tokens.accent else tokens.surfaceElevated)
+                                .clickable(enabled = newName.isNotBlank()) {
+                                    onAddCourse(newName.trim(), newTeacher.trim().ifBlank { "任课教师" }, newRoom.trim(), newDay)
+                                    newName = ""
+                                    newTeacher = ""
+                                    newRoom = ""
+                                    showAddForm = false
+                                }
+                                .padding(vertical = 11.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "创建并加入课程列表",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (newName.isNotBlank()) tokens.onAccent else tokens.textTertiary,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Quick Review Tools Strip (preserved from ArchivesTab)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ContentSurfaceCard(
+                    tokens = tokens,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onRetryWrongQuestions() },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(TablerIcons.Book, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(18.dp))
+                        Column {
+                            Text("错题本重练", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                            Text("待重练 ${wrongQuestions.size} 道", fontSize = 11.5.sp, color = tokens.textSecondary)
+                        }
+                    }
+                }
+                ContentSurfaceCard(
+                    tokens = tokens,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { onGenerateWeeklyReport() },
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(TablerIcons.ChartLine, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(18.dp))
+                        Column {
+                            Text("学习周报", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                            Text("一键生成复盘", fontSize = 11.5.sp, color = tokens.textSecondary)
+                        }
+                    }
+                }
+            }
+
+            // Course Hub Cards
+            Text(
+                "在修课程（点进查看待办 / 知识点 / 进度 / 思维导图）",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.textSecondary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+
+            courseHubs.forEach { course ->
+                val relatedArchives = archives.count {
+                    it.courseName.contains(course.name) || course.name.contains(it.courseName)
+                }
+                ContentSurfaceCard(
+                    tokens = tokens,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectCourse(course.id) },
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    course.name,
+                                    fontSize = 16.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.textPrimary,
+                                )
+                                Text(
+                                    "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange}",
+                                    fontSize = 12.sp,
+                                    color = tokens.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (course.examCountdown.isNotBlank()) {
+                                MetaPill(course.examCountdown, tokens, highlight = false)
+                            }
+                        }
+
+                        // Progress ("学到哪里")
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "学到：${course.currentChapterTitle}",
+                                    fontSize = 12.5.sp,
+                                    color = tokens.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "${course.progressPercent}%",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.accent,
+                                )
+                            }
+                            CourseProgressBar(percent = course.progressPercent, tokens = tokens)
+                        }
+
+                        // Multi-feature stat pills
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            MetaPill("待办 ${course.pendingTodoCount}", tokens, highlight = course.pendingTodoCount > 0)
+                            MetaPill("知识点 ${course.knowledgePoints.size}", tokens, highlight = false)
+                            if (course.weakPointCount > 0) {
+                                MetaPill("待巩固 ${course.weakPointCount}", tokens, highlight = true)
+                            }
+                            MetaPill("导图节点 ${countMindMapNodes(course.mindMap)}", tokens, highlight = false)
+                            if (relatedArchives > 0) {
+                                MetaPill("录音 $relatedArchives 节", tokens, highlight = false)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Recent Classroom Recording Archives (preserved from former ArchivesTab)
+            Text(
+                "最近课堂录音档案",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.textSecondary,
+                modifier = Modifier.padding(top = 6.dp),
+            )
+            if (archives.isEmpty()) {
+                ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 22.dp, horizontal = 16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("暂无录音档案，回到「对话」页点「录音」开始记录。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                    }
+                }
+            } else {
+                archives.forEach { item ->
+                    ContentSurfaceCard(
+                        tokens = tokens,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onOpenArchive(item) },
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(item.courseName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.accent)
+                                Text(item.topic, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                                Text(
+                                    "${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个时间轴标记",
+                                    fontSize = 12.sp,
+                                    color = tokens.textSecondary,
+                                )
+                            }
+                            if (item.hasPendingTodo) {
+                                MetaPill("待办", tokens, highlight = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CourseDetailView(
+    course: CourseHub,
+    archives: List<ClassArchiveItem>,
+    onBack: () -> Unit,
+    onUpdateCourse: (CourseHub) -> Unit,
+    onOpenArchive: (ClassArchiveItem) -> Unit,
+    onAskAi: (prompt: String, feynman: Boolean) -> Unit,
+    tokens: DesignColorTokens,
+    darkTheme: Boolean,
+    topPadding: Dp,
+    bottomPadding: Dp,
+) {
+    // 0=进度, 1=待办, 2=知识点, 3=思维导图, 4=档案与笔记
+    var subTab by remember(course.id) { mutableIntStateOf(0) }
+    val subTabs = remember { listOf("进度", "待办", "知识点", "思维导图", "档案与笔记") }
+
+    // Sub-tab local input states
+    var todoDraft by remember { mutableStateOf("") }
+    var todoDueDraft by remember { mutableStateOf("本周") }
+    var kpTitleDraft by remember { mutableStateOf("") }
+    var kpSummaryDraft by remember { mutableStateOf("") }
+    var kpFilter by remember { mutableStateOf<KnowledgeMastery?>(null) }
+    var noteTitleDraft by remember { mutableStateOf("") }
+    var noteContentDraft by remember { mutableStateOf("") }
+    val collapsedNodes = remember(course.id) { mutableStateMapOf<String, Boolean>() }
+
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(top = topPadding + 42.dp, bottom = bottomPadding),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            // Back bar + Ask AI
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = DesignTouchTargets.minTouch)
+                        .clip(RoundedCornerShape(DesignRadii.pill))
+                        .background(tokens.surfaceElevated)
+                        .border(0.6.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+                        .clickable { onBack() }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("← 返回课程", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .heightIn(min = DesignTouchTargets.minTouch)
+                        .clip(RoundedCornerShape(DesignRadii.pill))
+                        .background(tokens.accent)
+                        .clickable { onAskAi("帮我梳理《${course.name}》当前学到的「${course.currentChapterTitle}」核心重点和易错点", false) }
+                        .padding(horizontal = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Icon(TablerIcons.Sparkles, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(15.dp))
+                        Text("问小研", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                    }
+                }
+            }
+
+            // Hero Summary Card
+            ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(course.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                            Text(
+                                "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${course.credit}",
+                                fontSize = 12.5.sp,
+                                color = tokens.textSecondary,
+                            )
+                            Text(
+                                "${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange} · ${course.semester}",
+                                fontSize = 12.sp,
+                                color = tokens.textTertiary,
+                            )
+                        }
+                        if (course.examCountdown.isNotBlank()) {
+                            MetaPill(course.examCountdown, tokens, highlight = true)
+                        }
+                    }
+
+                    // Progress indicator
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                "学到：${course.currentChapterTitle}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = tokens.textPrimary,
+                            )
+                            Text(
+                                "${course.progressPercent}%（${course.chapters.count { it.completed }}/${course.chapters.size} 章）",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.accent,
+                            )
+                        }
+                        CourseProgressBar(course.progressPercent, tokens)
+                    }
+
+                    // Quick AI study buttons
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        QuickAiChip("随堂小测", tokens) {
+                            onAskAi("请围绕《${course.name}》的「${course.currentChapterTitle}」出 3 道选择题考考我", false)
+                        }
+                        QuickAiChip("费曼自测", tokens) {
+                            onAskAi("请用费曼教学法引导我复述《${course.name}》的「${course.currentChapterTitle}」", true)
+                        }
+                        QuickAiChip("复习薄弱点", tokens) {
+                            val weak = course.knowledgePoints
+                                .filter { it.mastery == KnowledgeMastery.WEAK || it.mastery == KnowledgeMastery.REVIEW }
+                                .joinToString("、") { it.title }
+                                .ifBlank { course.currentChapterTitle }
+                            onAskAi("帮我重点复习《${course.name}》这些薄弱知识点：$weak", false)
+                        }
+                    }
+                }
+            }
+
+            // Segmented Sub-Tab Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                subTabs.forEachIndexed { idx, label ->
+                    val active = subTab == idx
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(if (active) tokens.accent else tokens.surfaceElevated)
+                            .border(0.6.dp, if (active) tokens.accent else tokens.border, RoundedCornerShape(DesignRadii.pill))
+                            .clickable { subTab = idx }
+                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                    ) {
+                        Text(
+                            text = when (idx) {
+                                1 -> "$label (${course.pendingTodoCount})"
+                                2 -> "$label (${course.knowledgePoints.size})"
+                                else -> label
+                            },
+                            fontSize = 12.5.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) tokens.onAccent else tokens.textPrimary,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+
+            when (subTab) {
+                // 1. 进度（学到哪里）
+                0 -> {
+                    ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("章节进度（勾选即可自动更新「学到哪里」）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                            course.chapters.forEach { ch ->
+                                val isCurrent = !ch.completed && ch.id == course.chapters.firstOrNull { !it.completed }?.id
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(
+                                            if (isCurrent) tokens.accent.copy(alpha = if (darkTheme) 0.18f else 0.10f)
+                                            else Color.Transparent,
+                                        )
+                                        .clickable {
+                                            val updated = course.chapters.map {
+                                                if (it.id == ch.id) it.copy(completed = !it.completed) else it
+                                            }
+                                            onUpdateCourse(course.copy(chapters = updated))
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(if (ch.completed) tokens.accent else Color.Transparent)
+                                            .border(1.4.dp, if (ch.completed) tokens.accent else tokens.textTertiary, CircleShape),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (ch.completed) {
+                                            Icon(TablerIcons.Check, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(13.dp))
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            ch.title,
+                                            fontSize = 14.sp,
+                                            fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (ch.completed) tokens.textTertiary else tokens.textPrimary,
+                                            textDecoration = if (ch.completed) TextDecoration.LineThrough else TextDecoration.None,
+                                        )
+                                        Text(
+                                            if (isCurrent) "当前正在学习 · 约 ${ch.keyPointsCount} 个核心知识点" else "约 ${ch.keyPointsCount} 个知识点",
+                                            fontSize = 11.5.sp,
+                                            color = if (isCurrent) tokens.accent else tokens.textTertiary,
+                                        )
+                                    }
+                                    if (isCurrent) {
+                                        MetaPill("当前", tokens, highlight = true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. 待办
+                1 -> {
+                    ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text("新增课程待办", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                            StyledInlineInput(todoDraft, { todoDraft = it }, "例如：整理第三章习题证明过程", tokens)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) {
+                                    StyledInlineInput(todoDueDraft, { todoDueDraft = it }, "截止时间", tokens)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .heightIn(min = DesignTouchTargets.minTouch)
+                                        .clip(RoundedCornerShape(DesignRadii.control))
+                                        .background(if (todoDraft.isNotBlank()) tokens.accent else tokens.surfaceElevated)
+                                        .clickable(enabled = todoDraft.isNotBlank()) {
+                                            val newTodo = CourseTodoItem(
+                                                id = "todo-${System.currentTimeMillis()}",
+                                                title = todoDraft.trim(),
+                                                dueLabel = todoDueDraft.trim().ifBlank { "待定" },
+                                                done = false,
+                                                sourceHint = "手动添加",
+                                            )
+                                            onUpdateCourse(course.copy(todos = listOf(newTodo) + course.todos))
+                                            todoDraft = ""
+                                        }
+                                        .padding(horizontal = 16.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "添加",
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (todoDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (course.todos.isEmpty()) {
+                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                Text("暂无待办事项，保持得很好！", fontSize = 13.sp, color = tokens.textSecondary)
+                            }
+                        }
+                    } else {
+                        course.todos.forEach { todo ->
+                            ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .clip(CircleShape)
+                                            .background(if (todo.done) tokens.success else Color.Transparent)
+                                            .border(1.4.dp, if (todo.done) tokens.success else tokens.textTertiary, CircleShape)
+                                            .clickable {
+                                                val updated = course.todos.map {
+                                                    if (it.id == todo.id) it.copy(done = !it.done) else it
+                                                }
+                                                onUpdateCourse(course.copy(todos = updated))
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (todo.done) {
+                                            Icon(TablerIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            todo.title,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (todo.done) tokens.textTertiary else tokens.textPrimary,
+                                            textDecoration = if (todo.done) TextDecoration.LineThrough else TextDecoration.None,
+                                        )
+                                        Text(
+                                            "${todo.dueLabel} · ${todo.sourceHint}",
+                                            fontSize = 11.5.sp,
+                                            color = tokens.textSecondary,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(DesignTouchTargets.minTouch)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                onUpdateCourse(course.copy(todos = course.todos.filterNot { it.id == todo.id }))
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            TablerIcons.Trash,
+                                            contentDescription = "删除待办",
+                                            tint = tokens.textTertiary,
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 3. 知识点
+                2 -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChipPill("全部 (${course.knowledgePoints.size})", kpFilter == null, tokens) { kpFilter = null }
+                        KnowledgeMastery.entries.forEach { m ->
+                            val cnt = course.knowledgePoints.count { it.mastery == m }
+                            FilterChipPill("${m.label} ($cnt)", kpFilter == m, tokens) { kpFilter = m }
+                        }
+                    }
+
+                    val shownKps = remember(course.knowledgePoints, kpFilter) {
+                        if (kpFilter == null) course.knowledgePoints else course.knowledgePoints.filter { it.mastery == kpFilter }
+                    }
+                    shownKps.forEach { kp ->
+                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        kp.title,
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tokens.textPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    MasteryBadge(kp.mastery, tokens) {
+                                        val updated = course.knowledgePoints.map {
+                                            if (it.id == kp.id) it.copy(mastery = it.mastery.next()) else it
+                                        }
+                                        onUpdateCourse(course.copy(knowledgePoints = updated))
+                                    }
+                                }
+                                if (kp.summary.isNotBlank()) {
+                                    Text(kp.summary, fontSize = 13.sp, color = tokens.textSecondary, lineHeight = 19.sp)
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = when (kp.importance) {
+                                            3 -> "高频考点 · 点击右上标签切换掌握度"
+                                            2 -> "重点 · 点击右上标签切换掌握度"
+                                            else -> "了解 · 点击右上标签切换掌握度"
+                                        },
+                                        fontSize = 11.5.sp,
+                                        color = tokens.textTertiary,
+                                    )
+                                    Text(
+                                        "AI 拆解 →",
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tokens.accent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                onAskAi("请详细拆解《${course.name}》里的知识点「${kp.title}」，并配一道例题", false)
+                                            }
+                                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Add new knowledge point
+                    ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("添加知识点", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                            StyledInlineInput(kpTitleDraft, { kpTitleDraft = it }, "知识点名称（如：B+ 树范围查询）", tokens)
+                            StyledInlineInput(kpSummaryDraft, { kpSummaryDraft = it }, "一句话总结或公式（选填）", tokens)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = DesignTouchTargets.minTouch)
+                                    .clip(RoundedCornerShape(DesignRadii.control))
+                                    .background(if (kpTitleDraft.isNotBlank()) tokens.accent else tokens.surfaceElevated)
+                                    .clickable(enabled = kpTitleDraft.isNotBlank()) {
+                                        val added = CourseKnowledgePoint(
+                                            id = "kp-${System.currentTimeMillis()}",
+                                            title = kpTitleDraft.trim(),
+                                            summary = kpSummaryDraft.trim(),
+                                            mastery = KnowledgeMastery.LEARNING,
+                                            importance = 2,
+                                        )
+                                        onUpdateCourse(course.copy(knowledgePoints = listOf(added) + course.knowledgePoints))
+                                        kpTitleDraft = ""
+                                        kpSummaryDraft = ""
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "保存知识点",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (kpTitleDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 4. 思维导图（可交互折叠树）
+                3 -> {
+                    ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column {
+                                    Text("课程思维导图", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                                    Text("点击任意分支展开或收起，点击节点向小研提问", fontSize = 11.5.sp, color = tokens.textSecondary)
+                                }
+                                Text(
+                                    "在对话生成",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tokens.accent,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(DesignRadii.pill))
+                                        .background(tokens.surfaceElevated)
+                                        .clickable {
+                                            onAskAi("请用层级结构画出《${course.name}》的知识思维导图", false)
+                                        }
+                                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                                )
+                            }
+
+                            MindMapTreeNodeView(
+                                node = course.mindMap,
+                                depth = 0,
+                                collapsedNodes = collapsedNodes,
+                                tokens = tokens,
+                                onToggle = { id -> collapsedNodes[id] = !(collapsedNodes[id] ?: false) },
+                                onAskNode = { title ->
+                                    onAskAi("请结合《${course.name}》讲解思维导图节点「$title」", false)
+                                },
+                            )
+                        }
+                    }
+                }
+
+                // 5. 档案与笔记
+                else -> {
+                    Text("课堂笔记", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                    course.notes.forEach { note ->
+                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(note.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                                    Text(note.dateLabel, fontSize = 11.5.sp, color = tokens.textTertiary)
+                                }
+                                Text(note.content, fontSize = 13.sp, color = tokens.textSecondary, lineHeight = 19.sp)
+                            }
+                        }
+                    }
+
+                    ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text("新增课堂笔记", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                            StyledInlineInput(noteTitleDraft, { noteTitleDraft = it }, "笔记标题", tokens)
+                            StyledInlineInput(noteContentDraft, { noteContentDraft = it }, "记录公式、口诀或老师补充内容", tokens)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = DesignTouchTargets.minTouch)
+                                    .clip(RoundedCornerShape(DesignRadii.control))
+                                    .background(if (noteTitleDraft.isNotBlank()) tokens.accent else tokens.surfaceElevated)
+                                    .clickable(enabled = noteTitleDraft.isNotBlank()) {
+                                        val added = CourseNoteItem(
+                                            id = "note-${System.currentTimeMillis()}",
+                                            title = noteTitleDraft.trim(),
+                                            content = noteContentDraft.trim(),
+                                            dateLabel = "刚刚",
+                                        )
+                                        onUpdateCourse(course.copy(notes = listOf(added) + course.notes))
+                                        noteTitleDraft = ""
+                                        noteContentDraft = ""
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "保存笔记",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (noteTitleDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
+                                )
+                            }
+                        }
+                    }
+
+                    Text("关联录音档案（${archives.size}）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                    if (archives.isEmpty()) {
+                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
+                                Text("暂无关联该课程的录音档案。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                            }
+                        }
+                    } else {
+                        archives.forEach { item ->
+                            ContentSurfaceCard(
+                                tokens = tokens,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenArchive(item) },
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(14.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(item.topic, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                                        Text("${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记", fontSize = 12.sp, color = tokens.textSecondary)
+                                    }
+                                    if (item.hasPendingTodo) {
+                                        MetaPill("待办", tokens, highlight = true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MindMapTreeNodeView(
+    node: CourseMindMapNode,
+    depth: Int,
+    collapsedNodes: Map<String, Boolean>,
+    tokens: DesignColorTokens,
+    onToggle: (String) -> Unit,
+    onAskNode: (String) -> Unit,
+) {
+    val isCollapsed = collapsedNodes[node.id] ?: false
+    val hasChildren = node.children.isNotEmpty()
+    val dotColor = masteryColor(node.mastery, tokens)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = (depth * 18).dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (depth > 0) {
+                Box(
+                    modifier = Modifier
+                        .width(12.dp)
+                        .height(1.2.dp)
+                        .background(tokens.border),
+                )
+                Spacer(Modifier.width(4.dp))
+            }
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (depth == 0) tokens.accent.copy(alpha = 0.14f) else tokens.surfaceElevated)
+                    .border(0.6.dp, tokens.border, RoundedCornerShape(10.dp))
+                    .clickable {
+                        if (hasChildren) onToggle(node.id) else onAskNode(node.title)
+                    }
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+                Text(
+                    text = node.title,
+                    fontSize = if (depth == 0) 14.sp else 13.sp,
+                    fontWeight = if (depth <= 1) FontWeight.SemiBold else FontWeight.Medium,
+                    color = tokens.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                if (hasChildren) {
+                    Text(
+                        text = if (isCollapsed) "+${node.children.size}" else "−",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = tokens.textSecondary,
+                    )
+                } else {
+                    Text(
+                        text = "问",
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tokens.accent,
+                        modifier = Modifier.clickable { onAskNode(node.title) },
+                    )
+                }
+            }
+        }
+        if (hasChildren && !isCollapsed) {
+            node.children.forEach { child ->
+                MindMapTreeNodeView(
+                    node = child,
+                    depth = depth + 1,
+                    collapsedNodes = collapsedNodes,
+                    tokens = tokens,
+                    onToggle = onToggle,
+                    onAskNode = onAskNode,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CourseProgressBar(percent: Int, tokens: DesignColorTokens) {
+    val clamped = (percent / 100f).coerceIn(0f, 1f)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(6.dp)
+            .clip(RoundedCornerShape(DesignRadii.pill))
+            .background(tokens.border.copy(alpha = 0.65f)),
+    ) {
+        if (clamped > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(DesignRadii.pill))
+                    .background(tokens.accent),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetaPill(text: String, tokens: DesignColorTokens, highlight: Boolean) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(DesignRadii.pill))
+            .background(if (highlight) tokens.accent.copy(alpha = 0.14f) else tokens.surfaceElevated)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+    ) {
+        Text(
+            text = text,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = if (highlight) tokens.accent else tokens.textSecondary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun FilterChipPill(label: String, selected: Boolean, tokens: DesignColorTokens, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(DesignRadii.pill))
+            .background(if (selected) tokens.accent else tokens.surfaceElevated)
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+    ) {
+        Text(
+            label,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) tokens.onAccent else tokens.textSecondary,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun QuickAiChip(label: String, tokens: DesignColorTokens, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(DesignRadii.pill))
+            .background(tokens.surfaceElevated)
+            .border(0.6.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+    }
+}
+
+@Composable
+private fun MasteryBadge(mastery: KnowledgeMastery, tokens: DesignColorTokens, onClick: () -> Unit) {
+    val color = masteryColor(mastery, tokens)
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(DesignRadii.pill))
+            .background(color.copy(alpha = 0.14f))
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+    ) {
+        Text(mastery.label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color)
+    }
+}
+
+@Composable
+private fun StyledInlineInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    tokens: DesignColorTokens,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(tokens.surfaceElevated)
+            .border(0.6.dp, tokens.border, RoundedCornerShape(12.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        if (value.isEmpty()) {
+            Text(placeholder, fontSize = 13.sp, color = tokens.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(fontSize = 13.5.sp, color = tokens.textPrimary),
+            cursorBrush = SolidColor(tokens.accent),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+private fun masteryColor(mastery: KnowledgeMastery, tokens: DesignColorTokens): Color = when (mastery) {
+    KnowledgeMastery.MASTERED -> tokens.success
+    KnowledgeMastery.LEARNING -> tokens.accent
+    KnowledgeMastery.REVIEW -> Color(0xFFD97706)
+    KnowledgeMastery.WEAK -> tokens.danger
+}
+
+private fun countMindMapNodes(node: CourseMindMapNode): Int =
+    1 + node.children.sumOf { countMindMapNodes(it) }

@@ -67,9 +67,28 @@ private fun currentDayIndex1Based(): Int {
     }
 }
 
+private fun currentMinutesOfDay(): Int {
+    val cal = Calendar.getInstance()
+    return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+}
+
+private fun parseTimeRangeMinutes(range: String): Pair<Int, Int>? {
+    val parts = range.split("-")
+    if (parts.size != 2) return null
+    fun toMin(s: String): Int? {
+        val hm = s.trim().split(":")
+        if (hm.size != 2) return null
+        val h = hm[0].toIntOrNull() ?: return null
+        val m = hm[1].toIntOrNull() ?: return null
+        return h * 60 + m
+    }
+    val start = toMin(parts[0]) ?: return null
+    val end = toMin(parts[1]) ?: return null
+    return start to end
+}
+
 /**
- * Basic clean weekly timetable view (Tab 1: 课程表).
- * Follows the calm Muse cool-slate palette & DesignTokens solid surface layering.
+ * Basic clean weekly timetable view (Tab 1: 课程表) with live "上课中" highlight & one-tap recording.
  */
 @Composable
 fun ScheduleTabView(
@@ -81,8 +100,29 @@ fun ScheduleTabView(
     bottomPadding: Dp,
     onImportIcs: () -> Unit,
     onOpenCourse: (CourseHub) -> Unit,
+    onStartCourseRecording: (CourseHub) -> Unit = {},
 ) {
     val todayDay = remember { currentDayIndex1Based() }
+    val nowMinutes = remember { currentMinutesOfDay() }
+    val ongoingCourse = remember(courseHubs, todayDay, nowMinutes) {
+        courseHubs.firstOrNull { c ->
+            if (c.scheduleDay != todayDay) return@firstOrNull false
+            val range = parseTimeRangeMinutes(c.timeRange) ?: return@firstOrNull false
+            nowMinutes in range.first..range.second
+        }
+    }
+    val nextCourse = remember(courseHubs, todayDay, nowMinutes, ongoingCourse) {
+        if (ongoingCourse != null) null
+        else {
+            courseHubs
+                .filter { c ->
+                    val range = parseTimeRangeMinutes(c.timeRange)
+                    c.scheduleDay == todayDay && range != null && range.first > nowMinutes
+                }
+                .minByOrNull { parseTimeRangeMinutes(it.timeRange)?.first ?: Int.MAX_VALUE }
+                ?: courseHubs.firstOrNull()
+        }
+    }
     var selectedDay by remember { mutableIntStateOf(0) } // 0 = 周视图, 1..7 = 单日
     val dayCourses = remember(courseHubs, selectedDay) {
         if (selectedDay == 0) courseHubs else courseHubs.filter { it.scheduleDay == selectedDay }
@@ -126,6 +166,59 @@ fun ScheduleTabView(
                         .padding(horizontal = 14.dp, vertical = 10.dp),
                 ) {
                     Text("导入 .ics", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                }
+            }
+
+            // Live "正在上课" / upcoming course banner with one-tap course-scoped recording
+            val bannerCourse = ongoingCourse ?: nextCourse
+            if (bannerCourse != null) {
+                val isLive = ongoingCourse != null
+                ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(if (isLive) tokens.success.copy(alpha = if (darkTheme) 0.14f else 0.08f) else Color.Transparent)
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = if (isLive) "正在上课 · ${bannerCourse.timeRange}" else "下一节课程 · ${WEEKDAYS.getOrElse(bannerCourse.scheduleDay - 1) { "周一" }} ${bannerCourse.timeRange}",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isLive) tokens.success else tokens.accent,
+                            )
+                            Text(
+                                text = "《${bannerCourse.name}》${if (bannerCourse.room.isNotBlank()) " · ${bannerCourse.room}" else ""}",
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.textPrimary,
+                            )
+                            Text(
+                                text = "录音将自动归档到此课程并同步 RAG 索引",
+                                fontSize = 11.5.sp,
+                                color = tokens.textSecondary,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                .background(if (isLive) tokens.success else tokens.accent)
+                                .clickable { onStartCourseRecording(bannerCourse) }
+                                .padding(horizontal = 13.dp, vertical = 9.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Icon(TablerIcons.Microphone, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+                                Text(
+                                    if (isLive) "本课录音" else "开始录音",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = Color.White,
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

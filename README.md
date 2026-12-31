@@ -8,6 +8,20 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续四）· 落地 6 项高频体验升级（课表联动录音 / `Paraformer-zh` 快捷语音 / 导图画布 / 聚焦胶囊 / 重试 / 一键存入课程）
+
+- **课表联动「正在上课」与一键录音 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 实时匹配当前星期与时间段，高亮「正在上课 / 下一节课程」横幅并提供一键「本课录音」；点击自动聚焦对应课程、跳转对话页并启动录音，转写结果自动同步至 Hybrid RAG。
+- **长按快捷语音统一切换为 `Paraformer-zh` ([QuickVoiceRecorder.kt](android-app/app/src/main/java/com/classagent/app/asr/QuickVoiceRecorder.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 新增 16kHz 单声道 PCM 轻量录音器，长按输入框切换聆听/结束并自动走「有端侧模型走本地、精简版走云端 `/api/v1/asr/offline/transcribe`」，替代系统默认语音识别。
+- **思维导图升级 ([CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
+  - 新增「大纲树 / 缩放画布」双视图切换（支持双指缩放、单指拖拽平移与重置视角）、「全部展开 / 全部收起」及「导出导图（Markdown 分享）」。
+- **对话体验闭环 ([AgentModels.kt](android-app/app/src/main/java/com/classagent/app/ui/AgentModels.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 输入框上方新增可关闭的 `聚焦：《课程名》 ×` 胶囊；
+  - 流式输出增加透明阶段提示（`正在检索课程资料…` → `已参考出处 · 生成中`），弱网兜底时气泡展示「重试」按钮；
+  - AI 回复新增「存入课程」入口，弹出 `PrismalGlassModalDialog` 一键存为目标课程的**笔记 / 知识点 / 待办**并自动入库 RAG。
+- **构建与测试**：`assembleSlimDebug testSlimDebugUnitTest` 全部通过（**36s**）。
+
 ### 2026-12-31（续三）· 激活云端 `BAAI/bge-m3` 真·向量混合检索与相似度阈值调优
 
 - **双供应商实测对比（仅本地测速，密钥仅存于服务器 `.env`，绝不入库）**：

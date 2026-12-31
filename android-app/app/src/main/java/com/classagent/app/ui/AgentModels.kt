@@ -33,6 +33,7 @@ sealed interface ChatEntry {
         val citationLabel: String? = null,
         val suggestedMemory: String? = null,
         val memorySaved: Boolean = false,
+        val failedRetryPrompt: String? = null,
     ) : ChatEntry
 
     data class ProactiveCard(

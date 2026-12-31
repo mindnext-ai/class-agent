@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,8 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -896,8 +902,16 @@ private fun CourseDetailView(
                     }
                 }
 
-                // 4. 思维导图（可交互折叠树）
+                // 4. 思维导图（大纲树 + 可缩放拖拽画布 + 全部展开/收起 + 导出）
                 3 -> {
+                    val localCtx = LocalContext.current
+                    var canvasMode by remember(course.id) { mutableStateOf(false) }
+                    var mapScale by remember(course.id) { mutableFloatStateOf(1f) }
+                    var mapOffset by remember(course.id) { mutableStateOf(Offset.Zero) }
+                    val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+                        mapScale = (mapScale * zoomChange).coerceIn(0.6f, 2.2f)
+                        mapOffset += panChange
+                    }
                     ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
                         Column(
                             modifier = Modifier
@@ -912,10 +926,14 @@ private fun CourseDetailView(
                             ) {
                                 Column {
                                     Text("课程思维导图", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
-                                    Text("点击任意分支展开或收起，点击节点向小研提问", fontSize = 11.5.sp, color = tokens.textSecondary)
+                                    Text(
+                                        if (canvasMode) "双指缩放 / 单指拖拽画布 · 点击节点向小研提问" else "点击分支展开或收起，点击节点向小研提问",
+                                        fontSize = 11.5.sp,
+                                        color = tokens.textSecondary,
+                                    )
                                 }
                                 Text(
-                                    "在对话生成",
+                                    "对话生成",
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     color = tokens.accent,
@@ -929,16 +947,84 @@ private fun CourseDetailView(
                                 )
                             }
 
-                            MindMapTreeNodeView(
-                                node = course.mindMap,
-                                depth = 0,
-                                collapsedNodes = collapsedNodes,
-                                tokens = tokens,
-                                onToggle = { id -> collapsedNodes[id] = !(collapsedNodes[id] ?: false) },
-                                onAskNode = { title ->
-                                    onAskAi("请结合《${course.name}》讲解思维导图节点「$title」", false)
-                                },
-                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                FilterChipPill("大纲树", !canvasMode, tokens) { canvasMode = false }
+                                FilterChipPill("缩放画布", canvasMode, tokens) { canvasMode = true }
+                                if (!canvasMode) {
+                                    FilterChipPill("全部展开", false, tokens) { collapsedNodes.clear() }
+                                    FilterChipPill("全部收起", false, tokens) {
+                                        fun collapseAll(n: CourseMindMapNode) {
+                                            if (n.children.isNotEmpty() && n.id != course.mindMap.id) {
+                                                collapsedNodes[n.id] = true
+                                            }
+                                            n.children.forEach { collapseAll(it) }
+                                        }
+                                        collapseAll(course.mindMap)
+                                    }
+                                } else {
+                                    FilterChipPill("重置视角", false, tokens) {
+                                        mapScale = 1f
+                                        mapOffset = Offset.Zero
+                                    }
+                                }
+                                FilterChipPill("导出导图", false, tokens) {
+                                    val md = buildString {
+                                        fun dump(n: CourseMindMapNode, depth: Int) {
+                                            appendLine("${"  ".repeat(depth)}- ${n.title}（${n.mastery.label}）")
+                                            n.children.forEach { dump(it, depth + 1) }
+                                        }
+                                        dump(course.mindMap, 0)
+                                    }
+                                    AttachmentAndExportHelpers.shareMarkdown(localCtx, "${course.name} 思维导图", md)
+                                }
+                            }
+
+                            if (!canvasMode) {
+                                MindMapTreeNodeView(
+                                    node = course.mindMap,
+                                    depth = 0,
+                                    collapsedNodes = collapsedNodes,
+                                    tokens = tokens,
+                                    onToggle = { id -> collapsedNodes[id] = !(collapsedNodes[id] ?: false) },
+                                    onAskNode = { title ->
+                                        onAskAi("请结合《${course.name}》讲解思维导图节点「$title」", false)
+                                    },
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(340.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (darkTheme) Color.White.copy(alpha = 0.03f) else Color.Black.copy(alpha = 0.025f))
+                                        .border(0.6.dp, tokens.border, RoundedCornerShape(14.dp))
+                                        .transformable(state = transformState)
+                                        .padding(12.dp),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .horizontalScroll(rememberScrollState())
+                                            .graphicsLayer(
+                                                scaleX = mapScale,
+                                                scaleY = mapScale,
+                                                translationX = mapOffset.x,
+                                                translationY = mapOffset.y,
+                                            ),
+                                    ) {
+                                        HorizontalMindMapNodeView(
+                                            node = course.mindMap,
+                                            tokens = tokens,
+                                            onAskNode = { title ->
+                                                onAskAi("请结合《${course.name}》讲解思维导图节点「$title」", false)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1254,3 +1340,59 @@ private fun masteryColor(mastery: KnowledgeMastery, tokens: DesignColorTokens): 
 
 private fun countMindMapNodes(node: CourseMindMapNode): Int =
     1 + node.children.sumOf { countMindMapNodes(it) }
+
+@Composable
+private fun HorizontalMindMapNodeView(
+    node: CourseMindMapNode,
+    tokens: DesignColorTokens,
+    onAskNode: (String) -> Unit,
+) {
+    val dotColor = masteryColor(node.mastery, tokens)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(tokens.surfaceElevated)
+                .border(0.8.dp, dotColor.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                .clickable { onAskNode(node.title) }
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Text(
+                node.title,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = tokens.textPrimary,
+                maxLines = 1,
+            )
+        }
+        if (node.children.isNotEmpty()) {
+            Box(
+                modifier = Modifier
+                    .width(16.dp)
+                    .height(1.2.dp)
+                    .background(tokens.border),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                node.children.forEach { child ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .width(10.dp)
+                                .height(1.2.dp)
+                                .background(tokens.border),
+                        )
+                        HorizontalMindMapNodeView(child, tokens, onAskNode)
+                    }
+                }
+            }
+        }
+    }
+}

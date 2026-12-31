@@ -1,7 +1,10 @@
 package com.classagent.app.ui
 
 import android.app.Activity
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import android.content.res.Configuration
 import android.provider.Settings
 import android.speech.RecognizerIntent
@@ -88,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.asr.OfflineZhAsrEngine
+import com.classagent.app.asr.QuickVoiceRecorder
 import com.classagent.app.data.AgentLocalStore
 import com.classagent.app.data.BackendHealth
 import com.classagent.app.data.ChatHistoryItem
@@ -169,6 +173,19 @@ fun ClassAgentComposeApp(
     val courses = remember { mutableStateListOf<CourseScheduleItem>().apply { addAll(initialState.courses) } }
     val courseHubs = remember { mutableStateListOf<CourseHub>().apply { addAll(initialState.courseHubs) } }
     var selectedCourseHubId by remember { mutableStateOf<String?>(null) }
+    var saveToCourseEntry by remember { mutableStateOf<ChatEntry.AgentText?>(null) }
+    var saveTargetKind by remember { mutableStateOf("note") } // "note" | "kp" | "todo"
+    val quickVoiceRecorder = remember { QuickVoiceRecorder(context) }
+    var isQuickVoiceRecording by remember { mutableStateOf(false) }
+    val micPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            topToastMessage = "已授予麦克风权限，可长按输入框语音提问"
+        } else {
+            topToastMessage = "需要麦克风权限才能使用语音提问"
+        }
+    }
     val wrongQuestions = remember { mutableStateListOf<WrongQuestionItem>().apply { addAll(initialState.wrongQuestions) } }
     val feed = remember {
         mutableStateListOf<ChatEntry>().apply {
@@ -590,16 +607,28 @@ fun ClassAgentComposeApp(
 
         val replyId = "a-${System.currentTimeMillis()}"
         var accumulated = ""
-        var timeLabel = "正在思考……"
+        var timeLabel = "正在检索课程资料…"
         var citationLabel: String? = null
         var receivedAny = false
         var receivedQuizCard = false
         feed.add(ChatEntry.AgentText(replyId, "▍", timeLabel, null, suggestedMemory = candidateMem))
 
-        fun updateReply(displayText: String, label: String = timeLabel, citation: String? = citationLabel) {
+        fun updateReply(
+            displayText: String,
+            label: String = timeLabel,
+            citation: String? = citationLabel,
+            retryPrompt: String? = null,
+        ) {
             val idx = feed.indexOfFirst { it.id == replyId }
             if (idx >= 0) {
-                feed[idx] = ChatEntry.AgentText(replyId, displayText, label, citation, suggestedMemory = candidateMem)
+                feed[idx] = ChatEntry.AgentText(
+                    id = replyId,
+                    text = displayText,
+                    timeLabel = label,
+                    citationLabel = citation,
+                    suggestedMemory = candidateMem,
+                    failedRetryPrompt = retryPrompt,
+                )
             }
         }
 
@@ -623,11 +652,16 @@ fun ClassAgentComposeApp(
                     when (event) {
                         is ChatStreamEvent.Meta -> {
                             val isCloud = event.provider == "llm_strong" || event.provider == "llm_fast"
-                            timeLabel = if (isCloud) event.model else "后端联调"
                             citationLabel = event.citationLabel
+                            timeLabel = when {
+                                !event.citationLabel.isNullOrBlank() -> "已参考 ${event.citationLabel} · 生成中"
+                                isCloud -> event.model
+                                else -> "后端联调"
+                            }
                             if (isCloud) {
                                 backendHealth = BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${event.model}")
                             }
+                            if (!receivedAny) updateReply("▍")
                         }
                         is ChatStreamEvent.Delta -> {
                             receivedAny = true
@@ -665,9 +699,9 @@ fun ClassAgentComposeApp(
                 agentAvatarState = AgentAvatarState.IDLE
                 if (!receivedAny && !receivedQuizCard) {
                     val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
-                    timeLabel = "本地演示"
+                    timeLabel = "网络不太稳定 · 本地兜底"
                     citationLabel = citation
-                    updateReply(reply)
+                    updateReply(reply, retryPrompt = q)
                 } else if (accumulated.isNotEmpty()) {
                     updateReply(accumulated)
                 } else if (receivedQuizCard) {
@@ -730,12 +764,42 @@ fun ClassAgentComposeApp(
     }
 
     fun launchVoiceQuery() {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "说出你想问的问题……")
+        val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (!hasMic) {
+            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            topToastMessage = "请先授予麦克风权限后再长按语音提问"
+            return
         }
-        runCatching { voiceQueryLauncher.launch(intent) }
-            .onFailure { Toast.makeText(context, "当前设备未安装语音识别服务", Toast.LENGTH_SHORT).show() }
+        if (!isQuickVoiceRecording) {
+            if (quickVoiceRecorder.start()) {
+                isQuickVoiceRecording = true
+                agentAvatarState = AgentAvatarState.RECORDING
+                topToastMessage = "正在聆听（Paraformer-zh）· 再次长按结束"
+            } else {
+                topToastMessage = "麦克风初始化失败，请重试"
+            }
+        } else {
+            isQuickVoiceRecording = false
+            agentAvatarState = AgentAvatarState.THINKING
+            topToastMessage = "正在识别语音…"
+            scope.launch {
+                val pcmFile = quickVoiceRecorder.stopAndGetFile()
+                val recognized = if (pcmFile != null) {
+                    if (OfflineZhAsrEngine.isModelBundled(context)) {
+                        runCatching { OfflineZhAsrEngine.transcribePcmFile(context, pcmFile)?.text }.getOrNull()
+                    } else {
+                        runCatching { ClassAgentApiClient.transcribeOfflineAudio(pcmFile, baseUrl = backendBaseUrl)?.text }.getOrNull()
+                    }
+                } else null
+                agentAvatarState = AgentAvatarState.IDLE
+                if (!recognized.isNullOrBlank()) {
+                    inputText = if (inputText.isBlank()) recognized else "$inputText $recognized"
+                    topToastMessage = "已识别：${recognized.take(18)}"
+                } else {
+                    topToastMessage = "未检测到有效语音，请重试"
+                }
+            }
+        }
     }
 
     // Ensure in-app darkTheme toggle drives isSystemInDarkTheme() inside all PrismalAGSL components
@@ -924,6 +988,8 @@ fun ClassAgentComposeApp(
                                         onShare = {
                                             AttachmentAndExportHelpers.shareMarkdown(context, "${soul.agentName} · 学习笔记", entry.text)
                                         },
+                                        onSaveToCourse = { saveToCourseEntry = entry },
+                                        onRetry = { prompt -> sendUserMessage(prompt) },
                                     )
                                     entry.suggestedMemory?.let { memText ->
                                         AutoMemoryChip(
@@ -1095,6 +1161,12 @@ fun ClassAgentComposeApp(
                     onOpenCourse = { course ->
                         selectedCourseHubId = course.id
                         selectedTab = 2
+                    },
+                    onStartCourseRecording = { course ->
+                        selectedCourseHubId = course.id
+                        selectedTab = 0
+                        startRecordingFlow()
+                        topToastMessage = "已开始《${course.name}》随堂录音"
                     },
                 )
 
@@ -1546,6 +1618,38 @@ fun ClassAgentComposeApp(
                 .padding(bottom = imeBottomAnimated),
         ) {
             if (selectedTab == 0) {
+                val focusedCourseObj = courseHubs.firstOrNull { it.id == selectedCourseHubId }
+                if (focusedCourseObj != null) {
+                    Row(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 2.dp)
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
+                            .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(DesignRadii.pill))
+                            .padding(horizontal = 11.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(TablerIcons.Book, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
+                        Text(
+                            "聚焦：《${focusedCourseObj.name}》",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = inkColor,
+                        )
+                        Icon(
+                            TablerIcons.X,
+                            contentDescription = "取消聚焦",
+                            tint = subInkColor,
+                            modifier = Modifier
+                                .size(15.dp)
+                                .clickable {
+                                    selectedCourseHubId = null
+                                    topToastMessage = "已切回跨课程检索"
+                                },
+                        )
+                    }
+                }
                 pendingAttachment?.let { att ->
                     Row(
                         modifier = Modifier
@@ -1759,6 +1863,107 @@ fun ClassAgentComposeApp(
         }
 
         // Layer 4: In-app liquid-glass modal dialogs (replacing remaining native Android AlertDialogs)
+
+        PrismalGlassModalDialog(
+            visible = saveToCourseEntry != null,
+            backdrop = contentBackdrop,
+            darkTheme = darkTheme,
+            title = "存入课程",
+            inkColor = inkColor,
+            onDismissRequest = { saveToCourseEntry = null },
+            buttons = {
+                GlassDialogButton("取消", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    saveToCourseEntry = null
+                }
+            },
+        ) {
+            val targetEntry = saveToCourseEntry
+            if (targetEntry != null) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("note" to "存为笔记", "kp" to "存为知识点", "todo" to "存为待办").forEach { (kind, label) ->
+                        val active = saveTargetKind == kind
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                .background(if (active) accentColor else subInkColor.copy(alpha = 0.14f))
+                                .clickable { saveTargetKind = kind }
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                label,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) Color.White else inkColor,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                courseHubs.forEach { c ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                            .clickable {
+                                val cleanText = targetEntry.text.replace(Regex("[#*`]"), "").trim()
+                                val title = cleanText.lineSequence().firstOrNull()?.take(24)?.ifBlank { "AI 学习沉淀" } ?: "AI 学习沉淀"
+                                val idx = courseHubs.indexOfFirst { it.id == c.id }
+                                if (idx >= 0) {
+                                    val updated = when (saveTargetKind) {
+                                        "kp" -> c.copy(
+                                            knowledgePoints = listOf(
+                                                CourseKnowledgePoint(
+                                                    id = "kp-ai-${System.currentTimeMillis()}",
+                                                    title = title,
+                                                    summary = cleanText.take(180),
+                                                    mastery = KnowledgeMastery.LEARNING,
+                                                    importance = 2,
+                                                ),
+                                            ) + c.knowledgePoints,
+                                        )
+                                        "todo" -> c.copy(
+                                            todos = listOf(
+                                                CourseTodoItem(
+                                                    id = "todo-ai-${System.currentTimeMillis()}",
+                                                    title = title,
+                                                    dueLabel = "本周",
+                                                    done = false,
+                                                    sourceHint = "源自对话",
+                                                ),
+                                            ) + c.todos,
+                                        )
+                                        else -> c.copy(
+                                            notes = listOf(
+                                                CourseNoteItem(
+                                                    id = "note-ai-${System.currentTimeMillis()}",
+                                                    title = title,
+                                                    content = cleanText.take(600),
+                                                    dateLabel = "刚刚",
+                                                ),
+                                            ) + c.notes,
+                                        )
+                                    }
+                                    courseHubs[idx] = updated
+                                    val kindLabel = when (saveTargetKind) {
+                                        "kp" -> "知识点"
+                                        "todo" -> "待办"
+                                        else -> "笔记"
+                                    }
+                                    topToastMessage = "已存入《${c.name}》· $kindLabel"
+                                }
+                                saveToCourseEntry = null
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("《${c.name}》", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = inkColor)
+                        Text("选择", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                    }
+                }
+            }
+        }
 
         PrismalGlassModalDialog(
             visible = selectedArchiveDetail != null,
@@ -2048,6 +2253,8 @@ private fun AgentBubble(
     chromatic: Float,
     onUiNodeClick: ((String) -> Unit)? = null,
     onShare: (() -> Unit)? = null,
+    onSaveToCourse: (() -> Unit)? = null,
+    onRetry: ((String) -> Unit)? = null,
 ) {
     // Muse Screenshot 4 palette: soft neutral mist-gray AI bubble
     val bubbleBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFECEEF2)
@@ -2077,19 +2284,55 @@ private fun AgentBubble(
                     lineHeight = 22.sp,
                     onUiNodeClick = onUiNodeClick,
                 )
-                if (entry.citationLabel != null || (onShare != null && !entry.text.endsWith("▍") && entry.text.length > 18)) {
+                val isStreaming = entry.text.endsWith("▍")
+                if (isStreaming || entry.citationLabel != null || entry.failedRetryPrompt != null || (onShare != null && entry.text.length > 18)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        if (entry.citationLabel != null) {
+                        if (isStreaming) {
+                            Text(
+                                entry.timeLabel,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = accentColor,
+                            )
+                        } else if (entry.citationLabel != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Icon(TablerIcons.WaveSine, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
-                                Text("原文 [${entry.citationLabel}]", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                Text("出处 · ${entry.citationLabel}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
                             }
                         }
                         Spacer(Modifier.weight(1f))
-                        if (onShare != null && !entry.text.endsWith("▍") && entry.text.length > 18) {
+                        if (entry.failedRetryPrompt != null && onRetry != null) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(accentColor.copy(alpha = 0.14f))
+                                    .clickable { onRetry(entry.failedRetryPrompt) }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(TablerIcons.Refresh, contentDescription = "重试", tint = accentColor, modifier = Modifier.size(13.dp))
+                                Text("重试", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                            }
+                        }
+                        if (onSaveToCourse != null && !isStreaming && entry.text.length > 18) {
+                            Row(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onSaveToCourse() }
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(TablerIcons.BookmarkPlus, contentDescription = "存入课程", tint = accentColor, modifier = Modifier.size(13.dp))
+                                Text("存入课程", fontSize = 11.sp, color = accentColor)
+                            }
+                        }
+                        if (onShare != null && !isStreaming && entry.text.length > 18) {
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(999.dp))

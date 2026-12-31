@@ -2081,1014 +2081,282 @@ fun ClassAgentComposeApp(
         }
 
         // Layer 2: Top progressive Gaussian blur + floating 3-part Agent header (Tab 0)
-        EdgeProgressiveBlur(
-            backdrop = contentBackdrop,
-            height = statusTop + if (selectedTab == 0 && isRecording) 160.dp else if (selectedTab == 0) 120.dp else 22.dp,
-            edgeColor = bgColor,
-            isTop = true,
-            blurRadiusDp = 20.dp,
-            modifier = Modifier.align(Alignment.TopCenter),
+        ClassAgentTopHeader(
+            contentBackdrop = contentBackdrop,
+            scope = scope,
+            selectedTab = selectedTab,
+            statusTop = statusTop,
+            bgColor = bgColor,
+            darkTheme = darkTheme,
+            chromaticEnabled = chromaticEnabled,
+            chromatic = chromatic,
+            inkColor = inkColor,
+            subInkColor = subInkColor,
+            accentColor = accentColor,
+            soul = soul,
+            isRecording = isRecording,
+            agentAvatarState = agentAvatarState,
+            recordingSeconds = recordingSeconds,
+            studyModeEnabled = studyModeEnabled,
+            feynmanModeEnabled = feynmanModeEnabled,
+            isMuted = isMuted,
+            showModeMenu = showModeMenu,
+            modeMenuAnchorBounds = modeMenuAnchorBounds,
+            onModeMenuAnchorChanged = { modeMenuAnchorBounds = it },
+            onOpenSearch = { showSearchDialog = true },
+            onTapAvatar = { selectedTab = 2 },
+            onOpenModeMenu = { showModeMenu = true },
+            onDismissModeMenu = { showModeMenu = false },
+            onSelectMode = { study, feynman, toast ->
+                studyModeEnabled = study
+                feynmanModeEnabled = feynman
+                showModeMenu = false
+                topToastMessage = toast
+            },
+            onOpenSettings = { showSettingsOverlay = true },
+            onToggleMute = {
+                isMuted = !isMuted
+                topToastMessage = if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒"
+            },
+            onExpandLiveSheet = { showLiveSheet = true },
+            onMarkConfused = {
+                val stamp = formatDuration(recordingSeconds)
+                liveMarkers.add(0, "[$stamp] 没听懂 · 应用内")
+                feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「没听懂」，课后我会自动帮你挑出这段重点。", "刚刚", stamp))
+                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+            },
+            onMarkImportant = {
+                val stamp = formatDuration(recordingSeconds)
+                liveMarkers.add(0, "[$stamp] 重要 · 应用内")
+                feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「重要」，课后会优先归入重点清单。", "刚刚", stamp))
+                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+            },
+            onStopRecording = { stopRecordingFlow() },
         )
 
-        if (selectedTab == 0) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .statusBarsPadding(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                ) {
-                    // Left: circular liquid-glass Search button
-                    PrismalGlassSurface(
-                        backdrop = contentBackdrop,
-                        onClick = { showSearchDialog = true },
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .size(44.dp),
-                        shape = { PrismalRoundedRectangle(22.dp) },
-                        blurRadius = 10.dp,
-                        tint = if (darkTheme) Color(0xFF363739) else Color.White,
-                        tintAlpha = if (darkTheme) 0.72f else 0.70f,
-                        chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
-                    ) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = TablerIcons.Search,
-                                contentDescription = "搜索",
-                                tint = inkColor,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-
-                    // Center: state-driven animated mascot avatar + overlapping clean white name/status pill
-                    val effectiveAvatarState = if (isRecording && agentAvatarState == AgentAvatarState.IDLE) {
-                        AgentAvatarState.RECORDING
-                    } else {
-                        agentAvatarState
-                    }
-                    val avatarRes = when (effectiveAvatarState) {
-                        AgentAvatarState.IDLE -> R.raw.avatar_idle
-                        AgentAvatarState.THINKING -> R.raw.avatar_thinking
-                        AgentAvatarState.TYPING -> R.raw.avatar_typing
-                        AgentAvatarState.RECORDING -> R.raw.avatar_listening
-                    }
-                    val pillText = when (effectiveAvatarState) {
-                        AgentAvatarState.IDLE -> soul.agentName
-                        AgentAvatarState.THINKING -> "思考中…"
-                        AgentAvatarState.TYPING -> "输入中…"
-                        AgentAvatarState.RECORDING -> "听课中"
-                    }
-
-                    // Keep the outer circle 100% still — animation comes strictly from the GIF frames itself
-                    // Per user design reference: circular avatar sits ON TOP OF the rounded name pill
-                    val avatarBorderColor = if (darkTheme) Color(0xFF333436) else Color.White
-                    val currentDensity = LocalDensity.current
-                    val chromeDensity = remember(currentDensity) {
-                        Density(currentDensity.density, currentDensity.fontScale.coerceAtMost(1.05f))
-                    }
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .clickable { selectedTab = 2 },
-                    ) {
-                        Box(contentAlignment = Alignment.BottomCenter) {
-                            // Layer 0 (under): rounded name/status pill tucked gently beneath avatar
-                            CompositionLocalProvider(LocalDensity provides chromeDensity) {
-                                Box(
-                                    modifier = Modifier
-                                        .shadow(3.dp, RoundedCornerShape(999.dp))
-                                        .clip(RoundedCornerShape(999.dp))
-                                        .background(if (darkTheme) Color(0xFF333436) else Color.White)
-                                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 5.dp),
-                                ) {
-                                    Text(
-                                        text = pillText,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (effectiveAvatarState == AgentAvatarState.IDLE) inkColor else accentColor,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                            // Layer 1 (top): circular animated mascot avatar kisses only top blank cap of pill
-                            Box(
-                                modifier = Modifier
-                                    .padding(bottom = 23.dp)
-                                    .size(56.dp)
-                                    .shadow(4.dp, CircleShape, clip = false)
-                                    .clip(CircleShape)
-                                    .background(if (darkTheme) Color(0xFF181818) else Color.White)
-                                    .border(1.5.dp, avatarBorderColor, CircleShape),
-                            ) {
-                                Crossfade(targetState = avatarRes, animationSpec = tween(200), label = "avatar-swap") { resId ->
-                                    NativeAnimatedAvatar(
-                                        resId = resId,
-                                        contentDescription = soul.agentName,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Right: dual-icon liquid-glass capsule powered directly by official PrismalPressRipple
-                    // (exact same spring curve, jelly glow ripple, drag stretch & rebound as Search button)
-                    val capsuleRipple = remember(scope) {
-                        PrismalPressRipple(scope, intensity = 1f)
-                    }
-                    PrismalGlassSurface(
-                        backdrop = contentBackdrop,
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .height(44.dp)
-                            .graphicsLayer {
-                                val p = capsuleRipple.pressProgress
-                                val ox = capsuleRipple.offset.x
-                                val oy = capsuleRipple.offset.y
-                                val absX = kotlin.math.abs(ox)
-                                val absY = kotlin.math.abs(oy)
-                                scaleX = 1f + 0.08f * p + (absX / 1200f).coerceAtMost(0.14f)
-                                scaleY = 1f + 0.05f * p + (absY / 900f).coerceAtMost(0.12f)
-                                translationX = (ox * 0.18f).coerceIn(-22f, 22f)
-                                translationY = (oy * 0.16f).coerceIn(-14f, 14f)
-                            }
-                            .then(capsuleRipple.gestureModifier),
-                        shape = { PrismalRoundedRectangle(22.dp) },
-                        blurRadius = 10.dp,
-                        tint = if (darkTheme) Color(0xFF363739) else Color.White,
-                        tintAlpha = if (darkTheme) 0.72f else 0.70f,
-                        chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .clip(RoundedCornerShape(22.dp))
-                                .then(capsuleRipple.modifier)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .prismalMenuAnchor { modeMenuAnchorBounds = it }
-                                    .clip(CircleShape)
-                                    .clickable { showModeMenu = true },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val hasActiveMode = studyModeEnabled || feynmanModeEnabled
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = "学习模式",
-                                    tint = if (hasActiveMode) accentColor else inkColor,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                if (hasActiveMode) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(top = 6.dp, end = 6.dp)
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(accentColor),
-                                    )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        isMuted = !isMuted
-                                        topToastMessage = if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒"
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = if (isMuted) TablerIcons.VolumeOff else TablerIcons.Volume,
-                                    contentDescription = if (isMuted) "已静音" else "声音提醒",
-                                    tint = if (isMuted) subInkColor else inkColor,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-
-                AnimatedVisibility(
-                    visible = isRecording,
-                    enter = fadeIn() + slideInVertically(),
-                    exit = fadeOut() + slideOutVertically(),
-                ) {
-                    LiveRecordingBar(
-                        backdrop = contentBackdrop,
-                        durationLabel = formatDuration(recordingSeconds),
-                        inkColor = inkColor,
-                        chromatic = chromatic,
-                        onExpand = { showLiveSheet = true },
-                        onMarkConfused = {
-                            val stamp = formatDuration(recordingSeconds)
-                            liveMarkers.add(0, "[$stamp] 没听懂 · 应用内")
-                            feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「没听懂」，课后我会自动帮你挑出这段重点。", "刚刚", stamp))
-                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                        },
-                        onMarkImportant = {
-                            val stamp = formatDuration(recordingSeconds)
-                            liveMarkers.add(0, "[$stamp] 重要 · 应用内")
-                            feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「重要」，课后会优先归入重点清单。", "刚刚", stamp))
-                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                        },
-                        onStop = { stopRecordingFlow() },
-                    )
-                }
-            }
-        }
-
-        // Official PrismalAGSL morphing liquid-glass dropdown popover for learning modes
-        val modePopoverYOffsetPx = with(LocalDensity.current) { 16.dp.toPx() }
-        val adjustedModeAnchor = if (modeMenuAnchorBounds == Rect.Zero) {
-            Rect.Zero
-        } else {
-            Rect(
-                left = modeMenuAnchorBounds.left,
-                top = modeMenuAnchorBounds.top + modePopoverYOffsetPx,
-                right = modeMenuAnchorBounds.right,
-                bottom = modeMenuAnchorBounds.bottom + modePopoverYOffsetPx,
-            )
-        }
-        PrismalGlassMenu(
-            expanded = showModeMenu,
-            onDismissRequest = { showModeMenu = false },
-            anchorBounds = adjustedModeAnchor,
-            backdrop = contentBackdrop,
-            width = 176.dp,
-            scrimColor = Color.Transparent,
-            surfaceColor = if (darkTheme) Color(0xFF242426).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.80f),
-        ) {
-            // Clear Android Dialog's default FLAG_DIM_BEHIND so the page behind stays bright & crisp
-            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-            SideEffect {
-                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                dialogWindow?.setDimAmount(0f)
-            }
-            val menuTextColor = if (darkTheme) Color(0xFFF5F5F7) else Color(0xFF111111)
-            PrismalGlassMenuItem(
-                text = "普通对话",
-                selected = !studyModeEnabled && !feynmanModeEnabled,
-                textColor = menuTextColor,
-                selectedColor = accentColor,
-                onClick = {
-                    studyModeEnabled = false
-                    feynmanModeEnabled = false
-                    showModeMenu = false
-                    topToastMessage = "已切回普通对话模式"
-                },
-            )
-            PrismalGlassMenuItem(
-                text = "陪学引导",
-                selected = studyModeEnabled,
-                textColor = menuTextColor,
-                selectedColor = accentColor,
-                onClick = {
-                    studyModeEnabled = true
-                    feynmanModeEnabled = false
-                    showModeMenu = false
-                    topToastMessage = "已开启陪学引导模式"
-                },
-            )
-            PrismalGlassMenuItem(
-                text = "费曼教学",
-                selected = feynmanModeEnabled,
-                textColor = menuTextColor,
-                selectedColor = accentColor,
-                onClick = {
-                    studyModeEnabled = false
-                    feynmanModeEnabled = true
-                    showModeMenu = false
-                    topToastMessage = "已开启费曼教学模式"
-                },
-            )
-            PrismalGlassMenuDivider()
-            PrismalGlassMenuItem(
-                text = "灵魂与记忆设置",
-                textColor = menuTextColor,
-                selectedColor = accentColor,
-                onClick = {
-                    showModeMenu = false
-                    showSettingsOverlay = true
-                },
-            )
-        }
-
-        // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
-        // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing
-        if (!hideTabBarForModal && !showSettingsOverlay && activeAudioEvidence == null) {
-            EdgeProgressiveBlur(
-                backdrop = contentBackdrop,
-                height = imeBottomAnimated + (if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp) + (if (selectedTab == 0) focusPillExtra + attachmentExtra else 0.dp),
-                edgeColor = bgColor,
-                isTop = false,
-                blurRadiusDp = 22.dp,
-                modifier = Modifier.align(Alignment.BottomCenter),
-            )
-        }
-
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(bottom = imeBottomAnimated),
-        ) {
-            AnimatedVisibility(
-                visible = showScrollToBottom,
-                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
-                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .padding(bottom = 8.dp),
-            ) {
-                PrismalGlassSurface(
-                    backdrop = contentBackdrop,
-                    onClick = {
-                        userScrolledUp = false
-                        if (!isAiStreaming) {
-                            scope.launch { scrollToAbsoluteBottom() }
-                        }
-                    },
-                    modifier = Modifier.size(40.dp),
-                    shape = { PrismalRoundedRectangle(20.dp) },
-                    blurRadius = 10.dp,
-                    tint = if (darkTheme) Color(0xFF1D2F45) else Color.White,
-                    tintAlpha = if (darkTheme) 0.92f else 0.86f,
-                    chromaticAberration = if (darkTheme) 0.015f else 0.010f,
-                ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            TablerIcons.ArrowDown,
-                            contentDescription = "回到底部",
-                            tint = if (darkTheme) Color.White else inkColor,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-            if (selectedTab == 0) {
-                val focusedCourseObj = courseHubs.firstOrNull { it.id == selectedCourseHubId }
-                if (focusedCourseObj != null) {
-                    PrismalGlassSurface(
-                        backdrop = contentBackdrop,
-                        modifier = Modifier
-                            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
-                            .height(34.dp),
-                        shape = { PrismalRoundedRectangle(17.dp) },
-                        blurRadius = 10.dp,
-                        tint = if (darkTheme) Color(0xFF242426) else Color.White,
-                        tintAlpha = if (darkTheme) 0.78f else 0.82f,
-                        chromaticAberration = if (darkTheme) 0.015f else 0.010f,
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(start = 12.dp, end = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            Icon(TablerIcons.Book, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
-                            Text(
-                                "聚焦：《${focusedCourseObj.name}》",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = inkColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable {
-                                        selectedCourseHubId = null
-                                        topToastMessage = "已切回跨课程检索"
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    TablerIcons.X,
-                                    contentDescription = "取消聚焦",
-                                    tint = subInkColor,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-                pendingAttachment?.let { att ->
-                    Row(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 2.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (darkTheme) Color(0xFF242426) else Color.White)
-                            .border(0.6.dp, if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFEBEBED), RoundedCornerShape(14.dp))
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (att.previewBitmap != null) {
-                            Image(
-                                bitmap = att.previewBitmap.asImageBitmap(),
-                                contentDescription = att.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(RoundedCornerShape(6.dp)),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = if (att.isImage) TablerIcons.Photo else TablerIcons.Paperclip,
-                                contentDescription = null,
-                                tint = accentColor,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        Text(att.label, fontSize = 12.sp, color = inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .clickable { pendingAttachment = null },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = TablerIcons.X,
-                                contentDescription = "移除附件",
-                                tint = subInkColor,
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                }
-                ComposerBar(
-                    backdrop = contentBackdrop,
-                    darkTheme = darkTheme,
-                    inputText = inputText,
-                    onInputChange = { inputText = it },
-                    onSend = { sendUserMessage() },
-                    onOpenAttachMenu = { showAttachMenu = true },
-                    onAttachAnchorChanged = { attachMenuAnchorBounds = it },
-                    onLongPressVoiceQuery = { launchVoiceQuery() },
-                    isRecording = isRecording,
-                    onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
-                    studyModeEnabled = studyModeEnabled,
-                    feynmanModeEnabled = feynmanModeEnabled,
-                    onToggleStudyMode = {
-                        // Single sleek capsule cycles: Normal -> 陪学 (Study Mode) -> 费曼 (Feynman Mode) -> Normal
-                        when {
-                            !studyModeEnabled && !feynmanModeEnabled -> {
-                                studyModeEnabled = true
-                                feynmanModeEnabled = false
-                                topToastMessage = "已开启陪学引导模式"
-                            }
-                            studyModeEnabled -> {
-                                studyModeEnabled = false
-                                feynmanModeEnabled = true
-                                topToastMessage = "已切换为费曼教学模式"
-                            }
-                            else -> {
-                                studyModeEnabled = false
-                                feynmanModeEnabled = false
-                                topToastMessage = "已切回普通对话模式"
-                            }
-                        }
-                    },
-                    inkColor = inkColor,
-                    subInkColor = subInkColor,
-                    accentColor = accentColor,
-                    chromatic = chromatic,
-                )
-            }
-
-            val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Clock, TablerIcons.Book, TablerIcons.Folder, TablerIcons.Sparkles)
-            val tabLabels = remember { listOf("对话", "课程表", "课程", "资料", "动态") }
-
-            if (!imeVisible && !hideTabBarForModal && !showSettingsOverlay && activeAudioEvidence == null) {
-                val baseDensity = LocalDensity.current
-                val tabChromeDensity = remember(baseDensity) {
-                    Density(baseDensity.density, baseDensity.fontScale.coerceAtMost(1.20f))
-                }
-                CompositionLocalProvider(LocalDensity provides tabChromeDensity) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 14.dp, vertical = 10.dp)
-                        .fillMaxWidth(),
-                ) {
-                    PrismalGlassBottomTabs(
-                    selectedTabIndex = { selectedTab },
-                    onTabSelected = { selectedTab = it },
-                    backdrop = contentBackdrop,
-                    tabsCount = tabLabels.size,
-                    tintDropletContent = true,
-                    dropletContentTint = accentColor,
-                    specular = { PrismalSpecular.Ambient },
-                    blurRadius = 6.dp,
-                    refractionHeight = 16.dp,
-                    refractionAmount = 80.dp,
-                    dropletChromaticAberration = if (chromaticEnabled) 0.45f else 0f,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    tabLabels.forEachIndexed { index, label ->
-                        val highlighted = LocalPrismalBottomTabHighlightedIndex.current()
-                        val active = highlighted == index
-                        val itemColor = if (active) accentColor else subInkColor
-                        PrismalGlassBottomTab(onClick = { selectedTab = index }) {
-                            Icon(
-                                imageVector = tabIcons[index],
-                                contentDescription = label,
-                                modifier = Modifier.size(19.dp),
-                                tint = itemColor,
-                            )
-                            Text(
-                                text = label,
-                                fontSize = 11.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = itemColor,
-                                maxLines = 1,
-                            )
-                        }
-                    }
-                }
-                }
-                }
-            } else {
-                Spacer(Modifier.height(6.dp))
-            }
-        }
-
-        // Full-screen Settings overlay (former "我的" tab, now inside SideDrawer ⚙ & Mode Popover)
-        AnimatedVisibility(
-            visible = showSettingsOverlay,
-            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 8 },
-            exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 8 },
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(tokens.background)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                    ) {},
-            ) {
-                ProfileTab(
-                    soul = soul,
-                    backendHealth = backendHealth,
-                    backendBaseUrl = backendBaseUrl,
-                    onUpdateBackendUrl = { newUrl ->
-                        val cleaned = newUrl.trim().trimEnd('/')
-                        if (cleaned.startsWith("https://")) {
-                            backendBaseUrl = cleaned
-                            scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
-                            Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "为保障传输安全，地址需以 https:// 开头", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
-                    onSoulChange = { soul = it },
-                    memories = memories,
-                    onAddMemory = { type, content ->
-                        memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", type, content, "你设定", pinned = true))
-                    },
-                    onTogglePin = { id ->
-                        val i = memories.indexOfFirst { it.id == id }
-                        if (i >= 0) memories[i] = memories[i].copy(pinned = !memories[i].pinned)
-                    },
-                    onForgetMemory = { id -> memories.removeAll { it.id == id } },
-                    rapport = rapport,
-                    backdrop = backdrop,
-                    tokens = tokens,
-                    inkColor = inkColor,
-                    subInkColor = subInkColor,
-                    accentColor = accentColor,
-                    darkTheme = darkTheme,
-                    chromaticEnabled = chromaticEnabled,
-                    enableClassReminder = enableClassReminder,
-                    enableDailyBrief = enableDailyBrief,
-                    enableHomeworkPrompt = enableHomeworkPrompt,
-                    actionLogs = actionLogs,
-                    onToggleDark = { darkThemeOverride = it },
-                    onToggleChromatic = { chromaticEnabled = it },
-                    onToggleClassReminder = { enableClassReminder = it },
-                    onToggleDailyBrief = { enableDailyBrief = it },
-                    onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
-                    onUndoLog = { logId -> undoActionLog(logId) },
-                    monthlyCloudCalls = monthlyCloudCalls,
-                    onExportAllData = {
-                        val exportText = buildString {
-                            appendLine("Class Agent 数据导出")
-                            appendLine("课程数：${courseHubs.size}")
-                            appendLine("记忆条数：${memories.size}")
-                            appendLine("录音档案数：${archives.size}")
-                            appendLine("复习队列数：${reviewQueue.size}")
-                            appendLine("审计日志数：${actionLogs.size}")
-                            appendLine("本月云端调用次数：$monthlyCloudCalls")
-                        }
-                        AttachmentAndExportHelpers.shareMarkdown(context, "Class Agent 全部数据摘要", exportText)
-                    },
-                    onDeleteAllData = {
-                        courseHubs.clear()
-                        courses.clear()
-                        memories.clear()
-                        archives.clear()
-                        reviewQueue.clear()
-                        wrongQuestions.clear()
-                        actionLogs.clear()
-                        topToastMessage = "已清空全部本地学习数据"
-                    },
-                    topPadding = statusTop + 60.dp,
-                    bottomPadding = navBottom + 32.dp,
-                )
-
-                // Top bar inside Settings overlay: 44dp Liquid Glass back pill + title
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .background(tokens.background.copy(alpha = 0.92f))
-                        .statusBarsPadding()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    PrismalGlassSurface(
-                        backdrop = backdrop,
-                        onClick = { showSettingsOverlay = false },
-                        modifier = Modifier.height(DesignTouchTargets.minTouch),
-                        shape = { PrismalRoundedRectangle(22.dp) },
-                        blurRadius = 10.dp,
-                        tint = if (darkTheme) Color(0xFF363739) else Color.White,
-                        tintAlpha = if (darkTheme) 0.72f else 0.78f,
-                        chromaticAberration = chromatic,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .padding(horizontal = 14.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("← 返回", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                        }
-                    }
-                    Text(
-                        "设置 · 灵魂与记忆",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = inkColor,
-                    )
-                }
-            }
-        }
-
-        // Official PrismalAGSL morphing liquid-glass popover anchored directly ABOVE the '+' button
-        PrismalGlassMenu(
-            expanded = showAttachMenu,
-            onDismissRequest = { showAttachMenu = false },
-            anchorBounds = attachMenuAnchorBounds,
-            backdrop = contentBackdrop,
-            width = 172.dp,
-            scrimColor = Color.Transparent,
-            surfaceColor = if (darkTheme) Color(0xFF1C1C1E).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.72f),
-        ) {
-            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
-            SideEffect {
-                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                dialogWindow?.setDimAmount(0f)
-            }
-            val menuTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
-            PrismalGlassMenuItem(
-                text = "相机",
-                textColor = menuTextColor,
-                selectedColor = accentColor,
-                leadingIcon = { Icon(TablerIcons.Camera, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
-                onClick = {
-                    showAttachMenu = false
-                    runCatching { cameraLauncher.launch(null) }
-                        .onFailure { Toast.makeText(context, "当前设备无法打开相机", Toast.LENGTH_SHORT).show() }
-                },
-            )
-            PrismalGlassMenuItem(
-                text = "照片",
-                textColor = menuTextColor,
-                selectedColor = accentColor,
-                leadingIcon = { Icon(TablerIcons.Photo, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
-                onClick = {
-                    showAttachMenu = false
-                    imagePickerLauncher.launch("image/*")
-                },
-            )
-            PrismalGlassMenuItem(
-                text = "文件",
-                textColor = menuTextColor,
-                selectedColor = accentColor,
-                leadingIcon = { Icon(TablerIcons.Paperclip, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
-                onClick = {
-                    showAttachMenu = false
-                    filePickerLauncher.launch(arrayOf("*/*"))
-                },
-            )
-        }
-
-        // Subtle top in-app glass toast pill (replaces system Android Toast that covered the bottom TabBar)
-        topToastMessage?.let { msg ->
-            PrismalGlassSurface(
-                backdrop = contentBackdrop,
-                shape = { PrismalRoundedRectangle(999.dp) },
-                blurRadius = 6.dp,
-                tint = if (darkTheme) Color(0xFF363739) else Color.White,
-                tintAlpha = if (darkTheme) 0.85f else 0.90f,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(top = statusTop + 86.dp),
-            ) {
-                Text(
-                    text = msg,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = inkColor,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
-                )
-            }
-        }
-
-        // Layer 4: In-app liquid-glass modal dialogs (replacing remaining native Android AlertDialogs)
-
-        PrismalGlassModalDialog(
-            visible = saveToCourseEntry != null,
-            backdrop = contentBackdrop,
+        // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 5-Tab dock
+        ClassAgentBottomChrome(
+            contentBackdrop = contentBackdrop,
+            selectedTab = selectedTab,
+            onSelectTab = { selectedTab = it },
+            imeVisible = imeVisible,
+            imeBottomAnimated = imeBottomAnimated,
+            hideTabBarForModal = hideTabBarForModal,
+            showSettingsOverlay = showSettingsOverlay,
+            hasActiveAudioEvidence = activeAudioEvidence != null,
+            focusPillExtra = focusPillExtra,
+            attachmentExtra = attachmentExtra,
+            bgColor = bgColor,
             darkTheme = darkTheme,
-            title = "存入课程",
+            chromaticEnabled = chromaticEnabled,
+            chromatic = chromatic,
             inkColor = inkColor,
-            onDismissRequest = { saveToCourseEntry = null },
-            buttons = {
-                GlassDialogButton("取消", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    saveToCourseEntry = null
+            subInkColor = subInkColor,
+            accentColor = accentColor,
+            showScrollToBottom = showScrollToBottom,
+            onScrollToBottom = {
+                userScrolledUp = false
+                if (!isAiStreaming) {
+                    scope.launch { scrollToAbsoluteBottom() }
                 }
             },
-        ) {
-            val targetEntry = saveToCourseEntry
-            if (targetEntry != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("note" to "存为笔记", "kp" to "存为知识点", "todo" to "存为待办").forEach { (kind, label) ->
-                        val active = saveTargetKind == kind
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(DesignRadii.pill))
-                                .background(if (active) accentColor else subInkColor.copy(alpha = 0.14f))
-                                .clickable { saveTargetKind = kind }
-                                .padding(horizontal = 12.dp, vertical = 6.dp),
-                        ) {
-                            Text(
-                                label,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (active) Color.White else inkColor,
-                            )
-                        }
+            focusedCourseObj = courseHubs.firstOrNull { it.id == selectedCourseHubId },
+            onClearFocusCourse = {
+                selectedCourseHubId = null
+                topToastMessage = "已切回跨课程检索"
+            },
+            pendingAttachment = pendingAttachment,
+            onClearAttachment = { pendingAttachment = null },
+            inputText = inputText,
+            onInputChange = { inputText = it },
+            onSend = { sendUserMessage() },
+            onOpenAttachMenu = { showAttachMenu = true },
+            onAttachAnchorChanged = { attachMenuAnchorBounds = it },
+            onLongPressVoiceQuery = { launchVoiceQuery() },
+            isRecording = isRecording,
+            onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
+            studyModeEnabled = studyModeEnabled,
+            feynmanModeEnabled = feynmanModeEnabled,
+            onToggleStudyMode = {
+                when {
+                    !studyModeEnabled && !feynmanModeEnabled -> {
+                        studyModeEnabled = true
+                        feynmanModeEnabled = false
+                        topToastMessage = "已开启陪学引导模式"
                     }
-                }
-                Spacer(Modifier.height(6.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    courseHubs.forEach { c ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
-                                .clickable {
-                                    val cleanText = targetEntry.text.replace(Regex("[#*`]"), "").trim()
-                                    val title = cleanText.lineSequence().firstOrNull()?.take(24)?.ifBlank { "AI 学习沉淀" } ?: "AI 学习沉淀"
-                                    val idx = courseHubs.indexOfFirst { it.id == c.id }
-                                    if (idx >= 0) {
-                                        val updated = when (saveTargetKind) {
-                                            "kp" -> c.copy(
-                                                knowledgePoints = listOf(
-                                                    CourseKnowledgePoint(
-                                                        id = "kp-ai-${System.currentTimeMillis()}",
-                                                        title = title,
-                                                        summary = cleanText.take(180),
-                                                        mastery = KnowledgeMastery.LEARNING,
-                                                        importance = 2,
-                                                    ),
-                                                ) + c.knowledgePoints,
-                                            )
-                                            "todo" -> c.copy(
-                                                todos = listOf(
-                                                    CourseTodoItem(
-                                                        id = "todo-ai-${System.currentTimeMillis()}",
-                                                        title = title,
-                                                        dueLabel = "本周",
-                                                        done = false,
-                                                        sourceHint = "源自对话",
-                                                    ),
-                                                ) + c.todos,
-                                            )
-                                            else -> c.copy(
-                                                notes = listOf(
-                                                    CourseNoteItem(
-                                                        id = "note-ai-${System.currentTimeMillis()}",
-                                                        title = title,
-                                                        content = cleanText.take(600),
-                                                        dateLabel = "刚刚",
-                                                    ),
-                                                ) + c.notes,
-                                            )
-                                        }
-                                        courseHubs[idx] = updated
-                                        val kindLabel = when (saveTargetKind) {
-                                            "kp" -> "知识点"
-                                            "todo" -> "待办"
-                                            else -> "笔记"
-                                        }
-                                        topToastMessage = "已存入《${c.name}》· $kindLabel"
-                                    }
-                                    saveToCourseEntry = null
-                                }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text("《${c.name}》", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = inkColor)
-                            Text("选择", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
-                        }
+                    studyModeEnabled -> {
+                        studyModeEnabled = false
+                        feynmanModeEnabled = true
+                        topToastMessage = "已切换为费曼教学模式"
                     }
-                }
-            }
-        }
-
-        PrismalGlassModalDialog(
-            visible = selectedArchiveDetail != null,
-            backdrop = contentBackdrop,
-            darkTheme = darkTheme,
-            title = selectedArchiveDetail?.let { "${it.courseName} · ${it.topic}" } ?: "",
-            inkColor = inkColor,
-            onDismissRequest = { selectedArchiveDetail = null },
-            buttons = {
-                selectedArchiveDetail?.let { item ->
-                    GlassDialogButton("删除此节课", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                        archives.removeAll { it.id == item.id }
-                        actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
-                        selectedArchiveDetail = null
-                        Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
+                    else -> {
+                        studyModeEnabled = false
+                        feynmanModeEnabled = false
+                        topToastMessage = "已切回普通对话模式"
                     }
-                }
-                GlassDialogButton("关闭", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    selectedArchiveDetail = null
                 }
             },
-        ) {
-            selectedArchiveDetail?.let { item ->
-                Text("日期：${item.dateLabel}  ·  时长：${item.durationLabel}", fontSize = 13.sp, color = subInkColor)
-                Text("快捷标记数：${item.markerCount} 条${if (item.hasPendingTodo) "（含待办）" else ""}", fontSize = 13.sp, color = inkColor)
-                Text(
-                    "隐私说明：该节课堂记录默认仅保存在本机/个人授权空间内，可随时一键删除全部关联数据。",
-                    fontSize = 12.sp,
-                    color = subInkColor,
-                    lineHeight = 18.sp,
+        )
+
+        // Layer 4: Settings overlay, popovers, toast, modals, onboarding, audio evidence player
+        ClassAgentOverlaysHost(
+            context = context,
+            backdrop = backdrop,
+            contentBackdrop = contentBackdrop,
+            tokens = tokens,
+            darkTheme = darkTheme,
+            inkColor = inkColor,
+            subInkColor = subInkColor,
+            accentColor = accentColor,
+            chromatic = chromatic,
+            statusTop = statusTop,
+            navBottom = navBottom,
+            showSettingsOverlay = showSettingsOverlay,
+            onCloseSettings = { showSettingsOverlay = false },
+            soul = soul,
+            backendHealth = backendHealth,
+            backendBaseUrl = backendBaseUrl,
+            onUpdateBackendUrl = { newUrl ->
+                val cleaned = newUrl.trim().trimEnd('/')
+                if (cleaned.startsWith("https://")) {
+                    backendBaseUrl = cleaned
+                    scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
+                    Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
+                } else {
+                    Toast.makeText(context, "为保障传输安全，地址需以 https:// 开头", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
+            onSoulChange = { soul = it },
+            memories = memories,
+            onAddMemory = { type, content ->
+                memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", type, content, "你设定", pinned = true))
+            },
+            onTogglePin = { id ->
+                val i = memories.indexOfFirst { it.id == id }
+                if (i >= 0) memories[i] = memories[i].copy(pinned = !memories[i].pinned)
+            },
+            onForgetMemory = { id -> memories.removeAll { it.id == id } },
+            rapport = rapport,
+            chromaticEnabled = chromaticEnabled,
+            enableClassReminder = enableClassReminder,
+            enableDailyBrief = enableDailyBrief,
+            enableHomeworkPrompt = enableHomeworkPrompt,
+            actionLogs = actionLogs,
+            onToggleDark = { darkThemeOverride = it },
+            onToggleChromatic = { chromaticEnabled = it },
+            onToggleClassReminder = { enableClassReminder = it },
+            onToggleDailyBrief = { enableDailyBrief = it },
+            onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
+            onUndoLog = { logId -> undoActionLog(logId) },
+            monthlyCloudCalls = monthlyCloudCalls,
+            onExportAllData = {
+                val exportText = buildString {
+                    appendLine("Class Agent 数据导出")
+                    appendLine("课程数：${courseHubs.size}")
+                    appendLine("记忆条数：${memories.size}")
+                    appendLine("录音档案数：${archives.size}")
+                    appendLine("复习队列数：${reviewQueue.size}")
+                    appendLine("审计日志数：${actionLogs.size}")
+                    appendLine("本月云端调用次数：$monthlyCloudCalls")
+                }
+                AttachmentAndExportHelpers.shareMarkdown(context, "Class Agent 全部数据摘要", exportText)
+            },
+            onDeleteAllData = {
+                courseHubs.clear()
+                courses.clear()
+                memories.clear()
+                archives.clear()
+                reviewQueue.clear()
+                wrongQuestions.clear()
+                actionLogs.clear()
+                topToastMessage = "已清空全部本地学习数据"
+            },
+            showAttachMenu = showAttachMenu,
+            attachMenuAnchorBounds = attachMenuAnchorBounds,
+            onDismissAttachMenu = { showAttachMenu = false },
+            onLaunchCamera = { cameraLauncher.launch(null) },
+            onLaunchPhotoPicker = { imagePickerLauncher.launch("image/*") },
+            onLaunchFilePicker = { filePickerLauncher.launch(arrayOf("*/*")) },
+            topToastMessage = topToastMessage,
+            saveToCourseEntry = saveToCourseEntry,
+            saveTargetKind = saveTargetKind,
+            courseHubs = courseHubs,
+            onSelectSaveTargetKind = { saveTargetKind = it },
+            onSaveEntryToCourse = { entry, course ->
+                val idx = courseHubs.indexOfFirst { it.id == course.id }
+                if (idx >= 0) {
+                    val (updated, kindLabel) = applySaveEntryToCourse(entry, course, saveTargetKind)
+                    courseHubs[idx] = updated
+                    topToastMessage = "已存入《${course.name}》· $kindLabel"
+                }
+                saveToCourseEntry = null
+            },
+            onDismissSaveToCourse = { saveToCourseEntry = null },
+            selectedArchiveDetail = selectedArchiveDetail,
+            onDeleteArchive = { item ->
+                archives.removeAll { it.id == item.id }
+                actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
+                selectedArchiveDetail = null
+                Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
+            },
+            onDismissArchiveDetail = { selectedArchiveDetail = null },
+            showConsentDialog = showConsentDialog,
+            onAcceptConsentAndStart = {
+                consentAccepted = true
+                showConsentDialog = false
+                onRequestStartRecording(
+                    {
+                        isRecording = true
+                        liveMarkers.clear()
+                    },
+                    { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
                 )
-            }
-        }
-
-        PrismalGlassModalDialog(
-            visible = showConsentDialog,
-            backdrop = contentBackdrop,
-            darkTheme = darkTheme,
-            title = "录音与隐私说明",
-            inkColor = inkColor,
-            onDismissRequest = { showConsentDialog = false },
-            buttons = {
-                GlassDialogButton("取消", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    showConsentDialog = false
-                }
-                GlassDialogButton("已知晓并开始", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    consentAccepted = true
-                    showConsentDialog = false
-                    onRequestStartRecording(
-                        {
-                            isRecording = true
-                            liveMarkers.clear()
-                        },
-                        { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
-                    )
-                }
             },
-        ) {
-            Text(
-                "录音仅用于本节课实时转写、重点标记与复习问答，传输全程加密且默认仅本人可见。请在开始前确认已征得授课教师同意；可随时一键删除单节课全部数据。",
-                fontSize = 13.5.sp,
-                color = inkColor.copy(alpha = 0.88f),
-                lineHeight = 20.sp,
-            )
-        }
-
-        PrismalGlassModalDialog(
-            visible = showLiveSheet && isRecording,
-            backdrop = contentBackdrop,
-            darkTheme = darkTheme,
-            title = "正在记录课堂 · ${formatDuration(recordingSeconds)}",
-            inkColor = inkColor,
-            onDismissRequest = { showLiveSheet = false },
-            buttons = {
-                GlassDialogButton("收起", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    showLiveSheet = false
-                }
-                GlassDialogButton("结束录音", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    stopRecordingFlow()
-                }
-            },
-        ) {
-            Text(
-                "实时字幕将于 DashScope 流式 ASR 接入后在此滚动显示。当前已支持锁屏通知栏与耳机按键（单击=重要，双击=没听懂）。",
-                fontSize = 13.sp,
-                color = subInkColor,
-                lineHeight = 19.sp,
-            )
-            if (liveMarkers.isNotEmpty()) {
-                liveMarkers.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor) }
-            }
-        }
-
-        if (!onboardingCompleted) {
-            AgentOnboardingOverlay(
-                tokens = tokens,
-                selectedAutonomy = autonomyLevel,
-                onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
-                onQuickAddCourse = { name, timeRange ->
-                    val isoDay = com.classagent.app.agent.runtime.ClockScheduleCalculator.calendarDayToIso(
-                        java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK),
-                    )
-                    courseHubs.add(
-                        0,
-                        CourseHub(
-                            id = "course-${System.currentTimeMillis()}",
-                            name = name,
-                            teacher = "待补充",
-                            room = "待补充",
-                            scheduleDay = isoDay,
-                            startSlot = 1,
-                            endSlot = 2,
-                            timeRange = timeRange,
-                            credit = "3.0 学分",
-                            mindMap = CourseMindMapNode("mm-${System.currentTimeMillis()}", "$name 知识框架"),
-                        ),
-                    )
-                    topToastMessage = "已添加课程《$name》"
-                },
-                onRequestNotificationPermission = onRequestNotificationPermission,
-                onSelectAutonomy = { autonomyLevel = it },
-                onFinish = { onboardingCompleted = true },
-            )
-        }
-
-        // Transparent tap-to-close catcher over the peeking rounded main screen while drawer is open
-        if (showSearchDialog) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { showSearchDialog = false },
+            onDismissConsent = { showConsentDialog = false },
+            showLiveSheet = showLiveSheet,
+            isRecording = isRecording,
+            recordingSeconds = recordingSeconds,
+            liveMarkers = liveMarkers,
+            onDismissLiveSheet = { showLiveSheet = false },
+            onStopRecording = { stopRecordingFlow() },
+            onboardingCompleted = onboardingCompleted,
+            autonomyLevel = autonomyLevel,
+            onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
+            onQuickAddCourse = { name, timeRange ->
+                val isoDay = com.classagent.app.agent.runtime.ClockScheduleCalculator.calendarDayToIso(
+                    java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK),
+                )
+                courseHubs.add(
+                    0,
+                    CourseHub(
+                        id = "course-${System.currentTimeMillis()}",
+                        name = name,
+                        teacher = "待补充",
+                        room = "待补充",
+                        scheduleDay = isoDay,
+                        startSlot = 1,
+                        endSlot = 2,
+                        timeRange = timeRange,
+                        credit = "3.0 学分",
+                        mindMap = CourseMindMapNode("mm-${System.currentTimeMillis()}", "$name 知识框架"),
                     ),
-            )
-        }
-
-        activeAudioEvidence?.let { (arch, tsSec) ->
-            AudioEvidencePlayerSheet(
-                archive = arch,
-                initialTimestampSec = tsSec,
-                tokens = tokens,
-                darkTheme = darkTheme,
-                backdrop = contentBackdrop,
-                chromatic = chromatic,
-                onAskFollowUp = { prompt ->
-                    activeAudioEvidence = null
-                    selectedTab = 0
-                    sendUserMessage(prompt)
-                },
-                onDismiss = { activeAudioEvidence = null },
-            )
-        }
+                )
+                topToastMessage = "已添加课程《$name》"
+            },
+            onRequestNotificationPermission = onRequestNotificationPermission,
+            onSelectAutonomy = { autonomyLevel = it },
+            onFinishOnboarding = { onboardingCompleted = true },
+            showSearchDialog = showSearchDialog,
+            onDismissSearch = { showSearchDialog = false },
+            activeAudioEvidence = activeAudioEvidence,
+            onAskAudioFollowUp = { prompt ->
+                activeAudioEvidence = null
+                selectedTab = 0
+                sendUserMessage(prompt)
+            },
+            onDismissAudioEvidence = { activeAudioEvidence = null },
+        )
     }
     }
     }

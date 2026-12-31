@@ -1,5 +1,6 @@
 package com.classagent.app.ui
 
+import com.classagent.app.domain.model.ChatEntry
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,17 +42,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
-
-@Immutable
-data class WrongQuestionItem(
-    val id: String,
-    val quizTitle: String,
-    val prompt: String,
-    val options: List<QuizOption>,
-    val correctKey: String,
-    val explanation: String,
-    val nextReviewDays: Int = 1, // 1 -> 3 -> 7 spaced repetition
-)
 
 /**
  * Lightweight local intent detectors for creative Personal Agent widgets:

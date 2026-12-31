@@ -7,8 +7,8 @@ import com.classagent.app.agent.perception.CourseStateSummary
 import com.classagent.app.agent.perception.InMemoryPerceptionStore
 import com.classagent.app.agent.perception.MasteryCalculator
 import com.classagent.app.agent.perception.QuietWindowPolicy
-import com.classagent.app.ui.AgentSampleData
-import com.classagent.app.ui.CourseSampleData
+import com.classagent.app.domain.model.AgentSampleData
+import com.classagent.app.domain.model.CourseSampleData
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

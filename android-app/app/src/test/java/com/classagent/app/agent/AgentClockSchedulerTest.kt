@@ -2,9 +2,9 @@ package com.classagent.app.agent
 
 import com.classagent.app.agent.perception.AgentEventType
 import com.classagent.app.agent.runtime.ClockScheduleCalculator
-import com.classagent.app.ui.CourseHub
-import com.classagent.app.ui.CourseMindMapNode
-import com.classagent.app.ui.CourseTodoItem
+import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.CourseMindMapNode
+import com.classagent.app.domain.model.CourseTodoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

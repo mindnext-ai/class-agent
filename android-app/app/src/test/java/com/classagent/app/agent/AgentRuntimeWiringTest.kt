@@ -12,7 +12,7 @@ import com.classagent.app.agent.trust.AgentRuntimeCoordinator
 import com.classagent.app.agent.trust.AgentTrustConfig
 import com.classagent.app.agent.trust.AutonomyLevel
 import com.classagent.app.agent.verification.AgentVerifier
-import com.classagent.app.ui.ActionLogItem
+import com.classagent.app.domain.model.ActionLogItem
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

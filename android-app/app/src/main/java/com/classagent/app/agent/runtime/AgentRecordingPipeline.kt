@@ -7,15 +7,15 @@ import com.classagent.app.agent.perception.AgentEventType
 import com.classagent.app.agent.perception.CourseStateSummary
 import com.classagent.app.agent.perception.LearnerStateSnapshot
 import com.classagent.app.agent.trust.AgentRuntimeCoordinator
-import com.classagent.app.ui.ActionLogItem
-import com.classagent.app.ui.ChatEntry
-import com.classagent.app.ui.CourseHub
-import com.classagent.app.ui.CourseNoteItem
-import com.classagent.app.ui.CourseTodoItem
-import com.classagent.app.ui.LearningLoopEngine
-import com.classagent.app.ui.QuizOption
-import com.classagent.app.ui.QuizQuestion
-import com.classagent.app.ui.ReviewQueueItem
+import com.classagent.app.domain.model.ActionLogItem
+import com.classagent.app.domain.model.ChatEntry
+import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.CourseNoteItem
+import com.classagent.app.domain.model.CourseTodoItem
+import com.classagent.app.domain.model.LearningLoopEngine
+import com.classagent.app.domain.model.QuizOption
+import com.classagent.app.domain.model.QuizQuestion
+import com.classagent.app.domain.model.ReviewQueueItem
 
 data class AssignmentExtraction(
     val title: String,

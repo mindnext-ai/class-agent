@@ -1,11 +1,11 @@
 package com.classagent.app.data
 
 import com.classagent.app.BuildConfig
-import com.classagent.app.ui.AgentSoulConfig
-import com.classagent.app.ui.ChatEntry
-import com.classagent.app.ui.MemoryItem
-import com.classagent.app.ui.QuizOption
-import com.classagent.app.ui.QuizQuestion
+import com.classagent.app.domain.model.AgentSoulConfig
+import com.classagent.app.domain.model.ChatEntry
+import com.classagent.app.domain.model.MemoryItem
+import com.classagent.app.domain.model.QuizOption
+import com.classagent.app.domain.model.QuizQuestion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow

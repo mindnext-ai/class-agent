@@ -1,7 +1,7 @@
 package com.classagent.app
 
-import com.classagent.app.ui.AgentSampleData
-import com.classagent.app.ui.LearningLoopEngine
+import com.classagent.app.domain.model.AgentSampleData
+import com.classagent.app.domain.model.LearningLoopEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Test

@@ -1,5 +1,8 @@
 package com.classagent.app.ui
 
+import com.classagent.app.domain.model.AudioTranscriptSegment
+import com.classagent.app.domain.model.ClassArchiveItem
+import com.classagent.app.domain.model.LearningLoopEngine
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler

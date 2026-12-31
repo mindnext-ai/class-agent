@@ -1,5 +1,10 @@
 package com.classagent.app.ui
 
+import com.classagent.app.domain.model.AgentSoulConfig
+import com.classagent.app.domain.model.MemoryItem
+import com.classagent.app.domain.model.MemoryType
+import com.classagent.app.domain.model.RapportMetrics
+import com.classagent.app.domain.model.SoulPreset
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll

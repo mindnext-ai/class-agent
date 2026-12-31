@@ -1,9 +1,9 @@
 package com.classagent.app.data
 
 import androidx.compose.runtime.Immutable
-import com.classagent.app.ui.AgentCardAction
-import com.classagent.app.ui.AgentCardKind
-import com.classagent.app.ui.ChatEntry
+import com.classagent.app.domain.model.AgentCardAction
+import com.classagent.app.domain.model.AgentCardKind
+import com.classagent.app.domain.model.ChatEntry
 import java.util.Calendar
 
 @Immutable

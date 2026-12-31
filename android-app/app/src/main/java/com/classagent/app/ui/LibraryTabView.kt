@@ -1,5 +1,8 @@
 package com.classagent.app.ui
 
+import com.classagent.app.domain.model.ClassArchiveItem
+import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.CourseNoteItem
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border

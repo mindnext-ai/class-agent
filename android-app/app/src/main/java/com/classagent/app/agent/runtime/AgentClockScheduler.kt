@@ -13,7 +13,7 @@ import com.classagent.app.agent.perception.AgentEvent
 import com.classagent.app.agent.perception.AgentEventBus
 import com.classagent.app.agent.perception.AgentEventType
 import com.classagent.app.agent.perception.SqlitePerceptionStore
-import com.classagent.app.ui.CourseHub
+import com.classagent.app.domain.model.CourseHub
 import java.util.Calendar
 import java.util.concurrent.TimeUnit
 

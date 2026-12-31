@@ -1,5 +1,10 @@
 package com.classagent.app.ui
 
+import com.classagent.app.domain.model.ChatEntry
+import com.classagent.app.domain.model.QuizExplanation
+import com.classagent.app.domain.model.QuizGradingRow
+import com.classagent.app.domain.model.QuizOption
+import com.classagent.app.domain.model.QuizQuestion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,40 +36,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
-
-@Immutable
-data class QuizOption(
-    val key: String, // "A", "B", "C", "D"
-    val label: String,
-)
-
-@Immutable
-data class QuizQuestion(
-    val id: String,
-    val index: Int,
-    val prompt: String,
-    val options: List<QuizOption>,
-    val correctKey: String,
-    val explanation: String,
-)
-
-@Immutable
-data class QuizGradingRow(
-    val index: Int,
-    val userKey: String,
-    val correctKey: String,
-    val isCorrect: Boolean,
-)
-
-@Immutable
-data class QuizExplanation(
-    val index: Int,
-    val prompt: String,
-    val userKey: String,
-    val correctKey: String,
-    val correctLabel: String,
-    val detail: String,
-)
 
 object QuizSampleData {
     fun lagrangeQuiz(id: String = "quiz-lagrange-${System.currentTimeMillis()}"): ChatEntry.QuizCard =

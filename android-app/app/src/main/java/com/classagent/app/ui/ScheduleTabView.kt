@@ -1,5 +1,10 @@
 package com.classagent.app.ui
 
+import com.classagent.app.domain.model.CourseChapterItem
+import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.CourseMindMapNode
+import com.classagent.app.domain.model.CourseNoteItem
+import com.classagent.app.domain.model.KnowledgeMastery
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn

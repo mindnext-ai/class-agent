@@ -1,4 +1,4 @@
-package com.classagent.app.ui
+package com.classagent.app.domain.model
 
 import androidx.compose.runtime.Immutable
 

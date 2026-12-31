@@ -1,5 +1,10 @@
 package com.classagent.app.ui
 
+import com.classagent.app.domain.model.ActionLogItem
+import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.KnowledgeMastery
+import com.classagent.app.domain.model.LearningLoopEngine
+import com.classagent.app.domain.model.ReviewQueueItem
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

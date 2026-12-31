@@ -1,6 +1,7 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("org.jlleitschuh.gradle.ktlint")
 }
 
 android {
@@ -43,7 +44,15 @@ android {
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
         }
         getByName("release") {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
+            if (project.findProperty("smokeTestDebugSign") == "true") {
+                signingConfig = signingConfigs.getByName("debug")
+            }
             val releaseUrl = (project.findProperty("CLASS_AGENT_RELEASE_API_BASE_URL") as? String)
                 ?: (project.findProperty("CLASS_AGENT_API_BASE_URL") as? String)
                 ?: "https://45-205-29-84.sslip.io/api/v1"
@@ -65,6 +74,15 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+ktlint {
+    android.set(true)
+    ignoreFailures.set(false)
+    filter {
+        exclude("**/generated/**")
+        exclude("**/build/**")
     }
 }
 

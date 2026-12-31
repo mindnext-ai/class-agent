@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
  */
 data class DesignColorTokens(
     val background: Color,
+    val pageBackdrop: Color,
     val surface: Color,
     val surfaceElevated: Color,
     val userBubble: Color,
@@ -31,10 +32,12 @@ data class DesignColorTokens(
     val onAccent: Color,
     val danger: Color,
     val success: Color,
+    val warning: Color,
 )
 
 val LightDesignTokens = DesignColorTokens(
     background = Color(0xFFFFFFFF),
+    pageBackdrop = Color(0xFFF3F4F6),
     surface = Color(0xFFF4F6F8),
     surfaceElevated = Color(0xFFECEEF2),
     userBubble = Color(0xFFB8C0CC),
@@ -46,10 +49,12 @@ val LightDesignTokens = DesignColorTokens(
     onAccent = Color(0xFFFFFFFF),
     danger = Color(0xFFB91C1C),
     success = Color(0xFF15803D),
+    warning = Color(0xFFB45309),
 )
 
 val DarkDesignTokens = DesignColorTokens(
     background = Color(0xFF0F172A),
+    pageBackdrop = Color(0xFF0B1220),
     surface = Color(0xFF172235),
     surfaceElevated = Color(0xFF1E293B),
     userBubble = Color(0xFF334155),
@@ -61,6 +66,7 @@ val DarkDesignTokens = DesignColorTokens(
     onAccent = Color(0xFF0F172A),
     danger = Color(0xFFF87171),
     success = Color(0xFF4ADE80),
+    warning = Color(0xFFFBBF24),
 )
 
 object DesignRadii {

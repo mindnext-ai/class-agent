@@ -59,6 +59,14 @@ data class CourseNoteItem(
 )
 
 @Immutable
+data class CourseTimeSlot(
+    val day: Int, // 1=周一 .. 7=周日
+    val startSlot: Int, // 1..10
+    val endSlot: Int,
+    val room: String = "",
+)
+
+@Immutable
 data class CourseHub(
     val id: String,
     val name: String,
@@ -74,6 +82,7 @@ data class CourseHub(
     val colorIndex: Int = 0,
     val weekRange: String = "第 1-16 周",
     val autoStudyMode: Boolean = false,
+    val extraSlots: List<CourseTimeSlot> = emptyList(),
     val todos: List<CourseTodoItem> = emptyList(),
     val knowledgePoints: List<CourseKnowledgePoint> = emptyList(),
     val chapters: List<CourseChapterItem> = emptyList(),
@@ -116,6 +125,7 @@ object CourseSampleData {
             examCountdown = "距期末 24 天",
             colorIndex = 0,
             weekRange = "第 1-16 周",
+            extraSlots = listOf(CourseTimeSlot(day = 4, startSlot = 1, endSlot = 2, room = "教二 304")),
             todos = listOf(
                 CourseTodoItem("ds-t1", "完成实验报告二（附时间复杂度分析）", "明天 23:59", false, "源自录音 [42:18]"),
                 CourseTodoItem("ds-t2", "手写红黑树左旋/右旋插入 3 例", "本周五", false, "随堂重点"),
@@ -189,6 +199,7 @@ object CourseSampleData {
             examCountdown = "距期末 21 天",
             colorIndex = 1,
             weekRange = "第 1-18 周",
+            extraSlots = listOf(CourseTimeSlot(day = 4, startSlot = 3, endSlot = 4, room = "理教 108")),
             todos = listOf(
                 CourseTodoItem("m-t1", "重做拉格朗日中值定理证明 2 题", "今晚 21:00", false, "复习提醒"),
                 CourseTodoItem("m-t2", "完成课后习题 3.2 单数题", "本周六", false, "课堂布置"),
@@ -249,6 +260,7 @@ object CourseSampleData {
             examCountdown = "距期末 28 天",
             colorIndex = 2,
             weekRange = "第 1-16 周",
+            extraSlots = listOf(CourseTimeSlot(day = 5, startSlot = 1, endSlot = 2, room = "计科楼 201")),
             todos = listOf(
                 CourseTodoItem("n-t1", "用 Wireshark 抓一次 TCP 三次握手", "下周一", false, "实验任务"),
             ),
@@ -307,6 +319,7 @@ object CourseSampleData {
             examCountdown = "距期末 30 天",
             colorIndex = 3,
             weekRange = "第 2-17 周",
+            extraSlots = listOf(CourseTimeSlot(day = 2, startSlot = 5, endSlot = 6, room = "教一 412")),
             todos = listOf(
                 CourseTodoItem("os-t1", "预习银行家算法与死锁避免", "周四课前", false, "课前预习"),
             ),
@@ -330,6 +343,93 @@ object CourseSampleData {
                     CourseMindMapNode("os-m3", "虚拟页式存储", KnowledgeMastery.REVIEW),
                 ),
             ),
+        ),
+        CourseHub(
+            id = "course-eng",
+            name = "大学英语 II",
+            teacher = "孙老师",
+            room = "外语楼 206",
+            scheduleDay = 3,
+            startSlot = 5,
+            endSlot = 6,
+            timeRange = "14:30-16:05",
+            credit = "2.5 学分",
+            examCountdown = "距期末 19 天",
+            colorIndex = 4,
+            weekRange = "第 1-16 周",
+            todos = listOf(
+                CourseTodoItem("eng-t1", "背诵 Unit 5 学术写作词汇", "周五前", false, "课后作业"),
+            ),
+            knowledgePoints = listOf(
+                CourseKnowledgePoint("eng-k1", "长难句定语从句拆分", "先找主谓宾，再剥离修饰从句。", KnowledgeMastery.LEARNING, 2),
+            ),
+            chapters = listOf(
+                CourseChapterItem("eng-c1", "Unit 1-3 阅读与听力", true, 3),
+                CourseChapterItem("eng-c2", "Unit 4 学术段落写作", false, 3),
+                CourseChapterItem("eng-c3", "Unit 5 翻译与口语", false, 3),
+            ),
+            mindMap = CourseMindMapNode("eng-m0", "大学英语 II", KnowledgeMastery.LEARNING, listOf(
+                CourseMindMapNode("eng-m1", "阅读理解策略", KnowledgeMastery.MASTERED),
+                CourseMindMapNode("eng-m2", "学术写作模板", KnowledgeMastery.LEARNING),
+            )),
+        ),
+        CourseHub(
+            id = "course-prob",
+            name = "概率论与数理统计",
+            teacher = "周副教授",
+            room = "理教 215",
+            scheduleDay = 1,
+            startSlot = 1,
+            endSlot = 2,
+            timeRange = "08:20-09:55",
+            credit = "3.0 学分",
+            examCountdown = "距期末 26 天",
+            colorIndex = 5,
+            weekRange = "第 1-16 周",
+            extraSlots = listOf(CourseTimeSlot(day = 3, startSlot = 7, endSlot = 8, room = "理教 215")),
+            todos = listOf(
+                CourseTodoItem("prob-t1", "整理贝叶斯公式与全概率典型例题", "下周二", false, "课堂重点"),
+            ),
+            knowledgePoints = listOf(
+                CourseKnowledgePoint("prob-k1", "贝叶斯定理", "后验概率由先验与似然乘积归一化得到。", KnowledgeMastery.LEARNING, 3),
+                CourseKnowledgePoint("prob-k2", "正态分布标准化", "Z = (X - μ) / σ，查标准正态表。", KnowledgeMastery.MASTERED, 3),
+            ),
+            chapters = listOf(
+                CourseChapterItem("prob-c1", "第 1 章 随机事件与概率", true, 4),
+                CourseChapterItem("prob-c2", "第 2 章 随机变量及其分布", false, 5),
+                CourseChapterItem("prob-c3", "第 3 章 数字特征", false, 4),
+            ),
+            mindMap = CourseMindMapNode("prob-m0", "概率与统计", KnowledgeMastery.LEARNING, listOf(
+                CourseMindMapNode("prob-m1", "条件概率与贝叶斯", KnowledgeMastery.LEARNING),
+                CourseMindMapNode("prob-m2", "常见分布族", KnowledgeMastery.MASTERED),
+            )),
+        ),
+        CourseHub(
+            id = "course-pol",
+            name = "形势与政策",
+            teacher = "刘老师",
+            room = "大礼堂 B2",
+            scheduleDay = 5,
+            startSlot = 5,
+            endSlot = 6,
+            timeRange = "14:30-16:05",
+            credit = "1.0 学分",
+            examCountdown = "论文提交 15 天",
+            colorIndex = 6,
+            weekRange = "第 1-16 周",
+            todos = listOf(
+                CourseTodoItem("pol-t1", "完成 1500 字专题思考报告", "下周五", false, "结课考核"),
+            ),
+            knowledgePoints = listOf(
+                CourseKnowledgePoint("pol-k1", "科技创新与新质生产力", "结合人工智能赋能教育生产力案例。", KnowledgeMastery.LEARNING, 2),
+            ),
+            chapters = listOf(
+                CourseChapterItem("pol-c1", "专题一 宏观形势", true, 2),
+                CourseChapterItem("pol-c2", "专题二 科技前沿", false, 2),
+            ),
+            mindMap = CourseMindMapNode("pol-m0", "形势与政策", KnowledgeMastery.LEARNING, listOf(
+                CourseMindMapNode("pol-m1", "科技自立自强", KnowledgeMastery.LEARNING),
+            )),
         ),
     )
 }

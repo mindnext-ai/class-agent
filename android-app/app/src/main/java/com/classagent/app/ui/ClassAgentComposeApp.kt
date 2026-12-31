@@ -138,6 +138,10 @@ fun ClassAgentComposeApp(
     val scope = rememberCoroutineScope()
 
     var selectedTab by remember { mutableIntStateOf(0) } // 0=对话, 1=课程表, 2=课程, 3=我的
+    var hideTabBarForModal by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab != 1) hideTabBarForModal = false
+    }
     val systemDark = isSystemInDarkTheme()
     var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
     val darkTheme = darkThemeOverride ?: systemDark
@@ -1155,7 +1159,7 @@ fun ClassAgentComposeApp(
                     importedCourses = courses,
                     tokens = tokens,
                     darkTheme = darkTheme,
-                    topPadding = statusTop + 24.dp,
+                    topPadding = statusTop + 8.dp,
                     bottomPadding = navBottom + 104.dp,
                     onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
                     onOpenCourse = { course ->
@@ -1182,6 +1186,13 @@ fun ClassAgentComposeApp(
                             topToastMessage = "已添加课程《${saved.name}》"
                         }
                     },
+                    onDeleteCourse = { courseId ->
+                        val removed = courseHubs.firstOrNull { it.id == courseId }
+                        courseHubs.removeAll { it.id == courseId }
+                        if (selectedCourseHubId == courseId) selectedCourseHubId = null
+                        if (removed != null) topToastMessage = "已删除课程《${removed.name}》"
+                    },
+                    onModalSheetVisibleChanged = { hideTabBarForModal = it },
                 )
 
                 2 -> CoursesTabView(
@@ -1261,7 +1272,7 @@ fun ClassAgentComposeApp(
                     },
                     tokens = tokens,
                     darkTheme = darkTheme,
-                    topPadding = statusTop + 24.dp,
+                    topPadding = statusTop + 8.dp,
                     bottomPadding = navBottom + 104.dp,
                 )
 
@@ -1752,7 +1763,7 @@ fun ClassAgentComposeApp(
             val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Clock, TablerIcons.Book, TablerIcons.User)
             val tabLabels = remember { listOf("对话", "课程表", "课程", "我的") }
 
-            if (!imeVisible) {
+            if (!imeVisible && !hideTabBarForModal) {
                 val baseDensity = LocalDensity.current
                 val tabChromeDensity = remember(baseDensity) {
                     Density(baseDensity.density, baseDensity.fontScale.coerceAtMost(1.25f))

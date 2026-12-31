@@ -12,6 +12,7 @@ import com.classagent.app.ui.CourseKnowledgePoint
 import com.classagent.app.ui.CourseMindMapNode
 import com.classagent.app.ui.CourseNoteItem
 import com.classagent.app.ui.CourseSampleData
+import com.classagent.app.ui.CourseTimeSlot
 import com.classagent.app.ui.CourseTodoItem
 import com.classagent.app.ui.KnowledgeMastery
 import com.classagent.app.ui.MemoryItem
@@ -179,6 +180,7 @@ object AgentLocalStore {
                             colorIndex = o.optInt("colorIndex", i % 8).coerceIn(0, 7),
                             weekRange = o.optString("weekRange", "第 1-16 周"),
                             autoStudyMode = o.optBoolean("autoStudyMode", false),
+                            extraSlots = parseExtraSlots(o.optJSONArray("extraSlots")),
                             todos = parseTodos(o.optJSONArray("todos")),
                             knowledgePoints = parseKnowledgePoints(o.optJSONArray("knowledgePoints")),
                             chapters = parseChapters(o.optJSONArray("chapters")),
@@ -342,6 +344,7 @@ object AgentLocalStore {
                                     put("colorIndex", c.colorIndex)
                                     put("weekRange", c.weekRange)
                                     put("autoStudyMode", c.autoStudyMode)
+                                    put("extraSlots", encodeExtraSlots(c.extraSlots))
                                     put("todos", encodeTodos(c.todos))
                                     put("knowledgePoints", encodeKnowledgePoints(c.knowledgePoints))
                                     put("chapters", encodeChapters(c.chapters))
@@ -357,6 +360,34 @@ object AgentLocalStore {
             val target = File(context.filesDir, FILE_NAME)
             tmp.writeText(root.toString(), Charsets.UTF_8)
             tmp.renameTo(target)
+        }
+    }
+
+    private fun parseExtraSlots(arr: JSONArray?): List<CourseTimeSlot> = buildList {
+        if (arr == null) return@buildList
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            add(
+                CourseTimeSlot(
+                    day = o.optInt("day", 1).coerceIn(1, 7),
+                    startSlot = o.optInt("startSlot", 1).coerceIn(1, 10),
+                    endSlot = o.optInt("endSlot", 2).coerceIn(1, 10),
+                    room = o.optString("room", ""),
+                ),
+            )
+        }
+    }
+
+    private fun encodeExtraSlots(items: List<CourseTimeSlot>): JSONArray = JSONArray().apply {
+        items.forEach { s ->
+            put(
+                JSONObject().apply {
+                    put("day", s.day)
+                    put("startSlot", s.startSlot)
+                    put("endSlot", s.endSlot)
+                    put("room", s.room)
+                },
+            )
         }
     }
 

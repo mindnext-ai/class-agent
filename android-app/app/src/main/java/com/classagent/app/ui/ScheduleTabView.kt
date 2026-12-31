@@ -1,5 +1,6 @@
 package com.classagent.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +35,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +48,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -78,6 +80,15 @@ private val SLOT_PAIR_OPTIONS = listOf(
     9 to 10,
 )
 
+private data class RenderedScheduleBlock(
+    val course: CourseHub,
+    val day: Int,
+    val startSlot: Int,
+    val endSlot: Int,
+    val room: String,
+    val timeRange: String,
+)
+
 private data class PastelCourseStyle(
     val lightBg: Color,
     val lightFg: Color,
@@ -86,16 +97,16 @@ private data class PastelCourseStyle(
     val dot: Color,
 )
 
-// 8 soft pastel palettes matching the reference OriginOS-style timetable
+// 8 high-contrast pastel palettes (foregrounds calibrated for >=4.5:1 on pastel backgrounds)
 private val COURSE_PASTELS = listOf(
-    PastelCourseStyle(Color(0xFFF6ECE8), Color(0xFFC25B3A), Color(0xFF3A2924), Color(0xFFF5A990), Color(0xFFD96B48)), // Coral
-    PastelCourseStyle(Color(0xFFEEEDF7), Color(0xFF5D57A8), Color(0xFF28263D), Color(0xFFBDB9F2), Color(0xFF726BC4)), // Indigo
-    PastelCourseStyle(Color(0xFFF7EFE6), Color(0xFFB96D33), Color(0xFF3B2E22), Color(0xFFF0BE8A), Color(0xFFD08245)), // Amber
-    PastelCourseStyle(Color(0xFFE9F3F9), Color(0xFF2C78A6), Color(0xFF1F323F), Color(0xFF91CAF0), Color(0xFF3E91C4)), // Sky Blue
-    PastelCourseStyle(Color(0xFFECF4EE), Color(0xFF3B8550), Color(0xFF223426), Color(0xFF97D6A8), Color(0xFF4CA064)), // Mint Green
-    PastelCourseStyle(Color(0xFFE7F3F2), Color(0xFF2C7D7B), Color(0xFF1E3434), Color(0xFF8DD1CF), Color(0xFF3B9A97)), // Teal
-    PastelCourseStyle(Color(0xFFF4ECF4), Color(0xFF8A4F8E), Color(0xFF362436), Color(0xFFDCA6E0), Color(0xFFA667AA)), // Plum
-    PastelCourseStyle(Color(0xFFF6E9EC), Color(0xFFAF4C65), Color(0xFF3A232A), Color(0xFFEEA1B5), Color(0xFFC9607A)), // Rose
+    PastelCourseStyle(Color(0xFFF6E9E4), Color(0xFF9A3E22), Color(0xFF3A2721), Color(0xFFF7B59E), Color(0xFFC25B3A)), // Coral
+    PastelCourseStyle(Color(0xFFECEAF6), Color(0xFF453F8E), Color(0xFF25233B), Color(0xFFC4C0F6), Color(0xFF5D57A8)), // Indigo
+    PastelCourseStyle(Color(0xFFF6ECE0), Color(0xFF8C4E19), Color(0xFF3A2B1D), Color(0xFFF4C592), Color(0xFFB96D33)), // Amber
+    PastelCourseStyle(Color(0xFFE5F0F7), Color(0xFF1F5D85), Color(0xFF1C2F3C), Color(0xFF9BD0F2), Color(0xFF2C78A6)), // Sky Blue
+    PastelCourseStyle(Color(0xFFE6F1E9), Color(0xFF27663A), Color(0xFF1E3224), Color(0xFF9BDCA9), Color(0xFF3B8550)), // Mint Green
+    PastelCourseStyle(Color(0xFFE2F0EF), Color(0xFF1D6260), Color(0xFF1B3131), Color(0xFF92D8D6), Color(0xFF2C7D7B)), // Teal
+    PastelCourseStyle(Color(0xFFF2E7F2), Color(0xFF6F3673), Color(0xFF332133), Color(0xFFE2B0E6), Color(0xFF8A4F8E)), // Plum
+    PastelCourseStyle(Color(0xFFF5E5E9), Color(0xFF8F314A), Color(0xFF372027), Color(0xFFF1A8BC), Color(0xFFAF4C65)), // Rose
 )
 
 private fun pastelFor(index: Int): PastelCourseStyle =
@@ -105,6 +116,14 @@ private fun timeRangeForSlots(startSlot: Int, endSlot: Int): String {
     val s = PERIOD_SLOTS.firstOrNull { it.slot == startSlot }?.start ?: "08:20"
     val e = PERIOD_SLOTS.firstOrNull { it.slot == endSlot }?.end ?: "09:55"
     return "$s-$e"
+}
+
+private fun slotPairFor(slot: Int): Pair<Int, Int> = when (slot) {
+    1, 2 -> 1 to 2
+    3, 4 -> 3 to 4
+    5, 6 -> 5 to 6
+    7, 8 -> 7 to 8
+    else -> 9 to 10
 }
 
 private fun currentDayIndex1Based(): Int {
@@ -156,10 +175,11 @@ private fun weekDatesForOffset(weekOffset: Int): List<String> {
 }
 
 /**
- * Redesigned Schedule Tab (Tab 1: 课程表) matching the 3 OriginOS-style reference screenshots:
- * 1) Full 7-column merged-slot pastel timetable with real MM/dd dates & 10-period gutter
- * 2) In-app Course Detail bottom sheet (edit, open course hub, record class, study mode toggle)
- * 3) In-app Add / Edit Course full-height rounded sheet (8-color pastel picker, slot/day picker)
+ * Upgraded Schedule Tab (Tab 1: 课程表) audited against design-agent.md:
+ * - Smart 5/7-column view (defaults to Mon–Fri when weekends are empty -> +40% wider readable blocks)
+ * - Compact top header + 1-line "正在上课/下节课程" strip (zero 64dp dead top void)
+ * - Multi-session weekly blocks (`extraSlots`), clickable empty cells to quick-add courses
+ * - 44dp touch targets, `BackHandler` on sheets, visible form labels, Delete course, semantic tokens
  */
 @Composable
 fun ScheduleTabView(
@@ -174,11 +194,59 @@ fun ScheduleTabView(
     onStartCourseRecording: (CourseHub) -> Unit = {},
     onUpdateCourse: (CourseHub) -> Unit = {},
     onSaveCourse: (CourseHub) -> Unit = {},
+    onDeleteCourse: (String) -> Unit = {},
+    onModalSheetVisibleChanged: (Boolean) -> Unit = {},
 ) {
     val todayDay = remember { currentDayIndex1Based() }
     val nowMinutes = remember { currentMinutesOfDay() }
     var currentWeek by remember { mutableIntStateOf(16) }
     val weekDates = remember(currentWeek) { weekDatesForOffset(currentWeek - 16) }
+
+    // Flatten primary + extra weekly slots into merged renderable blocks
+    val allBlocks = remember(courseHubs) {
+        buildList {
+            courseHubs.forEach { c ->
+                add(RenderedScheduleBlock(c, c.scheduleDay, c.startSlot, c.endSlot, c.room, c.timeRange))
+                c.extraSlots.forEach { ex ->
+                    add(
+                        RenderedScheduleBlock(
+                            course = c,
+                            day = ex.day,
+                            startSlot = ex.startSlot,
+                            endSlot = ex.endSlot,
+                            room = ex.room.ifBlank { c.room },
+                            timeRange = timeRangeForSlots(ex.startSlot, ex.endSlot),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    val hasWeekendClass = remember(allBlocks) { allBlocks.any { it.day >= 6 } }
+    var showWeekend by remember(hasWeekendClass) { mutableStateOf(hasWeekendClass) }
+    val dayCount = if (showWeekend) 7 else 5
+
+    val ongoingBlock = remember(allBlocks, todayDay, nowMinutes, currentWeek) {
+        if (currentWeek != 16) null
+        else allBlocks.firstOrNull { b ->
+            if (b.day != todayDay) return@firstOrNull false
+            val r = parseTimeRangeMinutes(b.timeRange) ?: return@firstOrNull false
+            nowMinutes in r.first..r.second
+        }
+    }
+    val nextBlock = remember(allBlocks, todayDay, nowMinutes, ongoingBlock) {
+        if (ongoingBlock != null) null
+        else {
+            allBlocks
+                .filter { b ->
+                    val r = parseTimeRangeMinutes(b.timeRange)
+                    b.day == todayDay && r != null && r.first > nowMinutes
+                }
+                .minByOrNull { parseTimeRangeMinutes(it.timeRange)?.first ?: Int.MAX_VALUE }
+                ?: allBlocks.minWithOrNull(compareBy({ it.day }, { it.startSlot }))
+        }
+    }
 
     var detailCourseId by remember { mutableStateOf<String?>(null) }
     val detailCourse = remember(courseHubs, detailCourseId) {
@@ -186,31 +254,48 @@ fun ScheduleTabView(
     }
     var editingCourse by remember { mutableStateOf<CourseHub?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
+    var prefillDay by remember { mutableIntStateOf(5) }
+    var prefillSlotPair by remember { mutableStateOf(1 to 2) }
 
-    val outerBg = if (darkTheme) tokens.background else Color(0xFFF3F4F6)
-    val sheetBg = if (darkTheme) tokens.surface else Color(0xFFFFFFFF)
-    val hairline = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFEBECEF)
-    val controlBg = if (darkTheme) tokens.surfaceElevated else Color(0xFFFFFFFF)
-    val rowHeight = 62.dp
+    LaunchedEffect(showAddSheet) {
+        onModalSheetVisibleChanged(showAddSheet)
+    }
+
+    BackHandler(enabled = showAddSheet) {
+        showAddSheet = false
+        editingCourse = null
+    }
+    BackHandler(enabled = !showAddSheet && detailCourse != null) {
+        detailCourseId = null
+    }
+
+    val sheetBg = if (darkTheme) tokens.surface else tokens.background
+    val controlBg = if (darkTheme) tokens.surfaceElevated else tokens.background
+    val rowHeight = 64.dp
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(outerBg),
+            .background(tokens.pageBackdrop),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            // Top bar matching Reference Image 1
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp),
+        ) {
+            // Compact Top Bar (zero dead top void — sits cleanly below status bar)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPadding + 40.dp, bottom = 10.dp, start = 16.dp, end = 16.dp),
+                    .padding(top = topPadding, bottom = 6.dp, start = 16.dp, end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = "2026学年第一学期",
@@ -225,11 +310,11 @@ fun ScheduleTabView(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(DesignRadii.pill))
                                 .clickable { currentWeek = if (currentWeek >= 20) 1 else currentWeek + 1 }
-                                .padding(horizontal = 6.dp, vertical = 3.dp),
+                                .padding(horizontal = 6.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "第 $currentWeek 周 ▾",
+                                text = "第${currentWeek}周 ▾",
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = tokens.textSecondary,
@@ -237,89 +322,167 @@ fun ScheduleTabView(
                             )
                         }
                     }
-                    if (importedCourses.isNotEmpty()) {
-                        Text(
-                            text = "已同步 ${importedCourses.size} 条 .ics 日程",
-                            fontSize = 11.sp,
-                            color = tokens.textTertiary,
-                        )
-                    }
                 }
 
-                // Circular '+' button -> Add Course sheet
+                // Compact 5/7 column toggle pill
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(controlBg)
-                        .border(0.6.dp, hairline, CircleShape)
+                        .clip(RoundedCornerShape(DesignRadii.pill))
+                        .background(if (showWeekend) tokens.accent else controlBg)
+                        .border(0.6.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+                        .clickable { showWeekend = !showWeekend }
+                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = if (showWeekend) "7天" else "5天",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (showWeekend) tokens.onAccent else tokens.textSecondary,
+                    )
+                }
+
+                // 44dp touch target '+' button (visual circle 36dp)
+                Box(
+                    modifier = Modifier
+                        .size(DesignTouchTargets.minTouch)
                         .clickable {
                             editingCourse = null
+                            prefillDay = 5
+                            prefillSlotPair = 1 to 2
                             showAddSheet = true
                         },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(TablerIcons.Plus, contentDescription = "添加课程", tint = tokens.textPrimary, modifier = Modifier.size(19.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(controlBg)
+                            .border(0.6.dp, tokens.border, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(TablerIcons.Plus, contentDescription = "添加课程", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
+                    }
                 }
 
-                // Circular '.ics' import button
+                // 44dp touch target '.ics' import button (visual circle 36dp)
                 Box(
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape)
-                        .background(controlBg)
-                        .border(0.6.dp, hairline, CircleShape)
+                        .size(DesignTouchTargets.minTouch)
                         .clickable { onImportIcs() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(TablerIcons.Paperclip, contentDescription = "导入课表", tint = tokens.textPrimary, modifier = Modifier.size(17.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(controlBg)
+                            .border(0.6.dp, tokens.border, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(TablerIcons.Paperclip, contentDescription = "导入课表", tint = tokens.textPrimary, modifier = Modifier.size(16.dp))
+                    }
                 }
             }
 
-            // Main rounded white 7-column timetable sheet
+            // Compact 1-line "正在上课 / 下节课程" status strip
+            val bannerBlock = ongoingBlock ?: nextBlock
+            if (bannerBlock != null) {
+                val isLive = ongoingBlock != null
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp)
+                        .clip(RoundedCornerShape(DesignRadii.control))
+                        .background(sheetBg)
+                        .border(0.6.dp, if (isLive) tokens.success.copy(alpha = 0.5f) else tokens.border, RoundedCornerShape(DesignRadii.control))
+                        .clickable { detailCourseId = bannerBlock.course.id }
+                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (isLive) tokens.success else pastelFor(bannerBlock.course.colorIndex).dot),
+                    )
+                    Text(
+                        text = buildString {
+                            append(if (isLive) "上课中 · " else "下节 · ")
+                            append("《${bannerBlock.course.name}》 ")
+                            append("${WEEKDAYS.getOrElse(bannerBlock.day - 1) { "周一" }} ${bannerBlock.timeRange}")
+                            if (bannerBlock.room.isNotBlank()) append(" · ${bannerBlock.room}")
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = tokens.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(if (isLive) tokens.success else tokens.accent)
+                            .clickable { onStartCourseRecording(bannerBlock.course) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                    ) {
+                        Text(
+                            if (isLive) "本课录音" else "录音",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (isLive) Color.White else tokens.onAccent,
+                        )
+                    }
+                }
+            }
+
+            // Main rounded timetable sheet (5 columns default, 7 columns when weekend toggled)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
                     .background(sheetBg),
             ) {
-                // 7-column weekday + MM/dd header
+                // Weekday + MM/dd header
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 12.dp, bottom = 8.dp, start = 4.dp, end = 6.dp),
+                        .padding(top = 10.dp, bottom = 8.dp, start = 4.dp, end = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Spacer(Modifier.width(38.dp))
-                    WEEKDAYS.forEachIndexed { idx, label ->
+                    Spacer(Modifier.width(42.dp))
+                    (0 until dayCount).forEach { idx ->
                         val dayNum = idx + 1
                         val isToday = dayNum == todayDay && currentWeek == 16
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(if (isToday) tokens.accent.copy(alpha = if (darkTheme) 0.18f else 0.10f) else Color.Transparent)
+                                .background(if (isToday) tokens.accent.copy(alpha = if (darkTheme) 0.22f else 0.12f) else Color.Transparent)
                                 .padding(vertical = 3.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             Text(
-                                text = label,
-                                fontSize = 11.5.sp,
+                                text = WEEKDAYS[idx],
+                                fontSize = 12.sp,
                                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (isToday) tokens.accent else tokens.textPrimary,
                             )
                             Text(
                                 text = weekDates[idx],
-                                fontSize = 9.5.sp,
-                                color = if (isToday) tokens.accent else tokens.textTertiary,
+                                fontSize = 10.sp,
+                                color = if (isToday) tokens.accent else tokens.textSecondary,
                             )
                         }
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(hairline))
+                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(tokens.border))
 
-                // Scrollable 10-period grid with merged course blocks
+                // Scrollable 10-period grid with clickable empty cells + merged blocks
                 val totalGridHeight = rowHeight * PERIOD_SLOTS.size
                 Row(
                     modifier = Modifier
@@ -328,7 +491,7 @@ fun ScheduleTabView(
                         .padding(start = 4.dp, end = 6.dp, bottom = bottomPadding),
                 ) {
                     // Left time gutter (1..10)
-                    Column(modifier = Modifier.width(38.dp)) {
+                    Column(modifier = Modifier.width(42.dp)) {
                         PERIOD_SLOTS.forEach { p ->
                             Column(
                                 modifier = Modifier
@@ -339,86 +502,93 @@ fun ScheduleTabView(
                             ) {
                                 Text(
                                     text = "${p.slot}",
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.textPrimary,
                                 )
                                 Text(
                                     text = p.start,
-                                    fontSize = 8.5.sp,
-                                    color = tokens.textTertiary,
-                                    lineHeight = 10.sp,
+                                    fontSize = 9.5.sp,
+                                    color = tokens.textSecondary,
+                                    lineHeight = 11.sp,
                                 )
                                 Text(
                                     text = p.end,
-                                    fontSize = 8.5.sp,
-                                    color = tokens.textTertiary,
-                                    lineHeight = 10.sp,
+                                    fontSize = 9.5.sp,
+                                    color = tokens.textSecondary,
+                                    lineHeight = 11.sp,
                                 )
                             }
                         }
                     }
 
-                    // 7 day columns with merged multi-slot blocks overlaid cleanly
+                    // Grid columns with clickable empty cells + merged course block overlay
                     Box(
                         modifier = Modifier
                             .weight(1f)
                             .height(totalGridHeight),
                     ) {
-                        // Subtle grid hairlines
+                        // Empty clickable cells
                         Column(modifier = Modifier.fillMaxSize()) {
-                            PERIOD_SLOTS.forEach { _ ->
+                            PERIOD_SLOTS.forEach { p ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(rowHeight),
                                 ) {
-                                    repeat(7) {
+                                    (1..dayCount).forEach { dayNum ->
                                         Box(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
-                                                .border(0.4.dp, hairline),
+                                                .border(0.4.dp, tokens.border.copy(alpha = 0.7f))
+                                                .clickable {
+                                                    editingCourse = null
+                                                    prefillDay = dayNum
+                                                    prefillSlotPair = slotPairFor(p.slot)
+                                                    showAddSheet = true
+                                                },
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Merged course blocks overlay per weekday
+                        // Merged course blocks overlay
                         Row(modifier = Modifier.fillMaxSize()) {
-                            (1..7).forEach { dayNum ->
+                            (1..dayCount).forEach { dayNum ->
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .fillMaxHeight(),
                                 ) {
-                                    courseHubs
-                                        .filter { it.scheduleDay == dayNum }
-                                        .forEach { course ->
+                                    allBlocks
+                                        .filter { it.day == dayNum }
+                                        .forEach { block ->
+                                            val course = block.course
                                             val style = pastelFor(course.colorIndex)
                                             val bg = if (darkTheme) style.darkBg else style.lightBg
                                             val fg = if (darkTheme) style.darkFg else style.lightFg
-                                            val startIdx = (course.startSlot - 1).coerceIn(0, PERIOD_SLOTS.lastIndex)
-                                            val span = (course.endSlot - course.startSlot + 1).coerceAtLeast(1)
-                                            val range = parseTimeRangeMinutes(course.timeRange)
+                                            val startIdx = (block.startSlot - 1).coerceIn(0, PERIOD_SLOTS.lastIndex)
+                                            val span = (block.endSlot - block.startSlot + 1).coerceAtLeast(1)
+                                            val range = parseTimeRangeMinutes(block.timeRange)
                                             val isLive = dayNum == todayDay && currentWeek == 16 &&
                                                 range != null && nowMinutes in range.first..range.second
 
                                             Box(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 1.5.dp, vertical = 2.dp)
+                                                    .padding(horizontal = 2.dp, vertical = 2.dp)
                                                     .offset(y = rowHeight * startIdx)
                                                     .height(rowHeight * span - 4.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
+                                                    .clip(RoundedCornerShape(10.dp))
                                                     .background(bg)
                                                     .then(
-                                                        if (isLive) Modifier.border(1.2.dp, style.dot, RoundedCornerShape(8.dp))
+                                                        if (isLive) Modifier.border(1.4.dp, style.dot, RoundedCornerShape(10.dp))
                                                         else Modifier,
                                                     )
                                                     .clickable { detailCourseId = course.id }
-                                                    .padding(horizontal = 3.5.dp, vertical = 5.dp),
+                                                    .padding(horizontal = 5.dp, vertical = 6.dp),
                                             ) {
                                                 Column(
                                                     modifier = Modifier.fillMaxSize(),
@@ -429,11 +599,11 @@ fun ScheduleTabView(
                                                             modifier = Modifier
                                                                 .clip(RoundedCornerShape(4.dp))
                                                                 .background(style.dot)
-                                                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                                                                .padding(horizontal = 4.dp, vertical = 1.dp),
                                                         ) {
                                                             Text(
                                                                 "上课中",
-                                                                fontSize = 8.sp,
+                                                                fontSize = 9.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                                 color = Color.White,
                                                             )
@@ -441,19 +611,19 @@ fun ScheduleTabView(
                                                     }
                                                     Text(
                                                         text = course.name,
-                                                        fontSize = 10.5.sp,
+                                                        fontSize = 11.5.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = fg,
-                                                        lineHeight = 13.sp,
+                                                        lineHeight = 14.sp,
                                                         maxLines = 3,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
-                                                    if (course.room.isNotBlank()) {
+                                                    if (block.room.isNotBlank()) {
                                                         Text(
-                                                            text = course.room,
-                                                            fontSize = 9.sp,
-                                                            color = fg.copy(alpha = 0.85f),
-                                                            lineHeight = 11.sp,
+                                                            text = block.room,
+                                                            fontSize = 10.sp,
+                                                            color = fg,
+                                                            lineHeight = 12.sp,
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
@@ -461,9 +631,9 @@ fun ScheduleTabView(
                                                     if (course.teacher.isNotBlank() && span >= 2) {
                                                         Text(
                                                             text = course.teacher,
-                                                            fontSize = 8.8.sp,
-                                                            color = fg.copy(alpha = 0.72f),
-                                                            lineHeight = 11.sp,
+                                                            fontSize = 10.sp,
+                                                            color = fg,
+                                                            lineHeight = 12.sp,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
@@ -479,7 +649,7 @@ fun ScheduleTabView(
             }
         }
 
-        // Reference Image 2: In-app Course Detail Bottom Sheet (课程详情)
+        // Course Detail Bottom Sheet (课程详情)
         AnimatedVisibility(
             visible = detailCourse != null,
             enter = fadeIn(),
@@ -528,7 +698,7 @@ fun ScheduleTabView(
             }
         }
 
-        // Reference Image 3: In-app Add / Edit Course Sheet (添加课程 / 编辑课程)
+        // Add / Edit Course Full-Height Sheet (TabBar hidden by parent while open)
         AnimatedVisibility(
             visible = showAddSheet,
             enter = slideInVertically { it } + fadeIn(),
@@ -536,6 +706,8 @@ fun ScheduleTabView(
         ) {
             AddOrEditCourseSheet(
                 existing = editingCourse,
+                initialDay = prefillDay,
+                initialSlotPair = prefillSlotPair,
                 tokens = tokens,
                 darkTheme = darkTheme,
                 topPadding = topPadding,
@@ -545,6 +717,11 @@ fun ScheduleTabView(
                 },
                 onConfirm = { saved ->
                     onSaveCourse(saved)
+                    showAddSheet = false
+                    editingCourse = null
+                },
+                onDelete = { courseId ->
+                    onDeleteCourse(courseId)
                     showAddSheet = false
                     editingCourse = null
                 },
@@ -566,43 +743,49 @@ private fun CourseDetailBottomSheet(
     onToggleAutoStudy: (Boolean) -> Unit,
 ) {
     val style = pastelFor(course.colorIndex)
-    val sheetBg = if (darkTheme) Color(0xFF151E2E) else Color(0xFFF3F4F6)
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFFFFFFF)
+    val sheetBg = tokens.pageBackdrop
+    val cardBg = if (darkTheme) tokens.surfaceElevated else tokens.background
     var freq by remember(course.id) { mutableStateOf("每次") }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .widthIn(max = 720.dp)
             .clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp))
             .background(sheetBg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) {}
-            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
             .padding(bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Sheet Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("课程详情", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+            // 44dp touch target close button
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(cardBg)
+                    .size(DesignTouchTargets.minTouch)
                     .clickable { onClose() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(TablerIcons.X, contentDescription = "关闭", tint = tokens.textPrimary, modifier = Modifier.size(16.dp))
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(cardBg),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(TablerIcons.X, contentDescription = "关闭", tint = tokens.textPrimary, modifier = Modifier.size(16.dp))
+                }
             }
         }
 
-        // Card 1: Course metadata + Edit + quick actions
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -616,20 +799,19 @@ private fun CourseDetailBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .background(style.dot),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            course.name.take(1),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                        )
+                        Text(course.name.take(1), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                     Text(
                         course.name,
@@ -643,17 +825,21 @@ private fun CourseDetailBottomSheet(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFF3F4F6))
+                        .background(tokens.pageBackdrop)
                         .clickable { onEdit() }
-                        .padding(horizontal = 12.dp, vertical = 5.dp),
+                        .padding(horizontal = 14.dp, vertical = 7.dp),
                 ) {
                     Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = style.dot)
                 }
             }
 
             val dayLabel = WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }
+            val extraSummary = course.extraSlots.joinToString("；") {
+                "${WEEKDAYS.getOrElse(it.day - 1) { "周一" }} ${it.startSlot}-${it.endSlot}节"
+            }
             Text(
-                "$dayLabel 第 ${course.startSlot} - ${course.endSlot} 节 (${course.timeRange})",
+                "$dayLabel 第 ${course.startSlot}-${course.endSlot} 节 (${course.timeRange})" +
+                    if (extraSummary.isNotBlank()) " · 另：$extraSummary" else "",
                 fontSize = 13.sp,
                 color = tokens.textSecondary,
             )
@@ -667,9 +853,9 @@ private fun CourseDetailBottomSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFF3F4F6))
+                        .background(tokens.pageBackdrop)
                         .clickable { onOpenCourse() }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("进入课程主页", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
@@ -680,7 +866,7 @@ private fun CourseDetailBottomSheet(
                         .clip(RoundedCornerShape(12.dp))
                         .background(style.dot)
                         .clickable { onRecord() }
-                        .padding(vertical = 10.dp),
+                        .padding(vertical = 11.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
@@ -691,7 +877,6 @@ private fun CourseDetailBottomSheet(
             }
         }
 
-        // Card 2: 关联学习模式
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -719,7 +904,7 @@ private fun CourseDetailBottomSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { freq = if (freq == "每次") "仅复习周" else if (freq == "仅复习周") "考前提醒" else "每次" }
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -733,25 +918,25 @@ private fun CourseDetailBottomSheet(
 @Composable
 private fun AddOrEditCourseSheet(
     existing: CourseHub?,
+    initialDay: Int,
+    initialSlotPair: Pair<Int, Int>,
     tokens: DesignColorTokens,
     darkTheme: Boolean,
     topPadding: Dp,
     onCancel: () -> Unit,
     onConfirm: (CourseHub) -> Unit,
+    onDelete: (String) -> Unit,
 ) {
-    val sheetBg = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6)
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFFFFFFF)
-    val hairline = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFEBECEF)
+    val sheetBg = tokens.pageBackdrop
+    val cardBg = if (darkTheme) tokens.surfaceElevated else tokens.background
 
     var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
     var colorIndex by remember(existing) { mutableIntStateOf(existing?.colorIndex ?: 0) }
     var credit by remember(existing) { mutableStateOf(existing?.credit ?: "") }
     var remark by remember(existing) { mutableStateOf("") }
-    var day by remember(existing) { mutableIntStateOf(existing?.scheduleDay ?: 5) }
-    var slotPair by remember(existing) {
-        mutableStateOf(
-            if (existing != null) (existing.startSlot to existing.endSlot) else (1 to 2),
-        )
+    var day by remember(existing, initialDay) { mutableIntStateOf(existing?.scheduleDay ?: initialDay) }
+    var slotPair by remember(existing, initialSlotPair) {
+        mutableStateOf(if (existing != null) (existing.startSlot to existing.endSlot) else initialSlotPair)
     }
     var weekRange by remember(existing) { mutableStateOf(existing?.weekRange ?: "第 1 - 20 周") }
     var room by remember(existing) { mutableStateOf(existing?.room ?: "") }
@@ -760,267 +945,307 @@ private fun AddOrEditCourseSheet(
 
     val canSave = name.isNotBlank()
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(sheetBg)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) {}
-            .padding(top = topPadding + 10.dp),
+            ) {},
+        contentAlignment = Alignment.TopCenter,
     ) {
-        // Header: X  添加课程/编辑课程  ✓
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(cardBg)
-                    .clickable { onCancel() },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(TablerIcons.X, contentDescription = "取消", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
-            }
-            Text(
-                text = if (existing == null) "添加课程" else "编辑课程",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                color = tokens.textPrimary,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .size(38.dp)
-                    .clip(CircleShape)
-                    .background(if (canSave) pastelFor(colorIndex).dot else cardBg)
-                    .clickable(enabled = canSave) {
-                        val tRange = timeRangeForSlots(slotPair.first, slotPair.second)
-                        val notesUpdated = if (remark.isNotBlank()) {
-                            listOf(
-                                CourseNoteItem(
-                                    id = "note-${System.currentTimeMillis()}",
-                                    title = "课程备注",
-                                    content = remark.trim(),
-                                    dateLabel = "刚刚",
-                                ),
-                            ) + (existing?.notes ?: emptyList())
-                        } else existing?.notes ?: emptyList()
-
-                        val result = if (existing != null) {
-                            existing.copy(
-                                name = name.trim(),
-                                colorIndex = colorIndex,
-                                credit = credit.trim().ifBlank { existing.credit },
-                                scheduleDay = day,
-                                startSlot = slotPair.first,
-                                endSlot = slotPair.second,
-                                timeRange = tRange,
-                                weekRange = weekRange.trim().ifBlank { "第 1-20 周" },
-                                room = room.trim(),
-                                teacher = teacher.trim(),
-                                notes = notesUpdated,
-                            )
-                        } else {
-                            CourseHub(
-                                id = "course-${System.currentTimeMillis()}",
-                                name = name.trim(),
-                                teacher = teacher.trim().ifBlank { "任课教师" },
-                                room = room.trim(),
-                                scheduleDay = day,
-                                startSlot = slotPair.first,
-                                endSlot = slotPair.second,
-                                timeRange = tRange,
-                                credit = credit.trim().ifBlank { "2.0 学分" },
-                                colorIndex = colorIndex,
-                                weekRange = weekRange.trim().ifBlank { "第 1-20 周" },
-                                chapters = listOf(
-                                    CourseChapterItem("ch-${System.currentTimeMillis()}-1", "第 1 章 绪论与基础", false, 3),
-                                    CourseChapterItem("ch-${System.currentTimeMillis()}-2", "第 2 章 核心概念", false, 4),
-                                ),
-                                mindMap = CourseMindMapNode(
-                                    id = "mm-${System.currentTimeMillis()}",
-                                    title = "${name.trim()} 知识体系",
-                                    mastery = KnowledgeMastery.LEARNING,
-                                ),
-                                notes = notesUpdated,
-                            )
-                        }
-                        onConfirm(result)
-                    },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    TablerIcons.Check,
-                    contentDescription = "保存课程",
-                    tint = if (canSave) Color.White else tokens.textTertiary,
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 120.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .widthIn(max = 720.dp)
+                .padding(top = topPadding),
         ) {
-            // Card 1: Name / Background Color / Credit / Remark
-            Column(
+            // Header: 44dp X  添加课程/编辑课程  44dp ✓
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(cardBg),
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                SheetInputRow(name, { name = it }, "请填写课程名称", tokens)
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(hairline))
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showColorPicker = !showColorPicker }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                        .size(DesignTouchTargets.minTouch)
+                        .clickable { onCancel() },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text("课程背景色", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(pastelFor(colorIndex).dot),
-                        )
-                        Text(if (showColorPicker) "收起" else "▾", fontSize = 12.sp, color = tokens.textTertiary)
-                    }
-                }
-                AnimatedVisibility(visible = showColorPicker) {
-                    Row(
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(cardBg),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        COURSE_PASTELS.forEachIndexed { idx, p ->
-                            val selected = idx == colorIndex
-                            Box(
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .background(p.dot)
-                                    .border(
-                                        width = if (selected) 2.5.dp else 0.dp,
-                                        color = if (selected) tokens.textPrimary else Color.Transparent,
-                                        shape = CircleShape,
-                                    )
-                                    .clickable { colorIndex = idx },
-                            )
-                        }
+                        Icon(TablerIcons.X, contentDescription = "取消", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(hairline))
-                SheetInputRow(credit, { credit = it }, "学分", tokens)
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(hairline))
-                SheetInputRow(remark, { remark = it }, "备注", tokens)
+                Text(
+                    text = if (existing == null) "添加课程" else "编辑课程",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = tokens.textPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(DesignTouchTargets.minTouch)
+                        .clickable(enabled = canSave) {
+                            val tRange = timeRangeForSlots(slotPair.first, slotPair.second)
+                            val notesUpdated = if (remark.isNotBlank()) {
+                                listOf(
+                                    CourseNoteItem(
+                                        id = "note-${System.currentTimeMillis()}",
+                                        title = "课程备注",
+                                        content = remark.trim(),
+                                        dateLabel = "刚刚",
+                                    ),
+                                ) + (existing?.notes ?: emptyList())
+                            } else existing?.notes ?: emptyList()
+
+                            val result = if (existing != null) {
+                                existing.copy(
+                                    name = name.trim(),
+                                    colorIndex = colorIndex,
+                                    credit = credit.trim().ifBlank { existing.credit },
+                                    scheduleDay = day,
+                                    startSlot = slotPair.first,
+                                    endSlot = slotPair.second,
+                                    timeRange = tRange,
+                                    weekRange = weekRange.trim().ifBlank { "第 1-20 周" },
+                                    room = room.trim(),
+                                    teacher = teacher.trim(),
+                                    notes = notesUpdated,
+                                )
+                            } else {
+                                CourseHub(
+                                    id = "course-${System.currentTimeMillis()}",
+                                    name = name.trim(),
+                                    teacher = teacher.trim().ifBlank { "任课教师" },
+                                    room = room.trim(),
+                                    scheduleDay = day,
+                                    startSlot = slotPair.first,
+                                    endSlot = slotPair.second,
+                                    timeRange = tRange,
+                                    credit = credit.trim().ifBlank { "2.0 学分" },
+                                    colorIndex = colorIndex,
+                                    weekRange = weekRange.trim().ifBlank { "第 1-20 周" },
+                                    chapters = listOf(
+                                        CourseChapterItem("ch-${System.currentTimeMillis()}-1", "第 1 章 绪论与基础", false, 3),
+                                        CourseChapterItem("ch-${System.currentTimeMillis()}-2", "第 2 章 核心概念", false, 4),
+                                    ),
+                                    mindMap = CourseMindMapNode(
+                                        id = "mm-${System.currentTimeMillis()}",
+                                        title = "${name.trim()} 知识体系",
+                                        mastery = KnowledgeMastery.LEARNING,
+                                    ),
+                                    notes = notesUpdated,
+                                )
+                            }
+                            onConfirm(result)
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(if (canSave) pastelFor(colorIndex).dot else cardBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            TablerIcons.Check,
+                            contentDescription = "保存课程",
+                            tint = if (canSave) Color.White else tokens.textTertiary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
             }
 
-            // Section header: 时间段 1
-            Text(
-                "时间段 1",
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                color = tokens.textSecondary,
-                modifier = Modifier.padding(horizontal = 6.dp),
-            )
-
-            // Card 2: Time / Weeks / Room / Teacher
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(cardBg),
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 40.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
+                // Card 1 with visible labels on every field
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg),
                 ) {
+                    SheetInputRow("课程名称", name, { name = it }, "请填写课程名称", tokens)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showColorPicker = !showColorPicker }
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("课程时间", fontSize = 14.5.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
-                        Text(
-                            "${WEEKDAYS.getOrElse(day - 1) { "周一" }} 第 ${slotPair.first}-${slotPair.second} 节",
-                            fontSize = 13.sp,
-                            color = tokens.textSecondary,
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        WEEKDAYS.forEachIndexed { idx, label ->
-                            val d = idx + 1
-                            val active = day == d
+                        Text("课程颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(DesignRadii.pill))
-                                    .background(if (active) pastelFor(colorIndex).dot else sheetBg)
-                                    .clickable { day = d }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                            ) {
-                                Text(
-                                    label,
-                                    fontSize = 12.sp,
-                                    color = if (active) Color.White else tokens.textSecondary,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                )
+                                    .size(18.dp)
+                                    .clip(CircleShape)
+                                    .background(pastelFor(colorIndex).dot),
+                            )
+                            Text(if (showColorPicker) "收起" else "▾", fontSize = 12.sp, color = tokens.textSecondary)
+                        }
+                    }
+                    AnimatedVisibility(visible = showColorPicker) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                        ) {
+                            COURSE_PASTELS.forEachIndexed { idx, p ->
+                                val selected = idx == colorIndex
+                                // 44dp touch target per swatch
+                                Box(
+                                    modifier = Modifier
+                                        .size(DesignTouchTargets.minTouch)
+                                        .clickable { colorIndex = idx },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(p.dot)
+                                            .border(
+                                                width = if (selected) 2.5.dp else 0.dp,
+                                                color = if (selected) tokens.textPrimary else Color.Transparent,
+                                                shape = CircleShape,
+                                            ),
+                                    )
+                                }
                             }
                         }
                     }
-                    Row(
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                    SheetInputRow("学分", credit, { credit = it }, "如：3.0 学分", tokens)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                    SheetInputRow("备注", remark, { remark = it }, "选填，将存为课程笔记", tokens)
+                }
+
+                Text(
+                    "时间段 1",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = tokens.textSecondary,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(cardBg),
+                ) {
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        SLOT_PAIR_OPTIONS.forEach { pair ->
-                            val active = slotPair == pair
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(DesignRadii.pill))
-                                    .background(if (active) pastelFor(colorIndex).dot else sheetBg)
-                                    .clickable { slotPair = pair }
-                                    .padding(horizontal = 10.dp, vertical = 5.dp),
-                            ) {
-                                Text(
-                                    "第${pair.first}-${pair.second}节",
-                                    fontSize = 12.sp,
-                                    color = if (active) Color.White else tokens.textSecondary,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                                )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text("课程时间", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                            Text(
+                                "${WEEKDAYS.getOrElse(day - 1) { "周一" }} 第 ${slotPair.first}-${slotPair.second} 节",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.textPrimary,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            WEEKDAYS.forEachIndexed { idx, label ->
+                                val d = idx + 1
+                                val active = day == d
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(DesignRadii.pill))
+                                        .background(if (active) pastelFor(colorIndex).dot else sheetBg)
+                                        .clickable { day = d }
+                                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 12.sp,
+                                        color = if (active) Color.White else tokens.textSecondary,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                }
                             }
                         }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SLOT_PAIR_OPTIONS.forEach { pair ->
+                                val active = slotPair == pair
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(DesignRadii.pill))
+                                        .background(if (active) pastelFor(colorIndex).dot else sheetBg)
+                                        .clickable { slotPair = pair }
+                                        .padding(horizontal = 11.dp, vertical = 7.dp),
+                                ) {
+                                    Text(
+                                        "第${pair.first}-${pair.second}节",
+                                        fontSize = 12.sp,
+                                        color = if (active) Color.White else tokens.textSecondary,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                    SheetInputRow("课程周数", weekRange, { weekRange = it }, "如：第 1 - 20 周", tokens)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                    SheetInputRow("上课教室", room, { room = it }, "如：教二 304", tokens)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                    SheetInputRow("任课教师", teacher, { teacher = it }, "如：李教授", tokens)
+                }
+
+                // Destructive delete action when editing existing course
+                if (existing != null) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(cardBg)
+                            .clickable { onDelete(existing.id) }
+                            .padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("删除此课程", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.danger)
                     }
                 }
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(hairline))
-                SheetInputRow(weekRange, { weekRange = it }, "课程周数（如 第 1 - 20 周）", tokens)
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(hairline))
-                SheetInputRow(room, { room = it }, "上课教室", tokens)
-                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(hairline))
-                SheetInputRow(teacher, { teacher = it }, "任课教师", tokens)
             }
         }
     }
@@ -1028,26 +1253,38 @@ private fun AddOrEditCourseSheet(
 
 @Composable
 private fun SheetInputRow(
+    label: String,
     value: String,
     onValueChange: (String) -> Unit,
     placeholder: String,
     tokens: DesignColorTokens,
 ) {
-    Box(
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        if (value.isEmpty()) {
-            Text(placeholder, fontSize = 14.5.sp, color = tokens.textTertiary)
-        }
-        BasicTextField(
-            value = value,
-            onValueChange = onValueChange,
-            singleLine = true,
-            textStyle = TextStyle(fontSize = 14.5.sp, color = tokens.textPrimary),
-            cursorBrush = SolidColor(tokens.accent),
-            modifier = Modifier.fillMaxWidth(),
+        Text(
+            text = label,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            color = tokens.textSecondary,
+            modifier = Modifier.width(68.dp),
         )
+        Box(modifier = Modifier.weight(1f)) {
+            if (value.isEmpty()) {
+                Text(placeholder, fontSize = 14.sp, color = tokens.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = TextStyle(fontSize = 14.sp, color = tokens.textPrimary),
+                cursorBrush = SolidColor(tokens.accent),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }

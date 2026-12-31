@@ -1,5 +1,6 @@
 package com.classagent.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -91,6 +92,7 @@ fun CoursesTabView(
     }
 
     if (selectedCourse != null) {
+        BackHandler(enabled = true) { onSelectCourse(null) }
         CourseDetailView(
             course = selectedCourse,
             archives = archives.filter {
@@ -126,7 +128,7 @@ fun CoursesTabView(
                 .widthIn(max = 720.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = topPadding + 42.dp, bottom = bottomPadding),
+                .padding(top = topPadding, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Header + Add course button
@@ -461,7 +463,7 @@ private fun CourseDetailView(
                 .widthIn(max = 720.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp)
-                .padding(top = topPadding + 42.dp, bottom = bottomPadding),
+                .padding(top = topPadding, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Back bar + Ask AI
@@ -1354,7 +1356,7 @@ private fun StyledInlineInput(
 private fun masteryColor(mastery: KnowledgeMastery, tokens: DesignColorTokens): Color = when (mastery) {
     KnowledgeMastery.MASTERED -> tokens.success
     KnowledgeMastery.LEARNING -> tokens.accent
-    KnowledgeMastery.REVIEW -> Color(0xFFD97706)
+    KnowledgeMastery.REVIEW -> tokens.warning
     KnowledgeMastery.WEAK -> tokens.danger
 }
 

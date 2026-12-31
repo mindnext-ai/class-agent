@@ -8,6 +8,20 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续六）· 对照 `design-agent.md` 全面修复 2×P0 + 5×P1 + 2×P2（智能 5/7 列课表、多时段排课、消除空白死区、深浅色双验）
+
+- **P0 无障碍与返回路径修复 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
+  - 课表顶栏 `+` / `.ics`、弹层 `×` / `✓` 及 8 色选色圆点全部扩充至 `≥44dp` 热区；
+  - 为 `课程详情` 底部弹层、`添加/编辑课程` 全高表单与课程详情页补齐 `BackHandler` 系统返回拦截。
+- **P1 消除大面积空白与排版/增删改闭环 ([CourseWorkspaceModels.kt](android-app/app/src/main/java/com/classagent/app/ui/CourseWorkspaceModels.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt)、[ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 新增 `CourseTimeSlot` / `extraSlots` 支持一门课每周多时段排课并持久化；初始预置 **7 门课程 / 11 个色块**（覆盖周一~周五早中晚），彻底消除大片空白网格；
+  - 默认智能 **5 列**（`周一`–`周五`，顶栏支持一键切换 `5天 / 7天`），列宽增加 40%，课名/教室/教师字号分别提升至 `11.5sp / 10sp / 10sp` 并移除低透明淡化（对比度 ≥4.5:1）；
+  - 移除课表与课程页顶部多余的 `+40dp / +42dp` 死区留白，增加 `widthIn(max = 720.dp)` 宽屏限宽，顶栏下方整合单行「上课中 / 下节」快捷录音条；
+  - 空白网格支持**点击快速加课**（自动预填星期与节次）；表单每行补齐**左侧可见语义标签**并新增红色 **「删除此课程」** 入口。
+- **P2 Token 收口与模态聚焦 ([DesignTokens.kt](android-app/app/src/main/java/com/classagent/app/ui/DesignTokens.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 新增 `warning` 与 `pageBackdrop` 语义 Token，替换硬编码色值；全高添加/编辑表单打开时自动隐藏底部 TabBar。
+- **构建与浅色/深色实机模拟器复验**：`assembleSlimDebug testSlimDebugUnitTest` 通过（45s）；`Pixel_8_API_37` 复验 5 张截图（含深色模式课表、系统返回键关闭弹层、空节次预填加课、课程页紧凑顶栏），**0 崩溃 / 0 遮挡 / 0 裁切**。
+
 ### 2026-12-31（续五）· 课程表按参考图全面重构（7 列粉彩合并色块 / 课程详情弹层 / 添加表单）与 3 处视觉细节修复
 
 - **课程表 1:1 视觉重构 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[CourseWorkspaceModels.kt](android-app/app/src/main/java/com/classagent/app/ui/CourseWorkspaceModels.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：

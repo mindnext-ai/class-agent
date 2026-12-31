@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Muse-proportioned side drawer revealed underneath the main screen as the main screen
+ * Side drawer revealed underneath the main screen as the main screen
  * pushes right linearly and rounds its corners (0dp -> 28dp).
  */
 @Composable
@@ -91,7 +91,7 @@ fun GlassSideDrawerContent(
                 .navigationBarsPadding()
                 .padding(top = 12.dp, bottom = 10.dp),
         ) {
-            // Top header: 24sp brand title + 42dp circle button (exact Muse proportions)
+            // Top header: 24sp brand title + 42dp circle button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -256,7 +256,7 @@ fun GlassSideDrawerContent(
 
             Spacer(Modifier.height(10.dp))
 
-            // Bottom docked Muse-style bar: 46dp Settings | 46dp Search pill | 46dp Compose
+            // Bottom docked bar: 46dp Settings | 46dp Search pill | 46dp Compose
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

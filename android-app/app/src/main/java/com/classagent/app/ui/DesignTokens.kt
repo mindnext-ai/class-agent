@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Unified Semantic Design Tokens aligned with design-agent.md (§2.4, §2.7, §4.2, §5.1).
- * Preserves the calm Muse cool-slate palette while guaranteeing WCAG AA contrast in Light & Dark modes.
+ * Preserves a calm cool-slate palette while guaranteeing WCAG AA contrast in Light & Dark modes.
  * Liquid Glass (PrismalGlassSurface) is strictly reserved for floating functional chrome (§3.2, §10.8);
  * scrolling content cards use solid [ContentSurfaceCard] backed by these semantic tokens.
  */

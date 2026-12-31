@@ -56,7 +56,7 @@ private data class LearningFeedItem(
 )
 
 /**
- * Tab 4 — Personalized Learning Feed ("动态") matching Muse OLED Dark & Clean Light.
+ * Tab 4 — Personalized Learning Feed ("动态") using the OLED Dark & Clean Light design system.
  * Integrates:
  * 1. Ebbinghaus Spaced-Repetition Review Loop (1天 → 3天 → 7天) with retention metrics & check-off.
  * 2. Proactive Action Audit Log ("小研做了什么") with real one-tap Undo.
@@ -105,7 +105,7 @@ fun FeedTabView(
             }
         }
 
-        // Proactive Muse-style Ideas with explicit trust cue
+        // Proactive learning ideas with explicit trust cue
         val firstCourse = courseHubs.firstOrNull()
         list += LearningFeedItem(
             id = "idea-exam-sprint",
@@ -183,7 +183,7 @@ fun FeedTabView(
                 )
             }
 
-            // Muse customization prompt bar
+            // Customization prompt bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -332,7 +332,7 @@ fun FeedTabView(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    // Muse rounded-square checkbox to advance 1d → 3d → 7d → 已巩固
+                                    // Rounded-square checkbox to advance 1d → 3d → 7d → 已巩固
                                     Box(
                                         modifier = Modifier
                                             .size(22.dp)

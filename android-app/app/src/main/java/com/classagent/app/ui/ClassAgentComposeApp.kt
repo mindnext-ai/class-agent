@@ -463,7 +463,7 @@ fun ClassAgentComposeApp(
             listState.animateScrollToItem(feed.lastIndex)
         }
     }
-    // Calm Muse cool-slate palette backed by WCAG-verified DesignColorTokens
+    // Calm cool-slate palette backed by WCAG-verified DesignColorTokens
     val inkColor = tokens.textPrimary
     val subInkColor = tokens.textSecondary
     val accentColor = tokens.accent
@@ -1067,11 +1067,11 @@ fun ClassAgentComposeApp(
     }
 
     CompositionLocalProvider(LocalConfiguration provides themedConfig) {
-    // Muse-style linear push reveal: 0f = closed, 1f = drawer open & main screen rounded + pushed right
+    // Linear drawer push reveal: 0f = closed, 1f = drawer open & main screen rounded + pushed right
     val drawerProgress by animateFloatAsState(
         targetValue = if (showSearchDialog) 1f else 0f,
         animationSpec = tween(durationMillis = if (reduceMotion) 0 else 240, easing = LinearEasing),
-        label = "museDrawerLinearProgress",
+        label = "drawerLinearProgress",
     )
     val drawerSearchResults = if (searchQuery.trim().isEmpty()) emptyList()
     else buildList {
@@ -1116,7 +1116,7 @@ fun ClassAgentComposeApp(
         val drawerWidthPx = with(LocalDensity.current) { (maxWidth * 0.80f).toPx() }
         val mainCornerRadius = (28f * drawerProgress).dp
 
-        // Layer 0: Muse-proportioned side drawer revealed underneath the main screen
+        // Layer 0: Side drawer revealed underneath the main screen
         if (drawerProgress > 0.001f) {
             GlassSideDrawerContent(
                 modifier = Modifier
@@ -1988,7 +1988,7 @@ fun ClassAgentComposeApp(
         }
 
         // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
-        // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing (Muse style)
+        // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing
         if (!hideTabBarForModal && !showSettingsOverlay && activeAudioEvidence == null) {
             EdgeProgressiveBlur(
                 backdrop = contentBackdrop,
@@ -2778,7 +2778,7 @@ private fun ProactiveCardView(
 
 @Composable
 private fun UserBubble(entry: ChatEntry.UserMessage, darkTheme: Boolean) {
-    // Muse Screenshot 4 palette: muted cool blue-gray slate with crisp dark ink (light mode)
+    // Light mode palette: muted cool blue-gray slate with crisp dark ink
     val bubbleBg = if (darkTheme) Color(0xFF1C2B4A) else Color(0xFFE8EEF7)
     val bubbleInk = if (darkTheme) Color(0xFFF5F5F7) else Color(0xFF111111)
     val chipBg = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.45f)
@@ -2824,10 +2824,10 @@ private fun AgentBubble(
     onRetry: ((String) -> Unit)? = null,
     onPlayAudioEvidence: ((AudioEvidenceRef) -> Unit)? = null,
 ) {
-    // Muse Screenshot 4 palette: soft neutral mist-gray AI bubble
+    // Neutral mist-gray AI bubble surface
     val bubbleBg = if (darkTheme) Color(0xFF242424) else Color(0xFFF3F4F6)
     val hairline = if (darkTheme) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.04f)
-    // Match Doubao / Muse: rich, multi-line, or code/UI-card replies expand full content width
+    // Rich, multi-line, or code/UI-card replies expand full content width
     // so cards & code blocks breathe comfortably; short 1-line replies wrap naturally.
     val isRichOrLong = entry.text.endsWith("▍") || entry.text.contains("```") || entry.text.contains('\n') || entry.text.length > 26
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {

@@ -52,7 +52,7 @@ private data class LibraryNoteEntry(
 )
 
 /**
- * Tab 3 — Cross-course Library ("资料") matching Muse Screenshot 2 ("文件 | 影音内容").
+ * Tab 3 — Cross-course Library ("资料") with segmented "文件 | 影音内容" view.
  * Aggregates all course notes/documents and classroom audio recordings in one RAG-ready hub.
  */
 @Composable
@@ -219,7 +219,7 @@ fun LibraryTabView(
                 }
             }
 
-            // Muse Screenshot 2: 2-segment capsule pill switcher ("文件 | 影音内容")
+            // 2-segment capsule pill switcher ("文件 | 影音内容")
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -697,7 +697,7 @@ private fun CourseDetailView(
                     }
                 }
 
-                // 2. 待办 (Muse Screenshot 1 "目标 / 追踪" editorial checklist style)
+                // 2. 待办（分组清单与圆角方形复选框样式）
                 1 -> {
                     val pendingTodos = course.todos.filterNot { it.done }
                     val completedTodos = course.todos.filter { it.done }
@@ -1221,7 +1221,7 @@ private fun CourseDetailView(
                     }
                 }
 
-                // 5. 笔记与录音 (Muse Screenshot 2 "文件 | 影音内容" 2-segment capsule style)
+                // 5. 笔记与录音（"课程笔记 | 课堂录音" 双段胶囊切换）
                 else -> {
                     Row(
                         modifier = Modifier

@@ -17,7 +17,7 @@
 ### 1.2 培养它的灵魂（Soul / Persona）
 
 用户可亲手塑造专属学习搭子：
-- **基础身份**：`agent_name`（如 `小研`、`Muse`）、`user_call_name`（对用户的称呼，如 `你` / 昵称）。
+- **基础身份**：`agent_name`（如 `小研`）、`user_call_name`（对用户的称呼，如 `你` / 昵称）。
 - **性格预设**（`persona_preset`）：
   - `warm_buddy`（温暖搭子）：温柔鼓励、先给情绪价值再排任务。
   - `strict_senior`（严厉学长）：干脆利落、直戳重点、督促立刻动手。

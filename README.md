@@ -20,10 +20,10 @@
 
 - **1. 原文溯源跳回录音时间点 ([AudioEvidencePlayerSheet.kt](android-app/app/src/main/java/com/classagent/app/ui/AudioEvidencePlayerSheet.kt)、[AgentModels.kt](android-app/app/src/main/java/com/classagent/app/ui/AgentModels.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
   - AI 回答气泡下方自动识别并展示可点击 **`▷ 跳听录音 MM:SS · 课程名`** 溯源胶囊（过滤 `晚上 20:00` / `23:59` 等钟表时刻误匹配，按词频加权并优先「重点/核心/作业」片段，确保提问「递归」精确命中 `[23:41]`）；
-  - 点击胶囊或作业提醒「回听原句」弹出 Muse 浅/深色统一应用内 **`AudioEvidencePlayerSheet`**（含 `BackHandler`、自动隐藏底栏与底模糊），支持本地音频 `MediaPlayer.seekTo` 与示例档案中文 `TextToSpeech` 同步回放、时间轴进度拖动、快捷时间点切换、`-10s / +10s`、`LazyColumn` 自动滚动高亮当前逐字稿，以及一键「围绕 `[MM:SS]` 追问小研」。
+  - 点击胶囊或作业提醒「回听原句」弹出深/浅色统一应用内 **`AudioEvidencePlayerSheet`**（含 `BackHandler`、自动隐藏底栏与底模糊），支持本地音频 `MediaPlayer.seekTo` 与示例档案中文 `TextToSpeech` 同步回放、时间轴进度拖动、快捷时间点切换、`-10s / +10s`、`LazyColumn` 自动滚动高亮当前逐字稿，以及一键「围绕 `[MM:SS]` 追问小研」。
 - **2. 遗忘曲线复习闭环 1天 → 3天 → 7天 ([FeedTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/FeedTabView.kt)、[AgentModels.kt](android-app/app/src/main/java/com/classagent/app/ui/AgentModels.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：
   - 每次结束课堂录音自动在对话流生成 **3 道课后巩固题**（`QuizCard`）；答错的题目自动按 **`1天轮 → 3天轮 → 7天轮 → 已巩固`** 排入持久化 `reviewQueue`；
-  - 「动态」页新增「遗忘曲线」筛选与量化留存看板（`待复习` / `已巩固` / `7日留存率` 实时重算 + 进度条），勾选 Muse 风格复选框即可推进复习轮次并同步提升留存率，支持一键「重练」直跳对话答题。
+  - 「动态」页新增「遗忘曲线」筛选与量化留存看板（`待复习` / `已巩固` / `7日留存率` 实时重算 + 进度条），勾选圆角方形复选框即可推进复习轮次并同步提升留存率，支持一键「重练」直跳对话答题。
 - **3. 主动动作审计日志与真·一键撤销 ([FeedTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/FeedTabView.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
   - 扩展 `ActionLogItem` 记录 `actionType`、`targetCourseId`、`targetItemId` 与时间戳，实现 `undoActionLog()` 真实回滚（支持回滚自动建待办 `add_todo`、新增日程 `add_schedule`、排入遗忘曲线 `enqueue_review`、生成课后小测 `generate_quiz`）；
   - 「动态」页新增「小研动作」筛选与「小研做了什么 · 审计与撤销」卡片，状态与生效计数实时刷新并弹出液态玻璃反馈 Toast。
@@ -35,20 +35,20 @@
   - 底栏升级为 5 个高频 Tab：**对话 · 课程表 · 课程 · 资料 · 动态**（`horizontal = 14dp`，`19dp` 图标，`11sp` 标签，浅/深色液态玻璃折射均零换行零截断）；
   - 原「我的」隐藏出底栏，收归侧边栏左下角 `⚙` 设置按钮、「更多 → 灵魂与记忆设置」及顶部模式弹层，作为带 `← 返回` 液态玻璃按钮与 `BackHandler` 的全屏设置覆盖页打开（自动隐藏底栏与底模糊）。
 - **新增 Tab 3「资料」([LibraryTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/LibraryTabView.kt))**：
-  - 对齐 Muse `文件 | 影音内容` 双段胶囊，跨课程聚合全部笔记文档（`MD` 角标 + 一键「问小研」）与课堂录音档案（麦克风角标 + 待办联动），支持按课程筛选与右上角 `+ 新增` 录入资料（自动同步云端 RAG）。
+  - 使用 `文件 | 影音内容` 双段胶囊，跨课程聚合全部笔记文档（`MD` 角标 + 一键「问小研」）与课堂录音档案（麦克风角标 + 待办联动），支持按课程筛选与右上角 `+ 新增` 录入资料（自动同步云端 RAG）。
 - **新增 Tab 4「动态」([FeedTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/FeedTabView.kt))**：
-  - 融合 Muse `动态` 与 `小研点子` 样式，包含顶部定制提示条、分类筛选（全部 / 小研点子 / 复习提醒 / 学科前沿），自动联动在修课程薄弱知识点与错题本，每条支持「收藏」与一键「讨论」（带课程上下文直跳主对话），并含“确认前不会改动”信任提示；修复薄弱点摘要末尾重复句号 `。。`。
+  - 集成 `动态` 与 `小研点子` 视图，包含顶部定制提示条、分类筛选（全部 / 小研点子 / 复习提醒 / 学科前沿），自动联动在修课程薄弱知识点与错题本，每条支持「收藏」与一键「讨论」（带课程上下文直跳主对话），并含“确认前不会改动”信任提示；修复薄弱点摘要末尾重复句号 `。。`。
 - **构建与实机双模式复验**：`assembleSlimDebug testSlimDebugUnitTest` 通过，`logcat` 应用层 0 崩溃；逐张实测 `v14_drawer_5tabs.png`、`v14_settings_overlay_light.png`、`v14_tab3_library_light.png`、`v14_tab4_feed_light.png` 与 `v14_tab4_feed_dark.png`。
 
-### 2026-12-31（续十五）· 全面迁移 Muse 像素采样深/浅色系，并按参考图重构「待办」与「笔记」样式
+### 2026-12-31（续十五）· 迁移 OLED 纯中性深/浅色系，并重构「待办」与「笔记」样式
 
 - **全局 Token 与 OLED 深色配色 ([DesignTokens.kt](android-app/app/src/main/java/com/classagent/app/ui/DesignTokens.kt)、[AmbientBackdrop.kt](android-app/app/src/main/java/com/classagent/app/ui/AmbientBackdrop.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt) 及 Markdown/OpenUI/Quiz 组件)**：
   - 深色模式全面告别蓝灰底，改为采样自参考图的 **OLED 纯中性黑炭色系**：底色 `#050505`、`pageBackdrop` `#0E0E10`、卡片 `#181818`、AI 气泡 `#242424`、用户气泡 `#1C2B4A`、输入框 `#1F1F1F`、名牌 `#333436`、玻璃按钮 `#363739`、`↓` 回底按钮 `#1D2F45`；同时兼顾 `DesignSpecAuditTest` 防眩光上限与 WCAG AA 对比度（`textPrimary` `#EDEDEF`、`accent` `#2563EB` 配白字 `5.18:1`）；
   - 浅色模式校准为 `#FFFFFF` / `#F7F7F7` / `#F5F5F7`、强调蓝 `#0060C2` 与追踪绿 `#2F9C59`（保留课表参考图 8 套粉彩色块）。
-- **相似页面直接对齐 Muse 样式 ([CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
+- **重构课程详情「待办」与「笔记」视图 ([CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
   - `课程详情 → 待办`：对齐参考图 `目标 / 追踪`，改为 `• 追踪中（n） +`（绿点 `#2F9C59`）与 `• 已完成（n）`（蓝点 `#0060C2`）分组清单、圆角方形复选框、可折叠新建表单；
   - `课程详情 → 笔记`：对齐参考图 `文件 | 影音内容`，新增双段胶囊切换 `课程笔记 | 课堂录音`（`MD` 文件角标与麦克风录音角标、清爽分割线列表）。
-- **构建与实机双模式复验**：`assembleSlimDebug testSlimDebugUnitTest` 13/13 全部通过（17s），`logcat` 应用层 0 崩溃；逐张实测 `v13_chat_dark.png`、`v13_schedule_dark.png`、`v13_courses_dark.png`、`v13_mine_dark.png`、`v13_todo_muse_light.png`、`v13_notes_muse_light.png` 与 `v13_recordings_muse_light.png`。
+- **构建与实机双模式复验**：`assembleSlimDebug testSlimDebugUnitTest` 13/13 全部通过（17s），`logcat` 应用层 0 崩溃；逐张实测 `v13_chat_dark.png`、`v13_schedule_dark.png`、`v13_courses_dark.png`、`v13_mine_dark.png`、`v13_todo_light.png`、`v13_notes_light.png` 与 `v13_recordings_light.png`。
 
 ### 2026-12-31（续十四）· 恢复对话页顶部渐进高斯模糊 (`EdgeProgressiveBlur`) 并保留头像不压字修复
 
@@ -347,11 +347,11 @@
 - **后端补充输出规范 ([persona.py](server/app/services/persona.py))**：在系统提示词追加 `【输出规范】`，约定对比表严格使用标准 Markdown 表格或 ` ```openui Table`，数学公式统一 `$...$` / `$$...$$` 与 `\frac{分子}{分母}`，并已同步部署至云服务器 `45.205.29.84:8001` 重启生效。
 - **验证**：`./gradlew :app:testDebugUnitTest :app:assembleDebug` 全绿（30s），最新版 APK 已覆盖安装至模拟器。
 
-### 2026-12-28（续十二）· 放行云端 HTTP 白名单、输入框随键盘线性升高、切换 Muse 冷灰蓝配色
+### 2026-12-28（续十二）· 放行云端 HTTP 白名单、输入框随键盘线性升高、切换冷灰蓝配色
 
 - **修复未接入后端根因 ([network_security_config.xml](android-app/app/src/main/res/xml/network_security_config.xml))**：原白名单仅放行 `10.0.2.2` / `127.0.0.1` / `localhost`，导致安卓系统拦截了 `http://45.205.29.84:8001` 并回退本地回复；新增 `45.205.29.84` 域后云端 `DeepSeek-V4.1-Flash` 直连成功。
-- **输入框随键盘线性升高 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：监听 `WindowInsets.ime`，使用 `animateDpAsState(tween(180, LinearEasing))` 线性抬升输入框与底渐变模糊层；键盘展开时自动隐藏底部 TabBar 并滚动到最新消息（对齐 Muse 交互）。
-- **Muse 冷灰蓝克制配色 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[AmbientBackdrop.kt](android-app/app/src/main/java/com/classagent/app/ui/AmbientBackdrop.kt))**：浅色模式切换为纯白底 `#FFFFFF`、柔和雾灰 AI 气泡 `#ECEEF2`、冷灰蓝用户气泡 `#B8C0CC` 配深字 `#111827`、主强调色收敛为石板蓝 `#4A5B73`，整体沉静耐看。
+- **输入框随键盘线性升高 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：监听 `WindowInsets.ime`，使用 `animateDpAsState(tween(180, LinearEasing))` 线性抬升输入框与底渐变模糊层；键盘展开时自动隐藏底部 TabBar 并滚动到最新消息。
+- **冷灰蓝克制配色 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[AmbientBackdrop.kt](android-app/app/src/main/java/com/classagent/app/ui/AmbientBackdrop.kt))**：浅色模式切换为纯白底 `#FFFFFF`、柔和雾灰 AI 气泡 `#ECEEF2`、冷灰蓝用户气泡 `#B8C0CC` 配深字 `#111827`、主强调色收敛为石板蓝 `#4A5B73`，整体沉静耐看。
 - **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器完成三图复核（主屏配色、键盘线性抬升、云端 `DeepSeek-V4.1-Flash` 实连 OpenUI 看板）。
 
 ### 2026-12-28（续十一）· 后端生产部署至云服务器（`8001` 端口 + `systemd`）并切换至 `DeepSeek-V4.1-Flash`
@@ -467,26 +467,26 @@
 - **全页面替换**：更新 `ClassAgentComposeApp.kt`、`SideDrawerOverlay.kt`、`CreativeFeatureCards.kt`、`IntelligentUiBlocks.kt`、`MarkdownText.kt`、`SoulMemorySection.kt`，全应用图标统一为 Tabler 2px 圆头几何线宽风格；严格保留右上角**学习模式**切换按钮原图标 `Icons.Rounded.AutoAwesome`（`✨`）不变。
 - **实机验证**：`./gradlew :app:assembleDebug` 编译通过（零报错），在 `Pixel_8_API_37` 模拟器截图复核主界面与侧边栏全部图标渲染清晰、线宽统一。
 
-### 2026-12-27（续二十）· Muse 风格线性推进动画与主界面圆角卡片化
+### 2026-12-27（续二十）· 侧边抽屉线性推进动画与主界面圆角卡片化
 
 - **线性推进交互 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
   - 使用 `animateFloatAsState` + `tween(durationMillis = 240, easing = LinearEasing)` 统一驱动侧边栏与主界面联动；
   - 展开时主界面**线性右推** 80% 屏宽，并同步将边缘圆角由 `0.dp` 过渡至 `28.dp`（附柔和阴影与细描边），点击右侧露出的圆角主界面即可线性收起；
   - 底层侧边栏同步做轻视差线性滑入（`-22%` 偏移），保持 60fps 顺滑观感。
-- **侧边栏底层重构 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：重构为 `GlassSideDrawerContent`，置于主界面下方，浅色 `#F3F4F6` / 深色 `#0A0B0E` 纯净底衬托浮起的圆角主界面，完整保留 Muse 间距、字号、图标与 `46.dp` 底部停靠栏比例。
+- **侧边栏底层重构 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：重构为 `GlassSideDrawerContent`，置于主界面下方，浅色 `#F3F4F6` / 深色 `#0A0B0E` 纯净底衬托浮起的圆角主界面，统一间距、字号、图标与 `46.dp` 底部停靠栏比例。
 - **实机验证**：`./gradlew :app:assembleDebug` 零报错零新增警告编译通过，在 `Pixel_8_API_37` 模拟器截图复核确认圆角右推形态与比例精准。
 
-### 2026-12-27（续十九）· 严格对齐 Muse 侧边栏间距、字号、图标比例与重心平衡
+### 2026-12-27（续十九）· 统一侧边栏间距、字号、图标比例与重心平衡
 
 - **排版与比例精修 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：
   - 顶部标题调整为 `24.sp` SemiBold，右侧关闭圆钮放大至 `42.dp`（图标 `20.dp`），与标题形成平衡；
   - 分组标题采用 `13.sp` 中性灰，移除分组间的水平分隔线，改为 `24.dp` 呼吸留白；
-  - 导航行与快捷项统一为 `48.dp` 行高、`16.sp` 字号、`22–23.dp` 图标、`16.dp` 图文间距，激活项切换为实心图标 + 单色中性胶囊底（与 Muse 一致）；
+  - 导航行与快捷项统一为 `48.dp` 行高、`16.sp` 字号、`22–23.dp` 图标、`16.dp` 图文间距，激活项切换为实心图标 + 单色中性胶囊底；
   - 侧边栏右边缘改为直角直边 + `0.6.dp` 细分割线，底部停靠栏放大至 `46.dp`（`设置 | 搜索 | 回到对话`）并压稳底部视觉重心；
   - 「更多」扩充为 7 项均衡入口（新增「陪学引导模式」「费曼教学模式」），彻底消除下半屏空洞与头重脚轻感。
 - **接线与验证 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：补齐 `study_mode` / `feynman_mode` 快捷切换；`./gradlew :app:assembleDebug` 零报错零新增警告编译通过，并在 `Pixel_8_API_37` 模拟器截图比对复核。
 
-### 2026-12-27（续十八）· 搜索按钮改为 Muse 风格左侧液态玻璃侧边栏
+### 2026-12-27（续十八）· 搜索按钮改为左侧液态玻璃侧边栏
 
 - **新增组件 ([SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：封装 `GlassSideDrawerOverlay`，占屏宽 80%、圆角液态玻璃滑出面板（`blurRadius = 26.dp`、`chromaticAberration = 0.12f`），内置：
   - 顶部 `小研` 标题与关闭按钮（`Row(height = 40.dp)` + `SpaceBetween` 严格水平居中对齐）；
@@ -498,7 +498,7 @@
 
 ### 2026-12-27（续十七）· `+` 菜单改为从按钮正上方锚定弹出的 `PrismalGlassMenu`
 
-- **锚定弹层 (`ClassAgentComposeApp.kt`)**：将 `+` 按钮的居中弹窗改为官方 `PrismalGlassMenu` + `Modifier.prismalMenuAnchor`，直接从 `+` 按钮正上方展开 `相机 / 照片 / 文件` 液态玻璃菜单（含图标、透明背景无压暗、清除 `FLAG_DIM_BEHIND`），对齐 Muse 交互手感。
+- **锚定弹层 (`ClassAgentComposeApp.kt`)**：将 `+` 按钮的居中弹窗改为官方 `PrismalGlassMenu` + `Modifier.prismalMenuAnchor`，直接从 `+` 按钮正上方展开 `相机 / 照片 / 文件` 液态玻璃菜单（含图标、透明背景无压暗、清除 `FLAG_DIM_BEHIND`）。
 - **实机验证**：`./gradlew :app:assembleDebug` 编译通过并在 `Pixel_8_API_37` 模拟器截图复核，弹层精准锚定在 `+` 按钮上方、液态玻璃折射通透。
 
 ### 2026-12-27（续十六）· 全量替换原生 `AlertDialog` 为应用内 `PrismalGlassModalDialog` 液态玻璃弹窗
@@ -594,7 +594,7 @@
 
 - **视觉与交互重构 (`android-app/`)**：
   - 新增 `EdgeProgressiveBlur.kt` 实现上下边缘到边缘（edge-to-edge）通透渐进高斯模糊（`PrismalGradientGlassPanel` + `BlendMode.DstIn` 分档渐隐），并收紧「课堂档案」「我的」两页顶部模糊带避免静态标题发灰。
-  - 参考豆包/Muse 布局重绘「对话」页顶部悬浮三段式玻璃栏（左搜索圆钮、中 3D 头像 `agent_avatar.jpg` + 名称胶囊、右双图标胶囊并修复垂直居中），全屏统一为「中性白灰 + 单一主题蓝 `#2563EB`」双色克制配色；底部输入栏加大模糊半径至 `28.dp` 减少透字，AI 长回复框调整为 `fillMaxWidth()` 与卡片左右齐平。
+  - 重绘「对话」页顶部悬浮三段式玻璃栏（左搜索圆钮、中 3D 头像 `agent_avatar.jpg` + 名称胶囊、右双图标胶囊并修复垂直居中），全屏统一为「中性白灰 + 单一主题蓝 `#2563EB`」双色克制配色；底部输入栏加大模糊半径至 `28.dp` 减少透字，AI 长回复框调整为 `fillMaxWidth()` 与卡片左右齐平。
 - **真实云端流式对话 (`server/` + `android-app/`)**：
   - 后端 `llm_openai.py` 与 `chat.py` 新增 `stream_chat_text()` 与 `POST /api/v1/agent/chat/stream`（`text/event-stream`），支持多轮 `history` 上下文（最多 12 轮、单轮 4000 字符）与分段超时，接入真实 `agnes-3.0-flash` / `agnes-3.0-pro`（密钥存于 `.gitignore` 忽略的 `server/.env`）。
   - Android `ClassAgentApiClient.kt` 新增 `streamChat()` SSE 解析与 `try/finally` 收尾，消除流式卡顿与光标常亮，自动过滤首包前导空行。
@@ -617,7 +617,7 @@
 - **Android 客户端 (`android-app/`)**：新增 [SoulModels.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulModels.kt) 与 [SoulMemorySection.kt](android-app/app/src/main/java/com/classagent/app/ui/SoulMemorySection.kt)，在「我的」页上线**默契成长卡**、**培养它的灵魂卡**（4 种性格预设、名字/称呼/自定义规则）与**长期记忆管理卡**（分类筛选、置顶、忘记、新增）；改动实时联动「对话」顶栏与下一句回复语气及记忆引用。
 - **实机验证**：`./gradlew :app:assembleDebug` `28s` 编译通过，`emulator-5554`（`PID: 9716`）稳定运行并完成截屏目检确认。
 
-### 2026-12-27 · 重构为 Muse 式 Personal Agent 对话主屏
+### 2026-12-27 · 重构为 Personal Agent 对话主屏
 
 - **交互重构 (`android-app/`)**：由工具型 5-Tab 精简为极简 3-Tab（`对话` · `课堂档案` · `我的`），打开即进入 Personal Agent 对话主屏；保持极简纯色背景与 `PrismalAGSL v1.0.9`。
 - **主动服务对话卡片**：在聊天流中直接推送今日简报、临近作业催办（「写入日历」「标记已完成」「回听原句」）、复习提醒（「带我回顾」「今晚再提醒」）与课后总结卡，操作自动写入「我的」中的 Agent 动作日志并支持撤销。
@@ -652,7 +652,7 @@
 - **后端服务 (`server/`)**：初始化 FastAPI + PostgreSQL (`pgvector`) + Alembic（含 10 张初赛表、3 张复赛预留表及 HNSW 向量索引）+ `docker-compose.yml`；完成配置驱动的可插拔 AI 适配层（DashScope ASR、`LLM_FAST`/`LLM_STRONG` OpenAI-compatible 兼容免费模型 `agnes`、高性能 Embedding 模型、阿里云 OSS）与 WebSocket 流式网关；`uv` + Python 3.12 运行 `pytest` **4/4 passed**。
 - **液态玻璃组件库 (`packages/liquid_glass_ui/`)**：参考开源规范 `Qyin24/qyin-liquid-glass` 3.0.1（MIT 源码许可标注）移植至 Flutter Impeller，实现 `GlassPerformanceMode`（`high` / `balanced` / `eco`）与 5 个核心组件（`GlassCard`、`GlassNavBar`、`GlassSheet`、`GlassPill`、`GlassButton`）及弹簧物理参数。
 - **Android 客户端 (`app/`)**：初始化 Flutter MVVM + Riverpod + Drift（离线缓存与弱网队列）+ GoRouter + Dio 骨架，内置 5 Tab 玻璃壳与页面骨架；完成 Kotlin 原生 `RecordingForegroundService`（`microphone` 前台服务 + WakeLock + 通知栏「没听懂」「重要」快捷按钮 + `MediaSessionCompat` 耳机按键 350ms 防抖单击/双击与震动反馈）。
-- **代码仓库**：初始化 Git `main` 分支并推送至 `https://github.com/mindnext-ai/class-agent`。
+- **代码仓库**：初始化匿名化 Git `main` 分支（不含账号与仓库地址）。
 
 ## 仓库结构
 

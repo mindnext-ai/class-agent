@@ -319,7 +319,7 @@ def main() -> int:
     time.sleep(0.45)
     screenshot("a2_mode_active")
 
-    # 3. Muse Drawer + search IME lift
+    # 3. Side Drawer + search IME lift
     run_adb("shell", "input", "tap", "100", "235")
     time.sleep(0.9)
     run_adb("shell", "input", "tap", "420", "2245")

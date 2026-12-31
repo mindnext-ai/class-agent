@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,9 +41,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
@@ -437,9 +440,9 @@ private fun CourseDetailView(
     topPadding: Dp,
     bottomPadding: Dp,
 ) {
-    // 0=进度, 1=待办, 2=知识点, 3=思维导图, 4=档案与笔记
+    // 0=进度, 1=待办, 2=知识点, 3=思维导图, 4=笔记
     var subTab by remember(course.id) { mutableIntStateOf(0) }
-    val subTabs = remember { listOf("进度", "待办", "知识点", "思维导图", "档案与笔记") }
+    val subTabs = remember { listOf("进度", "待办", "知识点", "思维导图", "笔记") }
 
     // Sub-tab local input states
     var todoDraft by remember { mutableStateOf("") }
@@ -573,7 +576,7 @@ private fun CourseDetailView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 subTabs.forEachIndexed { idx, label ->
                     val active = subTab == idx
@@ -583,7 +586,7 @@ private fun CourseDetailView(
                             .background(if (active) tokens.accent else tokens.surfaceElevated)
                             .border(0.6.dp, if (active) tokens.accent else tokens.border, RoundedCornerShape(DesignRadii.pill))
                             .clickable { subTab = idx }
-                            .padding(horizontal = 14.dp, vertical = 9.dp),
+                            .padding(horizontal = 11.dp, vertical = 8.dp),
                     ) {
                         Text(
                             text = when (idx) {
@@ -591,7 +594,7 @@ private fun CourseDetailView(
                                 2 -> "$label (${course.knowledgePoints.size})"
                                 else -> label
                             },
-                            fontSize = 12.5.sp,
+                            fontSize = 12.sp,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) tokens.onAccent else tokens.textPrimary,
                             maxLines = 1,
@@ -906,10 +909,10 @@ private fun CourseDetailView(
                 3 -> {
                     val localCtx = LocalContext.current
                     var canvasMode by remember(course.id) { mutableStateOf(false) }
-                    var mapScale by remember(course.id) { mutableFloatStateOf(1f) }
+                    var mapScale by remember(course.id) { mutableFloatStateOf(0.68f) }
                     var mapOffset by remember(course.id) { mutableStateOf(Offset.Zero) }
                     val transformState = rememberTransformableState { zoomChange, panChange, _ ->
-                        mapScale = (mapScale * zoomChange).coerceIn(0.6f, 2.2f)
+                        mapScale = (mapScale * zoomChange).coerceIn(0.45f, 2.2f)
                         mapOffset += panChange
                     }
                     ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
@@ -924,32 +927,57 @@ private fun CourseDetailView(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Column {
+                                Column(modifier = Modifier.weight(1f)) {
                                     Text("课程思维导图", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                                     Text(
-                                        if (canvasMode) "双指缩放 / 单指拖拽画布 · 点击节点向小研提问" else "点击分支展开或收起，点击节点向小研提问",
+                                        if (canvasMode) "双指缩放 / 拖拽画布 · 点节点提问" else "点分支展开/收起 · 点节点提问",
                                         fontSize = 11.5.sp,
                                         color = tokens.textSecondary,
+                                        maxLines = 1,
                                     )
                                 }
-                                Text(
-                                    "对话生成",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = tokens.accent,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(DesignRadii.pill))
-                                        .background(tokens.surfaceElevated)
-                                        .clickable {
-                                            onAskAi("请用层级结构画出《${course.name}》的知识思维导图", false)
-                                        }
-                                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        "导出",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tokens.textPrimary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(DesignRadii.pill))
+                                            .background(tokens.surfaceElevated)
+                                            .clickable {
+                                                val md = buildString {
+                                                    fun dump(n: CourseMindMapNode, depth: Int) {
+                                                        appendLine("${"  ".repeat(depth)}- ${n.title}（${n.mastery.label}）")
+                                                        n.children.forEach { dump(it, depth + 1) }
+                                                    }
+                                                    dump(course.mindMap, 0)
+                                                }
+                                                AttachmentAndExportHelpers.shareMarkdown(localCtx, "${course.name} 思维导图", md)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                    Text(
+                                        "对话生成",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = tokens.accent,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(DesignRadii.pill))
+                                            .background(tokens.surfaceElevated)
+                                            .clickable {
+                                                onAskAi("请用层级结构画出《${course.name}》的知识思维导图", false)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    )
+                                }
                             }
 
-                            FlowRow(
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
                                 FilterChipPill("大纲树", !canvasMode, tokens) { canvasMode = false }
                                 FilterChipPill("缩放画布", canvasMode, tokens) { canvasMode = true }
@@ -966,19 +994,9 @@ private fun CourseDetailView(
                                     }
                                 } else {
                                     FilterChipPill("重置视角", false, tokens) {
-                                        mapScale = 1f
+                                        mapScale = 0.68f
                                         mapOffset = Offset.Zero
                                     }
-                                }
-                                FilterChipPill("导出导图", false, tokens) {
-                                    val md = buildString {
-                                        fun dump(n: CourseMindMapNode, depth: Int) {
-                                            appendLine("${"  ".repeat(depth)}- ${n.title}（${n.mastery.label}）")
-                                            n.children.forEach { dump(it, depth + 1) }
-                                        }
-                                        dump(course.mindMap, 0)
-                                    }
-                                    AttachmentAndExportHelpers.shareMarkdown(localCtx, "${course.name} 思维导图", md)
                                 }
                             }
 
@@ -999,20 +1017,22 @@ private fun CourseDetailView(
                                         .fillMaxWidth()
                                         .height(340.dp)
                                         .clip(RoundedCornerShape(14.dp))
+                                        .clipToBounds()
                                         .background(if (darkTheme) Color.White.copy(alpha = 0.03f) else Color.Black.copy(alpha = 0.025f))
                                         .border(0.6.dp, tokens.border, RoundedCornerShape(14.dp))
                                         .transformable(state = transformState)
-                                        .padding(12.dp),
+                                        .padding(10.dp),
                                     contentAlignment = Alignment.CenterStart,
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .horizontalScroll(rememberScrollState())
+                                            .wrapContentSize(unbounded = true, align = Alignment.CenterStart)
                                             .graphicsLayer(
                                                 scaleX = mapScale,
                                                 scaleY = mapScale,
                                                 translationX = mapOffset.x,
                                                 translationY = mapOffset.y,
+                                                transformOrigin = TransformOrigin(0f, 0.5f),
                                             ),
                                     ) {
                                         HorizontalMindMapNodeView(

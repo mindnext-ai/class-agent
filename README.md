@@ -8,6 +8,17 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续五）· 课程表按参考图全面重构（7 列粉彩合并色块 / 课程详情弹层 / 添加表单）与 3 处视觉细节修复
+
+- **课程表 1:1 视觉重构 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[CourseWorkspaceModels.kt](android-app/app/src/main/java/com/classagent/app/ui/CourseWorkspaceModels.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：
+  - 7 列周视图（`周一`–`周日` 附真实 `MM/dd` 日期与今日高亮）、左侧 10 节次时间槽（`08:20–20:35`）、**连排节次合并为单个粉彩色块**（8 套柔和配色，自动适配深浅色模式），支持「上课中」高亮标记与 `+` / `.ics` 快捷入口；
+  - 点击任意课程色块弹出 **`课程详情` 底部弹层**（支持编辑、进入课程主页、一键本课录音及「关联学习模式」开关/频率，已避让底部悬浮 TabBar 零遮挡）；
+  - 点击 `+` 或「编辑」弹出 **`添加/编辑课程` 全高圆角表单**（课程背景色 8 色点选、学分、备注、星期/节次组合、周数、教室、教师，完整持久化至 `AgentLocalStore`）。
+- **课程详情与思维导图细节修复 ([CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
+  - 思维导图「缩放画布」默认 `0.68x` 自适应宽度并启用 `TransformOrigin(0f, 0.5f)` + `clipToBounds()`（移除冲突的内层 `horizontalScroll`），全部叶子节点完整可见、自由双指缩放拖拽零裁切；
+  - 课程详情第 5 个子标签精简为「笔记」并收紧间距，5 个子标签同屏完整展示；导图「导出」移至卡片右上角，工具条保持单行整洁。
+- **构建与真机模拟器复测**：`assembleSlimDebug`（24s）与 `testSlimDebugUnitTest`（13s）全部通过；已覆盖安装到 `Pixel_8_API_37` 模拟器并完成 6 张界面截图复测（0 崩溃、0 遮挡、0 裁切）。
+
 ### 2026-12-31（续四）· 落地 6 项高频体验升级（课表联动录音 / `Paraformer-zh` 快捷语音 / 导图画布 / 聚焦胶囊 / 重试 / 一键存入课程）
 
 - **课表联动「正在上课」与一键录音 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：

@@ -174,8 +174,11 @@ object AgentLocalStore {
                             endSlot = o.optInt("endSlot", 2).coerceIn(1, 10),
                             timeRange = o.optString("timeRange", "08:00-09:40"),
                             credit = o.optString("credit", "2.0 学分"),
-                            semester = o.optString("semester", "2026 秋"),
+                            semester = o.optString("semester", "2026学年第一学期"),
                             examCountdown = o.optString("examCountdown", ""),
+                            colorIndex = o.optInt("colorIndex", i % 8).coerceIn(0, 7),
+                            weekRange = o.optString("weekRange", "第 1-16 周"),
+                            autoStudyMode = o.optBoolean("autoStudyMode", false),
                             todos = parseTodos(o.optJSONArray("todos")),
                             knowledgePoints = parseKnowledgePoints(o.optJSONArray("knowledgePoints")),
                             chapters = parseChapters(o.optJSONArray("chapters")),
@@ -336,6 +339,9 @@ object AgentLocalStore {
                                     put("credit", c.credit)
                                     put("semester", c.semester)
                                     put("examCountdown", c.examCountdown)
+                                    put("colorIndex", c.colorIndex)
+                                    put("weekRange", c.weekRange)
+                                    put("autoStudyMode", c.autoStudyMode)
                                     put("todos", encodeTodos(c.todos))
                                     put("knowledgePoints", encodeKnowledgePoints(c.knowledgePoints))
                                     put("chapters", encodeChapters(c.chapters))

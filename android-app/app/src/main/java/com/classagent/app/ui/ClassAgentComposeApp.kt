@@ -1168,6 +1168,20 @@ fun ClassAgentComposeApp(
                         startRecordingFlow()
                         topToastMessage = "已开始《${course.name}》随堂录音"
                     },
+                    onUpdateCourse = { updated ->
+                        val idx = courseHubs.indexOfFirst { it.id == updated.id }
+                        if (idx >= 0) courseHubs[idx] = updated
+                    },
+                    onSaveCourse = { saved ->
+                        val idx = courseHubs.indexOfFirst { it.id == saved.id }
+                        if (idx >= 0) {
+                            courseHubs[idx] = saved
+                            topToastMessage = "已更新课程《${saved.name}》"
+                        } else {
+                            courseHubs.add(0, saved)
+                            topToastMessage = "已添加课程《${saved.name}》"
+                        }
+                    },
                 )
 
                 2 -> CoursesTabView(

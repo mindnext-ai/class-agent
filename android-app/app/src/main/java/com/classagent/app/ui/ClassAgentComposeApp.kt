@@ -28,6 +28,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -40,6 +42,10 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -60,10 +66,12 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -118,6 +126,7 @@ import com.styropyr0.prismal.sources.prismalGlassLayer
 import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import com.styropyr0.prismal.specular.PrismalSpecular
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private enum class AgentAvatarState {
@@ -214,6 +223,73 @@ fun ClassAgentComposeApp(
     val rapport = AgentSoulEngine.computeRapport(memories, acceptedCount, undoneCount, dismissedCount)
     val liveMarkers = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
+    var isAiStreaming by remember { mutableStateOf(false) }
+    var userScrolledUp by remember { mutableStateOf(false) }
+    val canScrollForward by remember { derivedStateOf { listState.canScrollForward } }
+    val showScrollToBottom by remember {
+        derivedStateOf {
+            if (selectedTab != 0 || feed.isEmpty()) return@derivedStateOf false
+            if (userScrolledUp) return@derivedStateOf canScrollForward
+            if (isAiStreaming) return@derivedStateOf false
+            canScrollForward
+        }
+    }
+
+    LaunchedEffect(canScrollForward) {
+        if (!canScrollForward) {
+            userScrolledUp = false
+        }
+    }
+
+    val chatNestedScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && available.y > 4f) {
+                    userScrolledUp = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
+
+    suspend fun scrollToAbsoluteBottom() {
+        val lastIdx = feed.lastIndex
+        if (lastIdx < 0) return
+        listState.animateScrollToItem(lastIdx)
+        repeat(45) {
+            withFrameNanos { }
+            if (userScrolledUp) return
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return
+            val viewportBottom = info.viewportEndOffset - info.afterContentPadding
+            val remaining = (lastVisible.offset + lastVisible.size) - viewportBottom
+            if (remaining <= 1) return
+            val step = (remaining * 0.28f).coerceIn(2f, remaining.toFloat())
+            listState.scrollBy(step)
+        }
+    }
+
+    LaunchedEffect(isAiStreaming, userScrolledUp) {
+        if (!isAiStreaming || userScrolledUp) return@LaunchedEffect
+        while (isActive && isAiStreaming && !userScrolledUp) {
+            withFrameNanos { }
+            if (userScrolledUp || listState.isScrollInProgress) continue
+            val info = listState.layoutInfo
+            val lastIdx = info.totalItemsCount - 1
+            if (lastIdx < 0) continue
+            val lastVisible = info.visibleItemsInfo.lastOrNull() ?: continue
+            if (lastVisible.index < lastIdx) {
+                runCatching { listState.scrollBy(72f) }
+            } else {
+                val viewportBottom = info.viewportEndOffset - info.afterContentPadding
+                val remaining = (lastVisible.offset + lastVisible.size) - viewportBottom
+                if (remaining > 1) {
+                    val step = (remaining * 0.24f).coerceIn(1.5f, remaining.toFloat())
+                    runCatching { listState.scrollBy(step) }
+                }
+            }
+        }
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
@@ -609,7 +685,9 @@ fun ClassAgentComposeApp(
         }
 
         val replyId = "a-${System.currentTimeMillis()}"
-        var accumulated = ""
+        val rawBuffer = StringBuilder()
+        var networkDone = false
+        var displayedLen = 0
         var timeLabel = "正在检索课程资料…"
         var citationLabel: String? = null
         var receivedAny = false
@@ -636,10 +714,37 @@ fun ClassAgentComposeApp(
         }
 
         scope.launch {
-            listState.animateScrollToItem(feed.lastIndex)
+            userScrolledUp = false
+            isAiStreaming = true
             agentAvatarState = AgentAvatarState.THINKING
             val focusedCourse = courseHubs.firstOrNull { it.id == selectedCourseHubId }?.name
             val l1Context = buildCourseContextSummary(courseHubs.toList(), focusedCourse)
+            val revealJob = launch {
+                var lastRevealNs = 0L
+                while (isActive && (!networkDone || displayedLen < rawBuffer.length)) {
+                    val frameNs = withFrameNanos { it }
+                    val backlog = rawBuffer.length - displayedLen
+                    if (backlog > 0) {
+                        val elapsedMs = if (lastRevealNs == 0L) 100L else (frameNs - lastRevealNs) / 1_000_000L
+                        val stepChars = when {
+                            networkDone && backlog > 20 -> (backlog / 5).coerceAtLeast(4)
+                            backlog <= 6 -> if (elapsedMs >= 20L) 1 else 0
+                            backlog <= 20 -> if (elapsedMs >= 14L) 1 else 0
+                            backlog <= 60 -> (backlog / 12).coerceAtLeast(2)
+                            else -> (backlog / 8).coerceAtLeast(5)
+                        }
+                        if (stepChars > 0) {
+                            var nextLen = (displayedLen + stepChars).coerceAtMost(rawBuffer.length)
+                            if (nextLen < rawBuffer.length && Character.isHighSurrogate(rawBuffer[nextLen - 1])) {
+                                nextLen++
+                            }
+                            displayedLen = nextLen
+                            lastRevealNs = frameNs
+                            updateReply(rawBuffer.substring(0, displayedLen) + "▍")
+                        }
+                    }
+                }
+            }
             try {
                 ClassAgentApiClient.streamChat(
                     question = q,
@@ -669,11 +774,10 @@ fun ClassAgentComposeApp(
                         is ChatStreamEvent.Delta -> {
                             receivedAny = true
                             agentAvatarState = AgentAvatarState.TYPING
-                            // Strip leading whitespace/newlines from first chunk; append immediately without blocking socket reader
-                            val chunk = if (accumulated.isEmpty()) event.text.trimStart() else event.text
+                            // Strip leading whitespace/newlines from first chunk; append to VSync-paced reveal buffer
+                            val chunk = if (rawBuffer.isEmpty()) event.text.trimStart() else event.text
                             if (chunk.isNotEmpty()) {
-                                accumulated += chunk
-                                updateReply("$accumulated▍")
+                                rawBuffer.append(chunk)
                             }
                         }
                         is ChatStreamEvent.UiCard -> {
@@ -681,36 +785,44 @@ fun ClassAgentComposeApp(
                                 receivedQuizCard = true
                                 receivedAny = true
                                 agentAvatarState = AgentAvatarState.TYPING
-                                if (accumulated.isNotEmpty()) {
-                                    updateReply(accumulated)
+                                networkDone = true
+                                revealJob.cancel()
+                                if (rawBuffer.isNotEmpty()) {
+                                    updateReply(rawBuffer.toString())
                                 } else {
                                     feed.removeAll { it.id == replyId }
                                 }
                                 feed.add(card)
-                                listState.animateScrollToItem(feed.lastIndex)
                             }
                         }
                         is ChatStreamEvent.Done -> {
-                            if (accumulated.isNotEmpty()) {
-                                updateReply(accumulated)
-                            }
+                            networkDone = true
                         }
                     }
                 }
             } finally {
-                // Guarantee the streaming cursor never hangs forever even if connection ends abruptly
-                agentAvatarState = AgentAvatarState.IDLE
+                networkDone = true
                 if (!receivedAny && !receivedQuizCard) {
+                    revealJob.cancel()
                     val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
                     timeLabel = "网络不太稳定 · 本地兜底"
                     citationLabel = citation
                     updateReply(reply, retryPrompt = q)
-                } else if (accumulated.isNotEmpty()) {
-                    updateReply(accumulated)
+                } else if (rawBuffer.isNotEmpty()) {
+                    // Let remaining buffered characters finish gliding smoothly before stripping cursor
+                    revealJob.join()
+                    updateReply(rawBuffer.toString())
                 } else if (receivedQuizCard) {
+                    revealJob.cancel()
                     feed.removeAll { it.id == replyId }
+                } else {
+                    revealJob.cancel()
                 }
-                listState.animateScrollToItem(feed.lastIndex)
+                agentAvatarState = AgentAvatarState.IDLE
+                isAiStreaming = false
+                if (!userScrolledUp) {
+                    scope.launch { scrollToAbsoluteBottom() }
+                }
             }
         }
     }
@@ -980,7 +1092,8 @@ fun ClassAgentComposeApp(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth()
-                            .widthIn(max = 720.dp),
+                            .widthIn(max = 720.dp)
+                            .nestedScroll(chatNestedScroll),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
@@ -1672,6 +1785,39 @@ fun ClassAgentComposeApp(
                 .fillMaxWidth()
                 .padding(bottom = imeBottomAnimated),
         ) {
+            AnimatedVisibility(
+                visible = showScrollToBottom,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.85f, animationSpec = tween(180)),
+                exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.85f, animationSpec = tween(140)),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(bottom = 8.dp),
+            ) {
+                PrismalGlassSurface(
+                    backdrop = contentBackdrop,
+                    onClick = {
+                        userScrolledUp = false
+                        if (!isAiStreaming) {
+                            scope.launch { scrollToAbsoluteBottom() }
+                        }
+                    },
+                    modifier = Modifier.size(40.dp),
+                    shape = { PrismalRoundedRectangle(20.dp) },
+                    blurRadius = 10.dp,
+                    tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                    tintAlpha = if (darkTheme) 0.80f else 0.86f,
+                    chromaticAberration = if (darkTheme) 0.015f else 0.010f,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(
+                            TablerIcons.ArrowDown,
+                            contentDescription = "回到底部",
+                            tint = inkColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
             if (selectedTab == 0) {
                 val focusedCourseObj = courseHubs.firstOrNull { it.id == selectedCourseHubId }
                 if (focusedCourseObj != null) {
@@ -2341,7 +2487,7 @@ private fun AgentBubble(
     val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
     // Match Doubao / Muse: rich, multi-line, or code/UI-card replies expand full content width
     // so cards & code blocks breathe comfortably; short 1-line replies wrap naturally.
-    val isRichOrLong = entry.text.contains("```") || entry.text.contains('\n') || entry.text.length > 26
+    val isRichOrLong = entry.text.endsWith("▍") || entry.text.contains("```") || entry.text.contains('\n') || entry.text.length > 26
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
         Box(
             modifier = Modifier

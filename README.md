@@ -8,6 +8,15 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十二）· 丝滑帧同步流式吐字、智能自动滚动与液态玻璃 `↓` 回底按钮
+
+- **核心升级 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - **VSync 帧同步流式吐字缓冲 (`revealJob`)**：将 SSE 突发的整段文本写入 `rawBuffer`，在每帧 `withFrameNanos` 中按积压量自适应步长平滑揭示（兼顾代理对 emoji 防撕裂），消除「一段一段蹦出来」的生硬感；
+  - **流式气泡宽度锁定**：`AgentBubble` 在末尾含 `"▍"` 时直接维持全宽，消除第 26 个字时的横向宽度跳变；
+  - **智能自动跟随 + 上滑即停**：由 `LaunchedEffect(isAiStreaming, userScrolledUp)` 独占流式期的 `scrollBy` 帧同步平滑跟底，修复了并发 `animateScrollToItem` 抢占 `MutatorMutex` 导致 `streamChat` 被提前 cancel 的隐藏 bug；通过 `NestedScrollConnection` 侦测到用户主动上滑（`available.y > 4f`）立即暂停自动滚动，手动滑回最底部后自动恢复；
+  - **底部液态玻璃 `↓` 回底按钮**：用户上滑离开底部时在输入框 / 聚焦胶囊上方弹出 `40dp` 圆形 `PrismalGlassSurface`（`TablerIcons.ArrowDown`），点击丝滑回到对话最底部并自动隐去。
+- **构建与真流式实机验证**：`assembleSlimDebug testSlimDebugUnitTest` 通过（40s），`logcat` 应用层 0 崩溃；模拟器触发真实 5 节云端 AI 流式回复（`POST /api/v1/agent/chat/stream 200 OK`），完整验证上滑出现 `↓` 按钮（`v10_arrow_on_long_reply.png`）、点击回底消失（`v10_back_to_bottom_long_reply.png`）与底部零遮挡。
+
 ### 2026-12-31（续十一）· 全面统一二级弹层与模态窗视觉语言（`PrismalGlassToggle` / 液态玻璃按钮 / 隐藏底栏与底模糊）
 
 - **问题根因**：用户指出二级界面 `课程详情` 仍存在原生 Material 3 `Switch`、与 `我的` 页不统一的开关样式、悬浮 TabBar 未隐藏以及裸圆角矩形按钮/卡片。

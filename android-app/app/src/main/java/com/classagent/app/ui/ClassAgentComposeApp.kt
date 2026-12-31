@@ -1084,7 +1084,7 @@ fun ClassAgentComposeApp(
 
             when (selectedTab) {
                 0 -> {
-                    val chatTopPad = statusTop + if (isRecording) 144.dp else 94.dp
+                    val chatTopPad = statusTop + if (isRecording) 152.dp else 98.dp
                     val chatBottomPad = imeBottomAnimated + (if (imeVisible) 92.dp else 164.dp) + focusPillExtra + attachmentExtra
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
@@ -1093,11 +1093,12 @@ fun ClassAgentComposeApp(
                             .fillMaxHeight()
                             .fillMaxWidth()
                             .widthIn(max = 720.dp)
+                            .padding(top = chatTopPad)
                             .nestedScroll(chatNestedScroll),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
-                            top = chatTopPad,
+                            top = 6.dp,
                             bottom = chatBottomPad,
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1461,15 +1462,17 @@ fun ClassAgentComposeApp(
             }
         }
 
-        // Layer 2: Top progressive Gaussian blur + floating 3-part Agent header (Tab 0)
-        EdgeProgressiveBlur(
-            backdrop = contentBackdrop,
-            height = statusTop + if (selectedTab == 0 && isRecording) 156.dp else if (selectedTab == 0) 114.dp else 22.dp,
-            edgeColor = bgColor,
-            isTop = true,
-            blurRadiusDp = 18.dp,
-            modifier = Modifier.align(Alignment.TopCenter),
-        )
+        // Layer 2: Top progressive Gaussian blur (non-Tab-0 only; Tab 0 clips chat below header so zero text hides behind avatar)
+        if (selectedTab != 0) {
+            EdgeProgressiveBlur(
+                backdrop = contentBackdrop,
+                height = statusTop + 22.dp,
+                edgeColor = bgColor,
+                isTop = true,
+                blurRadiusDp = 18.dp,
+                modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
 
         if (selectedTab == 0) {
             Column(
@@ -1546,21 +1549,21 @@ fun ClassAgentComposeApp(
                                         .shadow(3.dp, RoundedCornerShape(999.dp))
                                         .clip(RoundedCornerShape(999.dp))
                                         .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
-                                        .padding(start = 12.dp, end = 12.dp, top = 7.dp, bottom = 3.dp),
+                                        .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 5.dp),
                                 ) {
                                     Text(
                                         text = pillText,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold,
                                         color = if (effectiveAvatarState == AgentAvatarState.IDLE) inkColor else accentColor,
                                         maxLines = 1,
                                     )
                                 }
                             }
-                            // Layer 1 (top): circular animated mascot avatar overlaps top edge of pill
+                            // Layer 1 (top): circular animated mascot avatar kisses only top blank cap of pill
                             Box(
                                 modifier = Modifier
-                                    .padding(bottom = 14.dp)
+                                    .padding(bottom = 23.dp)
                                     .size(56.dp)
                                     .shadow(4.dp, CircleShape, clip = false)
                                     .clip(CircleShape)

@@ -8,6 +8,14 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十三）· 抬高头像避开名牌文字，并将对话流裁切在顶栏下方零遮挡
+
+- **问题根因**：圆形头像下移过深压迫「小研 / 思考中…」名牌文字，且对话列表使用 `contentPadding.top` 而非布局 `modifier.padding(top)`，导致上滑时文字/卡片钻到顶部头像与功能按钮背后形成遮挡。
+- **修复 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 将名牌胶囊内边距扩充为 `start/end = 14dp, top = 10dp, bottom = 5dp`（字号 `12sp`），头像抬高至 `padding(bottom = 23.dp)`，圆形底边仅轻触名牌顶部留白，文字完全清爽无压迫（1:1 对齐参考图）；
+  - Tab 0 `LazyColumn` 改为 `modifier.padding(top = statusTop + 98.dp)`（录音态 `152.dp`），严格裁切在顶部栏下方，彻底消除滚动遮挡，并移除 Tab 0 顶部多余的 `114dp` 模糊遮罩。
+- **构建与实机双模式复验**：`assembleSlimDebug testSlimDebugUnitTest` 通过（30s），`logcat` 应用层 0 崩溃；`v11_header_scrolled_light_2.png` 与 `v11_header_scrolled_dark.png` 均已确认头像与「小研」文字间距舒适、滚动卡片零钻入顶栏。
+
 ### 2026-12-31（续十二）· 丝滑帧同步流式吐字、智能自动滚动与液态玻璃 `↓` 回底按钮
 
 - **核心升级 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：

@@ -8,6 +8,14 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续八）· 统一液态玻璃胶囊高度至 `44dp` 并补齐深浅色复验截图
+
+- **液态玻璃按钮尺寸与居中对齐收口 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
+  - 将课表 `5天 / 7天` 胶囊高度从 `40dp` 统一提升至 `DesignTouchTargets.minTouch`（`44dp`，圆角 `22dp`），并补充 `defaultMinSize(minWidth = 44.dp)`，与右侧 `+`、`.ics` 按钮完全等高同中线；
+  - 将课程页 `+ 新建课程` 胶囊高度从 `42dp` 统一提升至 `44dp`（圆角 `22dp`），与 `← 返回课程`、`问小研` 保持一致；
+  - 纠正上一轮遗留问题：上一轮回复引用的深色截图 `v4_02_schedule_dark.png` 为 `.fillMaxHeight()` 修复前的旧图，本次重新构建并截取修复后的**深色 + 浅色双模式**实机截图复验。
+- **构建与验证**：`assembleSlimDebug testSlimDebugUnitTest` 通过（36s）；`Pixel_8_API_37` 复验 `v5_schedule_dark.png`、`v5_schedule_light.png` 与 `v5_courses_light.png`，`5天` 与 `+ 新建课程` 均水平/垂直严格居中，应用层 0 崩溃。
+
 ### 2026-12-31（续七）· 课表精确取色、极浅网格线与功能层液态玻璃 (`PrismalGlassSurface`) 视觉统一
 
 - **100% 参考图采样色板与极浅网格线 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt))**：

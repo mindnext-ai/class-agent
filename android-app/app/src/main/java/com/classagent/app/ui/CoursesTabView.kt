@@ -156,8 +156,8 @@ fun CoursesTabView(
                 PrismalGlassSurface(
                     backdrop = backdrop,
                     onClick = { showAddForm = !showAddForm },
-                    modifier = Modifier.height(42.dp),
-                    shape = { PrismalRoundedRectangle(21.dp) },
+                    modifier = Modifier.height(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
                     blurRadius = 10.dp,
                     tint = if (showAddForm) (if (darkTheme) Color(0xFF1E293B) else Color.White) else tokens.accent,
                     tintAlpha = if (showAddForm) 0.78f else 0.90f,

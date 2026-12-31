@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -336,15 +337,18 @@ fun ScheduleTabView(
                 PrismalGlassSurface(
                     backdrop = backdrop,
                     onClick = { showWeekend = !showWeekend },
-                    modifier = Modifier.height(40.dp),
-                    shape = { PrismalRoundedRectangle(20.dp) },
+                    modifier = Modifier.height(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
                     blurRadius = 10.dp,
                     tint = if (showWeekend) tokens.accent else glassTint,
                     tintAlpha = if (showWeekend) 0.90f else glassAlpha,
                     chromaticAberration = chromatic,
                 ) {
                     Box(
-                        modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .defaultMinSize(minWidth = DesignTouchTargets.minTouch)
+                            .padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(

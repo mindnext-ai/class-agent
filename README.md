@@ -8,6 +8,15 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续三）· 激活云端 `BAAI/bge-m3` 真·向量混合检索与相似度阈值调优
+
+- **双供应商实测对比（仅本地测速，密钥仅存于服务器 `.env`，绝不入库）**：
+  - SiliconFlow `BAAI/bge-m3`（1024 维，与默认配置完全匹配）：相关 `0.6111` / 无关 `0.4100`（margin `0.2011`），存储减半，选为主用；
+  - 智谱 `embedding-3`（2048 维，1322ms）：相关 `0.5866` / 无关 `0.3788`（margin `0.2079`），保留备用。
+- **阈值调优 ([rag_store.py](server/app/services/rag_store.py))**：
+  - 基于实测分布将向量余弦召回阈值由 `0.30` 上调至 **`0.48`**，过滤无关课程噪声，同时完整保留相关语义召回。
+- **云端实测验证**：`rag/status` 返回 `vector_api_configured: true`、`embedded_count: 3 / 3`；语义查询「两个函数变化率之比那个定理叫什么」同时触发 **`bm25_rank: 1` + `vec_rank: 1`** 并通过 RRF 融合置顶命中 `柯西中值定理`（`score: 0.0352`）。
+
 ### 2026-12-31（续二）· 落地零负担 SQLite Hybrid RAG 索引与 L1 课程结构化上下文
 
 - **后端 Hybrid RAG 引擎与接口 ([rag_store.py](server/app/services/rag_store.py)、[rag.py](server/app/api/v1/rag.py)、[router.py](server/app/api/v1/router.py)、[agent.py](server/app/api/v1/agent.py)、[chat.py](server/app/api/v1/chat.py))**：

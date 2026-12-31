@@ -364,7 +364,7 @@ class RagStore:
                 for r in vec_rows:
                     vec = _unpack_embedding(r["embedding"])
                     sim = _cosine_similarity(query_embedding, vec)
-                    if sim >= 0.30:
+                    if sim >= 0.48:
                         scored_vecs.append((sim, r))
                 scored_vecs.sort(key=lambda x: x[0], reverse=True)
                 for idx, (sim, r) in enumerate(scored_vecs[: max(top_k * 4, 20)]):

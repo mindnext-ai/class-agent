@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 
 from fastapi.testclient import TestClient
 
+from app.core.security import create_access_token
 from app.main import app
 from app.services.rag_store import RagDocument, RagStore, tokenize_zh_hybrid
 
@@ -75,8 +77,16 @@ def test_rag_store_fts_recall_scope_and_rrf(tmp_path: Path):
     assert store.stats()["document_count"] == 2
 
 
-def test_rag_http_endpoints():
+def test_rag_http_endpoints_require_auth():
     client = TestClient(app, headers={"Host": "localhost"})
+    assert client.get("/api/v1/rag/status").status_code == 401
+    assert client.post("/api/v1/rag/upsert", json={"documents": []}).status_code == 401
+    assert client.post("/api/v1/rag/search", json={"query": "test"}).status_code == 401
+
+
+def test_rag_http_endpoints():
+    token = create_access_token(uuid4())
+    client = TestClient(app, headers={"Host": "localhost", "Authorization": f"Bearer {token}"})
     r_status = client.get("/api/v1/rag/status")
     assert r_status.status_code == 200
     assert r_status.json()["ready"] is True

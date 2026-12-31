@@ -70,6 +70,58 @@ sealed interface ChatStreamEvent {
 object ClassAgentApiClient {
     const val DEFAULT_BASE_URL = "http://45.205.29.84:8001/api/v1"
 
+    @Volatile
+    private var cachedAccessToken: String? = null
+
+    @Volatile
+    private var cachedTokenBaseUrl: String? = null
+
+    fun setAccessToken(token: String?, baseUrl: String = DEFAULT_BASE_URL) {
+        val cleaned = token?.takeIf { it.isNotBlank() }
+        cachedAccessToken = cleaned
+        cachedTokenBaseUrl = if (cleaned != null) baseUrl.trimEnd('/') else null
+    }
+
+    private fun clearAccessToken() {
+        cachedAccessToken = null
+        cachedTokenBaseUrl = null
+    }
+
+    private fun ensureAccessToken(baseUrl: String): String? {
+        val normalizedBase = baseUrl.trimEnd('/')
+        val existing = cachedAccessToken
+        if (!existing.isNullOrBlank() && cachedTokenBaseUrl == normalizedBase) {
+            return existing
+        }
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("$normalizedBase/auth/demo-login").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 5000
+                readTimeout = 8000
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write("{}") }
+            if (conn.responseCode !in 200..299) {
+                return null
+            }
+            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            val token = JSONObject(body).optString("access_token", "").trim()
+            if (token.isNotEmpty()) {
+                cachedAccessToken = token
+                cachedTokenBaseUrl = normalizedBase
+                token
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     suspend fun checkHealth(baseUrl: String = DEFAULT_BASE_URL): BackendHealth = withContext(Dispatchers.IO) {
         try {
             val conn = (URL("$baseUrl/health").openConnection() as HttpURLConnection).apply {
@@ -124,11 +176,15 @@ object ClassAgentApiClient {
                 connectTimeout = 5000
                 readTimeout = 15000
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                ensureAccessToken(baseUrl)?.let { token ->
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
             }
             val code = conn.responseCode
+            if (code == 401) clearAccessToken()
             if (code !in 200..299) {
                 conn.disconnect()
                 return@withContext null
@@ -165,6 +221,9 @@ object ClassAgentApiClient {
                 connectTimeout = 8000
                 readTimeout = 60000
                 setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+                ensureAccessToken(baseUrl)?.let { token ->
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
             }
             DataOutputStream(conn.outputStream).use { out ->
                 out.writeBytes("--$boundary\r\n")
@@ -177,7 +236,9 @@ object ClassAgentApiClient {
                 out.writeBytes("\r\n--$boundary--\r\n")
                 out.flush()
             }
-            if (conn.responseCode !in 200..299) {
+            val code = conn.responseCode
+            if (code == 401) clearAccessToken()
+            if (code !in 200..299) {
                 return@withContext null
             }
             val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
@@ -257,11 +318,16 @@ object ClassAgentApiClient {
                 connectTimeout = 5000
                 readTimeout = 15000
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                ensureAccessToken(baseUrl)?.let { token ->
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
             }
-            conn.responseCode in 200..299
+            val code = conn.responseCode
+            if (code == 401) clearAccessToken()
+            code in 200..299
         } catch (_: Exception) {
             false
         } finally {
@@ -328,11 +394,16 @@ object ClassAgentApiClient {
                 readTimeout = 45000
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "text/event-stream")
+                ensureAccessToken(baseUrl)?.let { token ->
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
             }
-            if (conn.responseCode !in 200..299) {
+            val code = conn.responseCode
+            if (code == 401) clearAccessToken()
+            if (code !in 200..299) {
                 return@flow
             }
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->

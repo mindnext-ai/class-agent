@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import io
+from uuid import uuid4
 import wave
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+from app.core.security import create_access_token
 from app.main import app
 from app.providers.asr_hotwords import (
     DEFAULT_UNIVERSITY_STEM_GLOSSARY,
@@ -98,6 +100,30 @@ def test_offline_asr_status_endpoint() -> None:
     assert data["glossary_terms"] >= 80
 
 
+def _auth_headers() -> dict[str, str]:
+    token = create_access_token(uuid4())
+    return {"Host": "localhost", "Authorization": f"Bearer {token}"}
+
+
+def test_offline_asr_transcribe_requires_auth() -> None:
+    client = TestClient(app, headers={"Host": "localhost"})
+    resp = client.post(
+        "/api/v1/asr/offline/transcribe",
+        files={"file": ("empty.wav", b"RIFF", "audio/wav")},
+    )
+    assert resp.status_code == 401
+
+
+def test_offline_asr_transcribe_authorized_validates_payload() -> None:
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/asr/offline/transcribe",
+        files={"file": ("empty.wav", b"", "audio/wav")},
+        headers=_auth_headers(),
+    )
+    assert resp.status_code in (400, 503)
+
+
 def test_offline_asr_http_e2e_and_accuracy() -> None:
     local = get_providers().asr_local
     if not local.is_ready():
@@ -142,7 +168,7 @@ def test_offline_asr_http_e2e_and_accuracy() -> None:
             "/api/v1/asr/offline/transcribe",
             files={"file": (f"sample_{idx}.wav", wav_bytes, "audio/wav")},
             data={"use_default_glossary": "true"},
-            headers=AUTH_HEADERS,
+            headers=_auth_headers(),
         )
         assert resp.status_code == 200, resp.text
         data = resp.json()

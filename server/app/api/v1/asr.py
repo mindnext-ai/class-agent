@@ -1,7 +1,10 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from uuid import UUID
 
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+
+from app.core.security import get_current_user_id
 from app.providers.asr_hotwords import DEFAULT_UNIVERSITY_STEM_GLOSSARY
 from app.providers.registry import get_providers
 
@@ -28,6 +31,7 @@ async def offline_asr_transcribe(
     file: UploadFile = File(...),
     hotwords: str = Form(default=""),
     use_default_glossary: bool = Form(default=True),
+    _user_id: UUID = Depends(get_current_user_id),
 ) -> dict:
     local = get_providers().asr_local
     if not local.is_ready():

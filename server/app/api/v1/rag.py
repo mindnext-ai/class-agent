@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from typing import Optional
+from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from app.core.security import get_current_user_id
 from app.services.rag_store import RagDocument, get_rag_store
 
 router = APIRouter(prefix="/rag", tags=["rag"])
@@ -33,12 +35,15 @@ class RagSearchRequest(BaseModel):
 
 
 @router.get("/status")
-async def rag_status() -> dict:
+async def rag_status(_user_id: UUID = Depends(get_current_user_id)) -> dict:
     return get_rag_store().stats()
 
 
 @router.post("/upsert")
-async def rag_upsert(payload: RagUpsertRequest) -> dict:
+async def rag_upsert(
+    payload: RagUpsertRequest,
+    _user_id: UUID = Depends(get_current_user_id),
+) -> dict:
     store = get_rag_store()
     deleted = 0
     if payload.replace_prefix:
@@ -61,7 +66,10 @@ async def rag_upsert(payload: RagUpsertRequest) -> dict:
 
 
 @router.post("/search")
-async def rag_search(payload: RagSearchRequest) -> dict:
+async def rag_search(
+    payload: RagSearchRequest,
+    _user_id: UUID = Depends(get_current_user_id),
+) -> dict:
     store = get_rag_store()
     hits = store.search(
         payload.query,

@@ -13,14 +13,26 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.DataOutputStream
+import java.io.File
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 data class BackendHealth(
     val ok: Boolean,
     val modelSummary: String,
+)
+
+data class BackendAsrResult(
+    val text: String,
+    val durationSec: Float,
+    val elapsedMs: Long,
+    val rtf: Float,
+    val model: String,
 )
 
 data class BackendChatReply(
@@ -125,6 +137,79 @@ object ClassAgentApiClient {
         } catch (_: Exception) {
             null
         }
+    }
+
+    suspend fun transcribeOfflineAudio(
+        pcmFile: File,
+        sampleRate: Int = 16000,
+        baseUrl: String = DEFAULT_BASE_URL,
+    ): BackendAsrResult? = withContext(Dispatchers.IO) {
+        if (!pcmFile.exists() || pcmFile.length() < 3200L) return@withContext null
+        var conn: HttpURLConnection? = null
+        try {
+            val pcmBytes = pcmFile.readBytes()
+            val wavBytes = wrapPcm16MonoAsWav(pcmBytes, sampleRate)
+            val boundary = "----ClassAgentAsr${System.currentTimeMillis()}"
+            conn = (URL("$baseUrl/asr/offline/transcribe").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 8000
+                readTimeout = 60000
+                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            }
+            DataOutputStream(conn.outputStream).use { out ->
+                out.writeBytes("--$boundary\r\n")
+                out.writeBytes("Content-Disposition: form-data; name=\"use_default_glossary\"\r\n\r\n")
+                out.writeBytes("true\r\n")
+                out.writeBytes("--$boundary\r\n")
+                out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"recording.wav\"\r\n")
+                out.writeBytes("Content-Type: audio/wav\r\n\r\n")
+                out.write(wavBytes)
+                out.writeBytes("\r\n--$boundary--\r\n")
+                out.flush()
+            }
+            if (conn.responseCode !in 200..299) {
+                return@withContext null
+            }
+            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+            val json = JSONObject(body)
+            val text = json.optString("text", "").trim()
+            if (text.isEmpty()) return@withContext null
+            BackendAsrResult(
+                text = text,
+                durationSec = json.optDouble("duration_sec", 0.0).toFloat(),
+                elapsedMs = (json.optDouble("elapsed_sec", 0.0) * 1000.0).toLong(),
+                rtf = json.optDouble("rtf", 0.0).toFloat(),
+                model = json.optString("model", "server-paraformer-zh"),
+            )
+        } catch (_: Exception) {
+            null
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
+    private fun wrapPcm16MonoAsWav(pcmBytes: ByteArray, sampleRate: Int): ByteArray {
+        val channels = 1
+        val bitsPerSample = 16
+        val byteRate = sampleRate * channels * (bitsPerSample / 8)
+        val blockAlign = channels * (bitsPerSample / 8)
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray(Charsets.US_ASCII))
+            putInt(36 + pcmBytes.size)
+            put("WAVE".toByteArray(Charsets.US_ASCII))
+            put("fmt ".toByteArray(Charsets.US_ASCII))
+            putInt(16)
+            putShort(1.toShort()) // PCM
+            putShort(channels.toShort())
+            putInt(sampleRate)
+            putInt(byteRate)
+            putShort(blockAlign.toShort())
+            putShort(bitsPerSample.toShort())
+            put("data".toByteArray(Charsets.US_ASCII))
+            putInt(pcmBytes.size)
+        }.array()
+        return header + pcmBytes
     }
 
     fun streamChat(

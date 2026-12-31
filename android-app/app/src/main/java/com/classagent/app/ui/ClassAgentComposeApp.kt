@@ -405,24 +405,44 @@ fun ClassAgentComposeApp(
         scope.launch { listState.animateScrollToItem(feed.lastIndex) }
     }
 
-    // Collect saved 16kHz PCM recordings and run 100% on-device offline Chinese ASR
+    // Collect saved 16kHz PCM recordings: prefer on-device offline ASR when bundled, else cloud backend ASR
     LaunchedEffect(Unit) {
         RecordingMarkerBus.audioFiles.collect { saved ->
-            if (!OfflineZhAsrEngine.isModelBundled(context)) return@collect
-            val res = runCatching {
-                OfflineZhAsrEngine.transcribePcmFile(context, saved.pcmFile)
-            }.getOrNull()
-            if (res != null && res.text.isNotBlank()) {
-                val rtfStr = "%.3f".format(res.rtf)
-                feed.add(
-                    ChatEntry.AgentText(
-                        id = "asr-${System.currentTimeMillis()}",
-                        text = "**端侧离线转写完成**（${"%.1f".format(res.durationSec)}s · 耗时 ${res.elapsedMs}ms · RTF $rtfStr）\n\n${res.text}",
-                        timeLabel = "离线本地",
-                    ),
-                )
-                actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "离线语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
-                listState.animateScrollToItem(feed.lastIndex)
+            if (OfflineZhAsrEngine.isModelBundled(context)) {
+                val res = runCatching {
+                    OfflineZhAsrEngine.transcribePcmFile(context, saved.pcmFile)
+                }.getOrNull()
+                if (res != null && res.text.isNotBlank()) {
+                    val rtfStr = "%.3f".format(res.rtf)
+                    feed.add(
+                        ChatEntry.AgentText(
+                            id = "asr-${System.currentTimeMillis()}",
+                            text = "**端侧离线转写完成**（${"%.1f".format(res.durationSec)}s · 耗时 ${res.elapsedMs}ms · RTF $rtfStr）\n\n${res.text}",
+                            timeLabel = "离线本地",
+                        ),
+                    )
+                    actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "离线语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
+                    listState.animateScrollToItem(feed.lastIndex)
+                }
+            } else {
+                val res = runCatching {
+                    ClassAgentApiClient.transcribeOfflineAudio(
+                        pcmFile = saved.pcmFile,
+                        baseUrl = backendBaseUrl,
+                    )
+                }.getOrNull()
+                if (res != null && res.text.isNotBlank()) {
+                    val rtfStr = "%.3f".format(res.rtf)
+                    feed.add(
+                        ChatEntry.AgentText(
+                            id = "asr-cloud-${System.currentTimeMillis()}",
+                            text = "**云端转写完成**（${"%.1f".format(res.durationSec)}s · 耗时 ${res.elapsedMs}ms · RTF $rtfStr）\n\n${res.text}",
+                            timeLabel = "云端 ASR",
+                        ),
+                    )
+                    actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "云端语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
+                    listState.animateScrollToItem(feed.lastIndex)
+                }
             }
         }
     }

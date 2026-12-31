@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31 · 后端部署离线中文 ASR + Android 拆分 `slim` / `offline` 双风味并打包精简版 APK
+
+- **云端后端部署与实测 (`server/`)**：
+  - 将 `Paraformer-zh 2023-09-14 int8`（`model.int8.onnx` 232.1 MB + `tokens.txt`）、`asr_hotwords.py`（146 个高校 STEM 术语精确拼音纠错）及 `sherpa-onnx 2.0.4` 依赖部署至生产 `class-agent.service` 并重启生效；
+  - 实测公网接口：`GET /api/v1/asr/offline/status` 返回 `200`（`ready: true`），`POST /api/v1/asr/offline/transcribe` 转写 5.615s 真实音频耗时 **0.569s（RTF 0.1014，约 9.9× 实时）**，常驻内存约 `651.9 MB`；`POST /api/v1/agent/chat` 返回 `200`。
+- **Android 拆分双风味并接入云端 ASR 客户端 ([build.gradle.kts](android-app/app/build.gradle.kts)、[ClassAgentApiClient.kt](android-app/app/src/main/java/com/classagent/app/data/ClassAgentApiClient.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 新增 `flavorDimensions += "asr"` 拆分 `slim`（精简云端优先版）与 `offline`（端侧离线版）；将 `OfflineZhAsrEngine.kt` 与本地 `assets/asr/` 迁入 `src/offline/`，为 `src/slim/` 提供轻量桩类，`sherpa-onnx` AAR 仅通过 `offlineImplementation` 参与离线风味打包；
+  - 新增 `ClassAgentApiClient.transcribeOfflineAudio()`（纯 Kotlin 封装 44 字节 WAV 头并 `multipart/form-data` 上传至 `/api/v1/asr/offline/transcribe`），录音结束后自动按「有端侧模型走本地、无端侧模型走云端」分流；
+  - `versionCode = 5` / `versionName = "0.5.0-slim"`；`assembleSlimDebug testSlimDebugUnitTest` 全部通过（**57s，0 警告**），精简版 APK 体积降至 **`21.4 MB`**（ZIP 内 `sherpa-onnx`/`onnx`/`paraformer`/`tokens.txt` 条目数为 `0`）。
+
 ### 2026-12-30（续六）· Android APK 内置 100% 端侧离线中文语音识别（`sherpa-onnx 2.0.4` + `Paraformer-zh int8`）
 
 - **端侧离线推理与术语恢复 ([OfflineZhAsrEngine.kt](android-app/app/src/main/java/com/classagent/app/asr/OfflineZhAsrEngine.kt)、[ZhStemHotwordCorrector.kt](android-app/app/src/main/java/com/classagent/app/asr/ZhStemHotwordCorrector.kt))**：

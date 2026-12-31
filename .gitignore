@@ -31,6 +31,7 @@ uploads/
 server/models/
 android-app/app/libs/*.aar
 android-app/app/src/main/assets/asr/
+android-app/app/src/offline/assets/asr/
 *.onnx
 *.tar.bz2
 

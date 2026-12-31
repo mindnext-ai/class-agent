@@ -96,6 +96,7 @@ import com.classagent.app.data.ClassAgentApiClient
 import com.classagent.app.data.CourseScheduleItem
 import com.classagent.app.data.IcsScheduleParser
 import com.classagent.app.data.PersistedAgentState
+import com.classagent.app.data.RagDocPayload
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlass
 import com.styropyr0.prismal.PrismalGlassSurface
@@ -297,6 +298,16 @@ fun ClassAgentComposeApp(
         backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl)
     }
 
+    // Auto-sync course hubs (chapters, todos, knowledge points, notes, mind map) to Hybrid RAG index
+    LaunchedEffect(courseHubs.toList(), backendBaseUrl) {
+        val docs = buildRagDocsFromCourses(courseHubs.toList())
+        ClassAgentApiClient.syncRagDocuments(
+            documents = docs,
+            replacePrefix = "hub:",
+            baseUrl = backendBaseUrl,
+        )
+    }
+
     // Live timer while recording
     LaunchedEffect(isRecording) {
         if (isRecording) {
@@ -427,6 +438,21 @@ fun ClassAgentComposeApp(
                     )
                     actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "离线语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
                     listState.animateScrollToItem(feed.lastIndex)
+                    scope.launch {
+                        ClassAgentApiClient.syncRagDocuments(
+                            documents = listOf(
+                                RagDocPayload(
+                                    docId = "transcript:${System.currentTimeMillis()}",
+                                    courseName = courseHubs.firstOrNull { it.id == selectedCourseHubId }?.name ?: "课堂录音",
+                                    sourceKind = "transcript",
+                                    title = "课堂语音转写",
+                                    content = res.text,
+                                    citationLabel = "课堂录音转写",
+                                ),
+                            ),
+                            baseUrl = backendBaseUrl,
+                        )
+                    }
                 }
             } else {
                 val res = runCatching {
@@ -446,6 +472,21 @@ fun ClassAgentComposeApp(
                     )
                     actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "云端语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
                     listState.animateScrollToItem(feed.lastIndex)
+                    scope.launch {
+                        ClassAgentApiClient.syncRagDocuments(
+                            documents = listOf(
+                                RagDocPayload(
+                                    docId = "transcript:${System.currentTimeMillis()}",
+                                    courseName = courseHubs.firstOrNull { it.id == selectedCourseHubId }?.name ?: "课堂录音",
+                                    sourceKind = "transcript",
+                                    title = "课堂语音转写",
+                                    content = res.text,
+                                    citationLabel = "课堂录音转写",
+                                ),
+                            ),
+                            baseUrl = backendBaseUrl,
+                        )
+                    }
                 }
             }
         }
@@ -565,6 +606,8 @@ fun ClassAgentComposeApp(
         scope.launch {
             listState.animateScrollToItem(feed.lastIndex)
             agentAvatarState = AgentAvatarState.THINKING
+            val focusedCourse = courseHubs.firstOrNull { it.id == selectedCourseHubId }?.name
+            val l1Context = buildCourseContextSummary(courseHubs.toList(), focusedCourse)
             try {
                 ClassAgentApiClient.streamChat(
                     question = q,
@@ -573,13 +616,16 @@ fun ClassAgentComposeApp(
                     history = historyTurns,
                     studyMode = studyModeEnabled,
                     feynmanMode = feynmanModeEnabled,
+                    focusedCourseName = focusedCourse,
+                    courseContext = l1Context,
                     baseUrl = backendBaseUrl,
                 ).collect { event ->
                     when (event) {
                         is ChatStreamEvent.Meta -> {
-                            timeLabel = if (event.provider == "llm_strong") event.model else "后端联调"
+                            val isCloud = event.provider == "llm_strong" || event.provider == "llm_fast"
+                            timeLabel = if (isCloud) event.model else "后端联调"
                             citationLabel = event.citationLabel
-                            if (event.provider == "llm_strong") {
+                            if (isCloud) {
                                 backendHealth = BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${event.model}")
                             }
                         }

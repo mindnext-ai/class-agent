@@ -322,3 +322,88 @@ object CourseSampleData {
         ),
     )
 }
+
+fun buildCourseContextSummary(
+    courses: List<CourseHub>,
+    focusedCourseName: String? = null,
+): String {
+    if (courses.isEmpty()) return ""
+    val ordered = if (!focusedCourseName.isNullOrBlank()) {
+        courses.sortedByDescending { it.name == focusedCourseName }
+    } else {
+        courses
+    }
+    return buildString {
+        ordered.take(6).forEach { c ->
+            val pending = c.todos.filter { !it.done }.joinToString("；") { "${it.title}(${it.dueLabel})" }
+            val weak = c.knowledgePoints
+                .filter { it.mastery == KnowledgeMastery.WEAK || it.mastery == KnowledgeMastery.REVIEW }
+                .joinToString("、") { it.title }
+            appendLine(
+                "《${c.name}》进度 ${c.progressPercent}%，学到：${c.currentChapterTitle}" +
+                    (if (pending.isNotBlank()) "；待办：$pending" else "；无待办") +
+                    (if (weak.isNotBlank()) "；待巩固知识点：$weak" else ""),
+            )
+        }
+    }.trim()
+}
+
+fun buildRagDocsFromCourses(courses: List<CourseHub>): List<com.classagent.app.data.RagDocPayload> = buildList {
+    courses.forEach { c ->
+        c.knowledgePoints.forEach { kp ->
+            add(
+                com.classagent.app.data.RagDocPayload(
+                    docId = "hub:${c.id}:kp:${kp.id}",
+                    courseName = c.name,
+                    sourceKind = "knowledge_point",
+                    title = kp.title,
+                    content = "${kp.summary}（当前掌握度：${kp.mastery.label}）",
+                    citationLabel = "《${c.name}》· 知识点",
+                ),
+            )
+        }
+        c.todos.forEach { t ->
+            add(
+                com.classagent.app.data.RagDocPayload(
+                    docId = "hub:${c.id}:todo:${t.id}",
+                    courseName = c.name,
+                    sourceKind = "todo",
+                    title = t.title,
+                    content = "截止：${t.dueLabel}，状态：${if (t.done) "已完成" else "未完成"}，来源：${t.sourceHint}",
+                    citationLabel = "《${c.name}》· 待办",
+                ),
+            )
+        }
+        c.notes.forEach { n ->
+            add(
+                com.classagent.app.data.RagDocPayload(
+                    docId = "hub:${c.id}:note:${n.id}",
+                    courseName = c.name,
+                    sourceKind = "note",
+                    title = n.title,
+                    content = n.content,
+                    citationLabel = "《${c.name}》· 笔记",
+                ),
+            )
+        }
+        val flatMap = buildString {
+            fun walk(node: CourseMindMapNode, depth: Int) {
+                appendLine("${"  ".repeat(depth)}- ${node.title}（${node.mastery.label}）")
+                node.children.forEach { walk(it, depth + 1) }
+            }
+            walk(c.mindMap, 0)
+        }.trim()
+        if (flatMap.isNotBlank()) {
+            add(
+                com.classagent.app.data.RagDocPayload(
+                    docId = "hub:${c.id}:mindmap",
+                    courseName = c.name,
+                    sourceKind = "mindmap",
+                    title = "${c.name} 知识思维导图",
+                    content = flatMap,
+                    citationLabel = "《${c.name}》· 思维导图",
+                ),
+            )
+        }
+    }
+}

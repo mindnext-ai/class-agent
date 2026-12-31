@@ -44,14 +44,25 @@ async def ask_grounded_qa(
     payload: QaAskRequest,
     user_id: UUID = Depends(get_current_user_id),
 ):
-    # TODO(Week 3): Execute pgvector cosine retrieval scoped by user_id + scope_id + active EMBEDDING_MODEL.
+    from app.services.rag_store import get_rag_store
+
     _ = user_id
+    hits = get_rag_store().search(payload.question, top_k=5)
+    if not hits:
+        return {
+            "scope_type": payload.scope_type,
+            "scope_id": str(payload.scope_id),
+            "answer": "当前索引中暂未找到与该问题直接相关的课堂片段或笔记。",
+            "citations": [],
+            "has_grounding": False,
+        }
+    top_snippets = "\n".join(f"- [{h.citation_label}] {h.content}" for h in hits[:3])
     return {
         "scope_type": payload.scope_type,
         "scope_id": str(payload.scope_id),
-        "answer": "本节课未涉及该内容（RAG 检索管道将在 Week 3 接入向量数据后启用）。",
-        "citations": [],
-        "has_grounding": False,
+        "answer": f"已从课程索引中检索到 {len(hits)} 条相关片段：\n{top_snippets}",
+        "citations": [h.to_dict() for h in hits],
+        "has_grounding": True,
     }
 
 

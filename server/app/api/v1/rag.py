@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from typing import Optional
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+
+from app.services.rag_store import RagDocument, get_rag_store
+
+router = APIRouter(prefix="/rag", tags=["rag"])
+
+
+class RagDocInput(BaseModel):
+    doc_id: str = Field(min_length=1, max_length=200)
+    course_name: str = Field(default="", max_length=128)
+    source_kind: str = Field(default="note", max_length=32)
+    title: str = Field(default="", max_length=256)
+    content: str = Field(min_length=1, max_length=8000)
+    citation_label: str = Field(default="", max_length=256)
+    scope_type: str = Field(default="course", max_length=32)
+    scope_id: str = Field(default="", max_length=128)
+
+
+class RagUpsertRequest(BaseModel):
+    documents: list[RagDocInput] = Field(default_factory=list, max_length=200)
+    replace_prefix: Optional[str] = Field(default=None, max_length=128)
+
+
+class RagSearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    course_name: Optional[str] = Field(default=None, max_length=128)
+    top_k: int = Field(default=5, ge=1, le=20)
+
+
+@router.get("/status")
+async def rag_status() -> dict:
+    return get_rag_store().stats()
+
+
+@router.post("/upsert")
+async def rag_upsert(payload: RagUpsertRequest) -> dict:
+    store = get_rag_store()
+    deleted = 0
+    if payload.replace_prefix:
+        deleted = store.delete_by_prefix(payload.replace_prefix)
+    docs = [
+        RagDocument(
+            doc_id=d.doc_id,
+            course_name=d.course_name,
+            source_kind=d.source_kind,
+            title=d.title,
+            content=d.content,
+            citation_label=d.citation_label,
+            scope_type=d.scope_type,
+            scope_id=d.scope_id,
+        )
+        for d in payload.documents
+    ]
+    upserted = store.upsert_documents(docs, auto_embed=True)
+    return {"upserted": upserted, "deleted": deleted, "stats": store.stats()}
+
+
+@router.post("/search")
+async def rag_search(payload: RagSearchRequest) -> dict:
+    store = get_rag_store()
+    hits = store.search(
+        payload.query,
+        course_name=payload.course_name,
+        top_k=payload.top_k,
+    )
+    return {
+        "query": payload.query,
+        "course_name": payload.course_name,
+        "has_grounding": len(hits) > 0,
+        "hits": [h.to_dict() for h in hits],
+    }

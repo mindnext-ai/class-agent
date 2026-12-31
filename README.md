@@ -8,6 +8,19 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续二）· 落地零负担 SQLite Hybrid RAG 索引与 L1 课程结构化上下文
+
+- **后端 Hybrid RAG 引擎与接口 ([rag_store.py](server/app/services/rag_store.py)、[rag.py](server/app/api/v1/rag.py)、[router.py](server/app/api/v1/router.py)、[agent.py](server/app/api/v1/agent.py)、[chat.py](server/app/api/v1/chat.py))**：
+  - 采用单文件 `SQLite WAL + FTS5`（内置中文二元+一元混合分词，精确命中公式与 STEM 术语）+ 可选云端 Embedding 余弦检索 + **RRF 融合重排** + **拒答阈值**（零额外守护进程、不占服务器大内存；填上 `EMBEDDING_API_KEY` 后零改代码自动升级向量混合检索）；
+  - 新增 `GET /api/v1/rag/status`、`POST /api/v1/rag/upsert`、`POST /api/v1/rag/search`；替换 `/api/v1/qa/ask` 原占位桩为真实引用检索；
+  - `/api/v1/agent/chat/stream` 接入 **L1 课程结构化状态直查**（进度/待办/薄弱知识点）+ **L2 Hybrid RAG 片段召回**，并在 SSE `meta` 中返回真实 `citation_label` 引用出处。
+- **Android 端自动同步与出处联动 ([ClassAgentApiClient.kt](android-app/app/src/main/java/com/classagent/app/data/ClassAgentApiClient.kt)、[CourseWorkspaceModels.kt](android-app/app/src/main/java/com/classagent/app/ui/CourseWorkspaceModels.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - `courseHubs` 变化与新录音转写完成后自动增量同步至 `/api/v1/rag/upsert`；
+  - 对话请求自动携带 `focused_course_name` 与 L1 课程摘要；双池模型标签同步适配 `llm_fast` 与 `llm_strong`。
+- **测试与云端实测 ([test_rag.py](server/tests/test_rag.py))**：
+  - 本地 `pytest tests/test_rag.py` **3/3 通过**；Android `assembleSlimDebug testSlimDebugUnitTest` **通过（46s，0 警告）**；
+  - 云端已部署并实测 `rag/upsert` -> `rag/search`（命中 `《数据结构》· 笔记`）-> `agent/chat/stream`（`meta.citation_label = "《数据结构》· 笔记"`，流式返回 `739` 字符），索引库仅 **`4.0 KB`**。
+
 ### 2026-12-31（续）· 重构四栏导航（对话 / 课程表 / 课程 / 我的）与多课程工作台
 
 - **底部四栏 TabBar 与侧边栏同步 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：

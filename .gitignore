@@ -29,6 +29,10 @@ uploads/
 
 # Local Offline ASR Models & Android AAR (large binaries)
 server/models/
+server/data/
+*.db
+*.db-wal
+*.db-shm
 android-app/app/libs/*.aar
 android-app/app/src/main/assets/asr/
 android-app/app/src/offline/assets/asr/

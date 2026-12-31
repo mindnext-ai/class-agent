@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from app.core.config import get_settings
 from app.providers.registry import get_providers
 from app.services.persona import build_soul_system_prompt
+from app.services.rag_store import get_rag_store
 
 router = APIRouter(prefix="/agent", tags=["agent-chat"])
 
@@ -40,6 +41,8 @@ class AgentChatRequest(BaseModel):
     history: list[ChatHistoryTurn] = Field(default_factory=list)
     study_mode: bool = False
     feynman_mode: bool = False
+    focused_course_name: Optional[str] = Field(default=None, max_length=128)
+    course_context: str = Field(default="", max_length=4000)
 
 
 class AgentChatResponse(BaseModel):
@@ -343,11 +346,41 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                     "严禁在知识问答中主动插入学习看板、统计图、作业提醒或无关学习方向。"
                 )
             )
+            # L1 (exact structured course context) + L2 (Hybrid SQLite FTS5 + Vector + RRF RAG)
+            rag_hits = get_rag_store().search(
+                payload.question,
+                course_name=payload.focused_course_name,
+                top_k=4,
+            )
+            citation_label = (
+                " · ".join(dict.fromkeys(h.citation_label for h in rag_hits[:2] if h.citation_label))
+                if rag_hits
+                else None
+            )
+            rag_block = ""
+            if rag_hits:
+                joined = "\n".join(
+                    f"- [{h.citation_label}] {h.title}：{h.content[:360]}"
+                    for h in rag_hits
+                )
+                rag_block = (
+                    "\n\n【相关课程资料检索结果（L2 Hybrid RAG，优先据此回答并在需要时引用出处）】\n"
+                    f"{joined}"
+                )
+            course_block = ""
+            if payload.course_context.strip() and (
+                payload.focused_course_name or intent == "planning_progress"
+            ):
+                course_block = (
+                    "\n\n【用户当前课程结构化状态（L1 精确数据，包含进度/待办/薄弱知识点）】\n"
+                    f"{payload.course_context.strip()}"
+                )
+
             mode_prefix = "\n\n".join(p for p in [feynman_instruction, study_instruction] if p)
             if mode_prefix:
-                system_prompt = f"{mode_prefix}\n\n{base_prompt}{planning_hint}{ui_guide_for_turn}"
+                system_prompt = f"{mode_prefix}\n\n{base_prompt}{course_block}{rag_block}{planning_hint}{ui_guide_for_turn}"
             else:
-                system_prompt = f"{base_prompt}{planning_hint}{ui_guide_for_turn}"
+                system_prompt = f"{base_prompt}{course_block}{rag_block}{planning_hint}{ui_guide_for_turn}"
             providers = get_providers()
             # Dual-pool routing:
             # - qa_or_chat -> Flash pool (fast round-robin + failover)
@@ -409,7 +442,7 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                                     "type": "meta",
                                     "provider": pool_tag,
                                     "model": active_llm.last_model,
-                                    "citation_label": None,
+                                    "citation_label": citation_label,
                                 })
                             sent_any = True
                             yield _sse_line({"type": "delta", "text": delta})
@@ -442,7 +475,7 @@ async def agent_chat_stream(payload: AgentChatRequest) -> StreamingResponse:
                             "type": "meta",
                             "provider": pool_tag,
                             "model": active_llm.last_model,
-                            "citation_label": None,
+                            "citation_label": citation_label,
                         })
                     sent_any = True
                     yield _sse_line({"type": "delta", "text": delta})

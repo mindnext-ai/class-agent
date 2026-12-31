@@ -35,6 +35,15 @@ data class BackendAsrResult(
     val model: String,
 )
 
+data class RagDocPayload(
+    val docId: String,
+    val courseName: String,
+    val sourceKind: String,
+    val title: String,
+    val content: String,
+    val citationLabel: String,
+)
+
 data class BackendChatReply(
     val answer: String,
     val citationLabel: String?,
@@ -212,6 +221,54 @@ object ClassAgentApiClient {
         return header + pcmBytes
     }
 
+    suspend fun syncRagDocuments(
+        documents: List<RagDocPayload>,
+        replacePrefix: String? = null,
+        baseUrl: String = DEFAULT_BASE_URL,
+    ): Boolean = withContext(Dispatchers.IO) {
+        if (documents.isEmpty() && replacePrefix.isNullOrBlank()) return@withContext true
+        var conn: HttpURLConnection? = null
+        try {
+            val payload = JSONObject().apply {
+                if (!replacePrefix.isNullOrBlank()) {
+                    put("replace_prefix", replacePrefix)
+                }
+                put(
+                    "documents",
+                    JSONArray().apply {
+                        documents.take(200).forEach { d ->
+                            put(
+                                JSONObject().apply {
+                                    put("doc_id", d.docId)
+                                    put("course_name", d.courseName)
+                                    put("source_kind", d.sourceKind)
+                                    put("title", d.title)
+                                    put("content", d.content.take(4000))
+                                    put("citation_label", d.citationLabel)
+                                },
+                            )
+                        }
+                    },
+                )
+            }
+            conn = (URL("$baseUrl/rag/upsert").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                doOutput = true
+                connectTimeout = 5000
+                readTimeout = 15000
+                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            }
+            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                writer.write(payload.toString())
+            }
+            conn.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn?.disconnect()
+        }
+    }
+
     fun streamChat(
         question: String,
         soul: AgentSoulConfig,
@@ -219,6 +276,8 @@ object ClassAgentApiClient {
         history: List<ChatHistoryItem> = emptyList(),
         studyMode: Boolean = false,
         feynmanMode: Boolean = false,
+        focusedCourseName: String? = null,
+        courseContext: String = "",
         baseUrl: String = DEFAULT_BASE_URL,
     ): Flow<ChatStreamEvent> = flow {
         var conn: HttpURLConnection? = null
@@ -227,6 +286,12 @@ object ClassAgentApiClient {
                 put("question", question)
                 put("study_mode", studyMode)
                 put("feynman_mode", feynmanMode)
+                if (!focusedCourseName.isNullOrBlank()) {
+                    put("focused_course_name", focusedCourseName)
+                }
+                if (courseContext.isNotBlank()) {
+                    put("course_context", courseContext.take(3800))
+                }
                 put(
                     "soul",
                     JSONObject().apply {

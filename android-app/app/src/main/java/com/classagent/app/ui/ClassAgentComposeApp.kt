@@ -1,180 +1,94 @@
 package com.classagent.app.ui
 
-import com.classagent.app.domain.model.ActionLogItem
-import com.classagent.app.domain.model.AgentCardAction
-import com.classagent.app.domain.model.AgentCardKind
-import com.classagent.app.domain.model.AgentSampleData
-import com.classagent.app.domain.model.AgentSoulConfig
-import com.classagent.app.domain.model.AgentSoulEngine
-import com.classagent.app.domain.model.AudioEvidenceRef
-import com.classagent.app.domain.model.AudioTranscriptSegment
-import com.classagent.app.domain.model.ChatEntry
-import com.classagent.app.domain.model.ClassArchiveItem
-import com.classagent.app.domain.model.CourseChapterItem
-import com.classagent.app.domain.model.CourseHub
-import com.classagent.app.domain.model.CourseKnowledgePoint
-import com.classagent.app.domain.model.CourseMindMapNode
-import com.classagent.app.domain.model.CourseNoteItem
-import com.classagent.app.domain.model.CourseTodoItem
-import com.classagent.app.domain.model.KnowledgeMastery
-import com.classagent.app.domain.model.LearningLoopEngine
-import com.classagent.app.domain.model.MemoryItem
-import com.classagent.app.domain.model.MemoryType
-import com.classagent.app.domain.model.QuizExplanation
-import com.classagent.app.domain.model.QuizGradingRow
-import com.classagent.app.domain.model.QuizQuestion
-import com.classagent.app.domain.model.RapportMetrics
-import com.classagent.app.domain.model.ReviewQueueItem
-import com.classagent.app.domain.model.WrongQuestionItem
-import com.classagent.app.domain.model.buildCourseContextSummary
-import com.classagent.app.domain.model.buildRagDocsFromCourses
-import android.app.Activity
 import android.Manifest
-import android.content.Intent
+import android.app.Activity
 import android.content.pm.PackageManager
-import androidx.core.content.ContextCompat
 import android.content.res.Configuration
 import android.provider.Settings
 import android.speech.RecognizerIntent
+import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.compose.runtime.*
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
-import android.app.Activity as AndroidActivity
-import android.view.WindowManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.classagent.app.R
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.asr.OfflineZhAsrEngine
 import com.classagent.app.asr.QuickVoiceRecorder
-import com.classagent.app.agent.decision.AgentBudgetGovernor
-import com.classagent.app.agent.decision.AgentPlanner
-import com.classagent.app.agent.execution.AgentToolRegistry
-import com.classagent.app.agent.perception.AgentEventBus
-import com.classagent.app.agent.perception.SqlitePerceptionStore
-import com.classagent.app.agent.runtime.AgentClockScheduler
-import com.classagent.app.agent.runtime.AgentNotificationDispatcher
-import com.classagent.app.agent.runtime.AgentOnboardingOverlay
-import com.classagent.app.agent.runtime.AgentPrivacyAndUsageSection
-import com.classagent.app.agent.runtime.AgentRecordingPipeline
-import com.classagent.app.agent.runtime.ComposeAgentWorkspaceGateway
-import com.classagent.app.agent.trust.AgentRuntimeCoordinator
-import com.classagent.app.agent.trust.AgentTrustConfig
-import com.classagent.app.agent.trust.AutonomyLevel
-import com.classagent.app.agent.verification.AgentVerifier
 import com.classagent.app.data.AgentLocalStore
-import com.classagent.app.data.BackendHealth
-import com.classagent.app.data.ChatHistoryItem
-import com.classagent.app.data.ChatStreamEvent
 import com.classagent.app.data.ClassAgentApiClient
-import com.classagent.app.data.CourseScheduleItem
 import com.classagent.app.data.IcsScheduleParser
-import com.classagent.app.data.PersistedAgentState
-import com.classagent.app.data.RagDocPayload
-import com.styropyr0.prismal.PrismalBackdrop
-import com.styropyr0.prismal.PrismalGlass
-import com.styropyr0.prismal.PrismalGlassSurface
-import com.styropyr0.prismal.components.LocalPrismalBottomTabHighlightedIndex
-import com.styropyr0.prismal.components.PrismalGlassBottomTab
-import com.styropyr0.prismal.components.PrismalGlassBottomTabs
-import com.styropyr0.prismal.components.PrismalGlassButton
-import com.styropyr0.prismal.components.PrismalGlassMenu
-import com.styropyr0.prismal.components.PrismalGlassMenuDivider
-import com.styropyr0.prismal.components.PrismalGlassMenuItem
-import com.styropyr0.prismal.components.PrismalGlassToggle
-import com.styropyr0.prismal.interactive.PrismalPressRipple
-import com.styropyr0.prismal.components.prismalMenuAnchor
-import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import com.classagent.app.domain.model.ActionLogItem
+import com.classagent.app.domain.model.AgentCardAction
+import com.classagent.app.domain.model.AgentCardKind
+import com.classagent.app.domain.model.AgentSoulEngine
+import com.classagent.app.domain.model.ChatEntry
+import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.CourseMindMapNode
+import com.classagent.app.domain.model.MemoryItem
+import com.classagent.app.domain.model.QuizQuestion
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
-import com.styropyr0.prismal.specular.PrismalSpecular
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun ClassAgentComposeApp(
@@ -188,9 +102,7 @@ fun ClassAgentComposeApp(
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
     val initialState = remember { AgentLocalStore.load(context) }
-    val currentMonthKey = remember {
-        java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
-    }
+    val currentMonthKey = remember { SimpleDateFormat("yyyy-MM", Locale.US).format(Date()) }
     val vm: ClassAgentViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
             @Suppress("UNCHECKED_CAST")
@@ -201,27 +113,16 @@ fun ClassAgentComposeApp(
     val uiState by vm.uiState.collectAsState()
     val trackedState = uiState
 
-    var selectedTab by VmStateProp({ trackedState.selectedTab.let { vm.current.selectedTab } }, { vm.selectTab(it) }) // 0=对话, 1=课程表, 2=课程, 3=资料, 4=动态
-    LaunchedEffect(openTabSignal) {
-        if (openTabRequest in 0..4) {
-            selectedTab = openTabRequest
-        }
-    }
+    var selectedTab by VmStateProp({ trackedState.selectedTab.let { vm.current.selectedTab } }, { vm.selectTab(it) })
     var hideTabBarForModal by VmStateProp({ trackedState.hideTabBarForModal.let { vm.current.hideTabBarForModal } }, { vm.setHideTabBarForModal(it) })
-    LaunchedEffect(selectedTab) {
-        if (selectedTab != 1) hideTabBarForModal = false
-    }
-    val systemDark = isSystemInDarkTheme()
     var darkThemeOverride by VmStateProp({ trackedState.darkThemeOverride.let { vm.current.darkThemeOverride } }, { vm.setDarkThemeOverride(it) })
-    val darkTheme = darkThemeOverride ?: systemDark
     var chromaticEnabled by VmStateProp({ trackedState.chromaticEnabled.let { vm.current.chromaticEnabled } }, { vm.setChromaticEnabled(it) })
     var enableClassReminder by VmStateProp({ trackedState.enableClassReminder.let { vm.current.enableClassReminder } }, { vm.setEnableClassReminder(it) })
     var enableDailyBrief by VmStateProp({ trackedState.enableDailyBrief.let { vm.current.enableDailyBrief } }, { vm.setEnableDailyBrief(it) })
     var enableHomeworkPrompt by VmStateProp({ trackedState.enableHomeworkPrompt.let { vm.current.enableHomeworkPrompt } }, { vm.setEnableHomeworkPrompt(it) })
-
     var isRecording by VmStateProp({ trackedState.isRecording.let { vm.current.isRecording } }, { vm.setRecording(it) })
     var agentAvatarState by VmStateProp({ trackedState.agentAvatarState.let { vm.current.agentAvatarState } }, { vm.setAgentAvatarState(it) })
-    var recordingSeconds by VmStateProp({ trackedState.recordingSeconds.let { vm.current.recordingSeconds } }, { vm.setRecordingSeconds(it) })
+    val recordingSeconds = trackedState.recordingSeconds
     var showLiveSheet by VmStateProp({ trackedState.showLiveSheet.let { vm.current.showLiveSheet } }, { vm.setShowLiveSheet(it) })
     var consentAccepted by VmStateProp({ trackedState.consentAccepted.let { vm.current.consentAccepted } }, { vm.setConsentAccepted(it) })
     var showConsentDialog by VmStateProp({ trackedState.showConsentDialog.let { vm.current.showConsentDialog } }, { vm.setShowConsentDialog(it) })
@@ -236,164 +137,57 @@ fun ClassAgentComposeApp(
     var isMuted by VmStateProp({ trackedState.isMuted.let { vm.current.isMuted } }, { vm.setMuted(it) })
     var inputText by VmStateProp({ trackedState.inputText.let { vm.current.inputText } }, { vm.setInputText(it) })
     var topToastMessage by VmStateProp({ trackedState.topToastMessage.let { vm.current.topToastMessage } }, { vm.showToast(it) })
-    LaunchedEffect(topToastMessage) {
-        if (topToastMessage != null) {
-            kotlinx.coroutines.delay(1700L)
-            topToastMessage = null
-        }
-    }
-
-    val courses = remember { mutableStateListOf<CourseScheduleItem>().apply { addAll(initialState.courses) } }
-    val courseHubs = remember { mutableStateListOf<CourseHub>().apply { addAll(initialState.courseHubs) } }
     var selectedCourseHubId by VmStateProp({ trackedState.selectedCourseHubId.let { vm.current.selectedCourseHubId } }, { vm.setSelectedCourseHubId(it) })
     var saveToCourseEntry by VmStateProp({ trackedState.saveToCourseEntry.let { vm.current.saveToCourseEntry } }, { vm.setSaveToCourseEntry(it) })
-    var saveTargetKind by VmStateProp({ trackedState.saveTargetKind.let { vm.current.saveTargetKind } }, { vm.setSaveTargetKind(it) }) // "note" | "kp" | "todo"
-    val quickVoiceRecorder = remember { QuickVoiceRecorder(context) }
+    var saveTargetKind by VmStateProp({ trackedState.saveTargetKind.let { vm.current.saveTargetKind } }, { vm.setSaveTargetKind(it) })
     var isQuickVoiceRecording by VmStateProp({ trackedState.isQuickVoiceRecording.let { vm.current.isQuickVoiceRecording } }, { vm.setQuickVoiceRecording(it) })
-    val micPermLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (granted) {
-            topToastMessage = "已授予麦克风权限，可长按输入框语音提问"
-        } else {
-            topToastMessage = "需要麦克风权限才能使用语音提问"
-        }
-    }
-    val wrongQuestions = remember { mutableStateListOf<WrongQuestionItem>().apply { addAll(initialState.wrongQuestions) } }
-    val feed = remember {
-        mutableStateListOf<ChatEntry>().apply {
-            addAll(AgentSampleData.initialFeed())
-            if (initialState.courses.isNotEmpty()) {
-                val briefIdx = indexOfFirst { it is ChatEntry.ProactiveCard && it.kind == AgentCardKind.DAILY_BRIEF }
-                if (briefIdx >= 0) set(briefIdx, IcsScheduleParser.buildDynamicBriefCard(initialState.courses))
-            }
-        }
-    }
-    val archives = remember { mutableStateListOf<ClassArchiveItem>().apply { addAll(initialState.archives) } }
-    val actionLogs = remember { mutableStateListOf<ActionLogItem>().apply { addAll(initialState.actionLogs) } }
-    val reviewQueue = remember { mutableStateListOf<ReviewQueueItem>().apply { addAll(initialState.reviewQueue) } }
-    val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(initialState.memories) } }
     var soul by VmStateProp({ trackedState.soul.let { vm.current.soul } }, { vm.setSoul(it) })
     var studyModeEnabled by VmStateProp({ trackedState.studyModeEnabled.let { vm.current.studyModeEnabled } }, { vm.setStudyModeEnabled(it) })
     var feynmanModeEnabled by VmStateProp({ trackedState.feynmanModeEnabled.let { vm.current.feynmanModeEnabled } }, { vm.setFeynmanModeEnabled(it) })
     var autonomyLevel by VmStateProp({ trackedState.autonomyLevel.let { vm.current.autonomyLevel } }, { vm.setAutonomyLevel(it) })
     var agentPaused by VmStateProp({ trackedState.agentPaused.let { vm.current.agentPaused } }, { vm.setAgentPaused(it) })
     var onboardingCompleted by VmStateProp({ trackedState.onboardingCompleted.let { vm.current.onboardingCompleted } }, { if (it) vm.completeOnboarding() })
-    var monthlyCloudCalls by VmStateProp({ trackedState.monthlyCloudCalls.let { vm.current.monthlyCloudCalls } }, { vm.incrementMonthlyCloudCalls() })
-    val agentPerceptionStore = remember { SqlitePerceptionStore(context) }
-    val agentEventBus = remember { AgentEventBus(agentPerceptionStore) }
-    val agentBudget = remember { AgentBudgetGovernor() }
-    val agentGateway = remember {
-        ComposeAgentWorkspaceGateway(
-            courseHubs = courseHubs,
-            reviewQueue = reviewQueue,
-            feed = feed,
-            onNotify = { title, body, reason ->
-                topToastMessage = "$title · $body"
-                AgentNotificationDispatcher.postProactiveNotification(
-                    context = context,
-                    title = title,
-                    body = body,
-                    reason = reason,
-                    paused = agentPaused,
-                )
-            },
-        )
-    }
-    val agentRegistry = remember { AgentToolRegistry(agentGateway) }
-    val agentPlanner = remember { AgentPlanner(agentRegistry, agentBudget) }
-    val agentVerifier = remember { AgentVerifier(agentRegistry, agentBudget) }
-    val agentCoordinator = remember {
-        AgentRuntimeCoordinator(
-            eventBus = agentEventBus,
-            registry = agentRegistry,
-            budget = agentBudget,
-            planner = agentPlanner,
-            verifier = agentVerifier,
-            initialTrust = AgentTrustConfig(autonomyLevel, agentPaused),
-        )
-    }
-    val recordingPipeline = remember {
-        AgentRecordingPipeline(
-            coordinator = agentCoordinator,
-            onLogAction = { item -> actionLogs.add(0, item) },
-            onNotify = { title, body, reason ->
-                topToastMessage = "$title · $body"
-                AgentNotificationDispatcher.postProactiveNotification(
-                    context = context,
-                    title = title,
-                    body = body,
-                    reason = reason,
-                    paused = agentPaused,
-                )
-            },
-        )
-    }
-    LaunchedEffect(autonomyLevel, agentPaused) {
-        agentCoordinator.updateTrustConfig(AgentTrustConfig(autonomyLevel, agentPaused))
-        AgentNotificationDispatcher.syncPausedState(context, agentPaused)
-    }
-    LaunchedEffect(courseHubs.toList()) {
-        AgentClockScheduler.rescheduleAll(context, courseHubs.toList())
-    }
-    DisposableEffect(context) {
-        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: android.net.Network) {
-                scope.launch {
-                    val count = recordingPipeline.replayOfflineActions(isOnline = true)
-                    if (count > 0) {
-                        topToastMessage = "网络已恢复，已自动补执行 $count 项排队动作"
-                    }
-                }
-            }
-        }
-        runCatching { cm?.registerDefaultNetworkCallback(callback) }
-        onDispose {
-            runCatching { cm?.unregisterNetworkCallback(callback) }
-        }
-    }
+    val monthlyCloudCalls = trackedState.monthlyCloudCalls
     var backendBaseUrl by VmStateProp({ trackedState.backendBaseUrl.let { vm.current.backendBaseUrl } }, { vm.updateBackendBaseUrl(it) })
     var selectedArchiveDetail by VmStateProp({ trackedState.selectedArchiveDetail.let { vm.current.selectedArchiveDetail } }, { vm.setSelectedArchiveDetail(it) })
     var activeAudioEvidence by VmStateProp({ trackedState.activeAudioEvidence.let { vm.current.activeAudioEvidence } }, { vm.setActiveAudioEvidence(it) })
     var backendHealth by VmStateProp({ trackedState.backendHealth.let { vm.current.backendHealth } }, { vm.setBackendHealth(it) })
-    var acceptedCount by VmStateProp({ trackedState.acceptedCount.let { vm.current.acceptedCount } }, { vm.incrementAccepted() })
-    var undoneCount by VmStateProp({ trackedState.undoneCount.let { vm.current.undoneCount } }, { vm.incrementUndone() })
-    var dismissedCount by VmStateProp({ trackedState.dismissedCount.let { vm.current.dismissedCount } }, { vm.incrementDismissed() })
-    val rapport = AgentSoulEngine.computeRapport(memories, acceptedCount, undoneCount, dismissedCount)
-    val liveMarkers = remember { mutableStateListOf<String>() }
-    val listState = rememberLazyListState()
-    var isAiStreaming by VmStateProp({ trackedState.isAiStreaming.let { vm.current.isAiStreaming } }, { vm.setAiStreaming(it) })
+    val acceptedCount = trackedState.acceptedCount
+    val undoneCount = trackedState.undoneCount
+    val dismissedCount = trackedState.dismissedCount
+    val isAiStreaming = trackedState.isAiStreaming
     var userScrolledUp by VmStateProp({ trackedState.userScrolledUp.let { vm.current.userScrolledUp } }, { vm.setUserScrolledUp(it) })
+
+    LaunchedEffect(openTabSignal) { if (openTabRequest in 0..4) selectedTab = openTabRequest }
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = darkThemeOverride ?: systemDark
+    val bundle = rememberClassAgentRuntimeBundle(context, initialState, vm) { topToastMessage = it }
+    val listState = rememberLazyListState()
+    val quickVoiceRecorder = remember { QuickVoiceRecorder(context) }
+    val rapport = AgentSoulEngine.computeRapport(bundle.memories, acceptedCount, undoneCount, dismissedCount)
+
+    ClassAgentSideEffects(context, scope, bundle, vm, uiState, currentMonthKey, listState)
+
     val canScrollForward by remember { derivedStateOf { listState.canScrollForward } }
     val showScrollToBottom by remember {
         derivedStateOf {
-            if (selectedTab != 0 || feed.isEmpty()) return@derivedStateOf false
+            if (selectedTab != 0 || bundle.feed.isEmpty()) return@derivedStateOf false
             if (userScrolledUp) return@derivedStateOf canScrollForward
             if (isAiStreaming) return@derivedStateOf false
             canScrollForward
         }
     }
-
-    LaunchedEffect(canScrollForward) {
-        if (!canScrollForward) {
-            userScrolledUp = false
-        }
-    }
-
+    LaunchedEffect(canScrollForward) { if (!canScrollForward) userScrolledUp = false }
     val chatNestedScroll = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > 4f) {
-                    userScrolledUp = true
-                }
+                if (source == NestedScrollSource.UserInput && available.y > 4f) userScrolledUp = true
                 return Offset.Zero
             }
         }
     }
-
     suspend fun scrollToAbsoluteBottom() {
-        val lastIdx = feed.lastIndex
+        val lastIdx = bundle.feed.lastIndex
         if (lastIdx < 0) return
         listState.animateScrollToItem(lastIdx)
         repeat(45) {
@@ -401,14 +195,11 @@ fun ClassAgentComposeApp(
             if (userScrolledUp) return
             val info = listState.layoutInfo
             val lastVisible = info.visibleItemsInfo.lastOrNull() ?: return
-            val viewportBottom = info.viewportEndOffset - info.afterContentPadding
-            val remaining = (lastVisible.offset + lastVisible.size) - viewportBottom
+            val remaining = (lastVisible.offset + lastVisible.size) - (info.viewportEndOffset - info.afterContentPadding)
             if (remaining <= 1) return
-            val step = (remaining * 0.28f).coerceIn(2f, remaining.toFloat())
-            listState.scrollBy(step)
+            listState.scrollBy((remaining * 0.28f).coerceIn(2f, remaining.toFloat()))
         }
     }
-
     LaunchedEffect(isAiStreaming, userScrolledUp) {
         if (!isAiStreaming || userScrolledUp) return@LaunchedEffect
         while (isActive && isAiStreaming && !userScrolledUp) {
@@ -421,180 +212,63 @@ fun ClassAgentComposeApp(
             if (lastVisible.index < lastIdx) {
                 runCatching { listState.scrollBy(72f) }
             } else {
-                val viewportBottom = info.viewportEndOffset - info.afterContentPadding
-                val remaining = (lastVisible.offset + lastVisible.size) - viewportBottom
-                if (remaining > 1) {
-                    val step = (remaining * 0.24f).coerceIn(1.5f, remaining.toFloat())
-                    runCatching { listState.scrollBy(step) }
-                }
+                val remaining = (lastVisible.offset + lastVisible.size) - (info.viewportEndOffset - info.afterContentPadding)
+                if (remaining > 1) runCatching { listState.scrollBy((remaining * 0.24f).coerceIn(1.5f, remaining.toFloat())) }
             }
         }
     }
 
-    val imagePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent(),
-    ) { uri ->
+    val micPermLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        topToastMessage = if (granted) "已授予麦克风权限，可长按输入框语音提问" else "需要麦克风权限才能使用语音提问"
+    }
+    val imagePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             val name = AttachmentAndExportHelpers.queryDisplayName(context, uri, "已选图片")
             pendingAttachment = PendingAttachment(label = name, isImage = true)
             Toast.makeText(context, "已添加图片：$name", Toast.LENGTH_SHORT).show()
         }
     }
-
-    val cameraLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.TakePicturePreview(),
-    ) { bitmap ->
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             pendingAttachment = PendingAttachment(label = "相机拍照.jpg", isImage = true, previewBitmap = bitmap)
             Toast.makeText(context, "已拍摄照片，输入问题后发送", Toast.LENGTH_SHORT).show()
         }
     }
-
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+    val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val name = AttachmentAndExportHelpers.queryDisplayName(context, uri, "已选文件")
             pendingAttachment = PendingAttachment(label = name, isImage = false)
             Toast.makeText(context, "已添加文件：$name", Toast.LENGTH_SHORT).show()
         }
     }
-
-    val voiceQueryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-            if (!spoken.isNullOrBlank()) {
-                inputText = if (inputText.isBlank()) spoken else "$inputText $spoken"
-            }
-        }
-    }
-
-    val icsPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument(),
-    ) { uri ->
+    val icsPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
                 context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
             }.onSuccess { raw ->
                 val parsed = IcsScheduleParser.parse(raw)
                 if (parsed.isNotEmpty()) {
-                    courses.clear()
-                    courses.addAll(parsed)
-                    val briefIdx = feed.indexOfFirst { it is ChatEntry.ProactiveCard && it.kind == AgentCardKind.DAILY_BRIEF }
+                    bundle.courses.clear()
+                    bundle.courses.addAll(parsed)
+                    val briefIdx = bundle.feed.indexOfFirst { it is ChatEntry.ProactiveCard && it.kind == AgentCardKind.DAILY_BRIEF }
                     val newBrief = IcsScheduleParser.buildDynamicBriefCard(parsed)
-                    if (briefIdx >= 0) feed[briefIdx] = newBrief else feed.add(0, newBrief)
-                    actionLogs.add(0, ActionLogItem("ics-${System.currentTimeMillis()}", "导入课程表（.ics）", "共同步 ${parsed.size} 节课程"))
+                    if (briefIdx >= 0) bundle.feed[briefIdx] = newBrief else bundle.feed.add(0, newBrief)
+                    bundle.actionLogs.add(0, ActionLogItem("ics-${System.currentTimeMillis()}", "导入课程表（.ics）", "共同步 ${parsed.size} 节课程"))
                     Toast.makeText(context, "已导入 ${parsed.size} 节课程，今日简报已更新", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "未在文件中识别到课程事件（VEVENT）", Toast.LENGTH_SHORT).show()
                 }
-            }.onFailure {
-                Toast.makeText(context, "读取 .ics 文件失败", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
-
-    // Auto-persist core Agent state whenever Soul, Memories, Archives, Courses, WrongQuestions, Logs, Study Mode, or Rapport change
-    LaunchedEffect(
-        soul,
-        memories.toList(),
-        archives.toList(),
-        courses.toList(),
-        courseHubs.toList(),
-        wrongQuestions.toList(),
-        actionLogs.toList(),
-        reviewQueue.toList(),
-        acceptedCount,
-        undoneCount,
-        dismissedCount,
-        studyModeEnabled,
-        backendBaseUrl,
-        autonomyLevel,
-        agentPaused,
-        onboardingCompleted,
-        monthlyCloudCalls,
-    ) {
-        AgentLocalStore.save(
-            context,
-            PersistedAgentState(
-                soul = soul,
-                memories = memories.toList(),
-                archives = archives.toList(),
-                actionLogs = actionLogs.toList(),
-                acceptedCount = acceptedCount,
-                undoneCount = undoneCount,
-                dismissedCount = dismissedCount,
-                studyModeEnabled = studyModeEnabled,
-                backendBaseUrl = backendBaseUrl,
-                courses = courses.toList(),
-                wrongQuestions = wrongQuestions.toList(),
-                courseHubs = courseHubs.toList(),
-                reviewQueue = reviewQueue.toList(),
-                autonomyLevelKey = autonomyLevel.key,
-                agentPaused = agentPaused,
-                onboardingCompleted = onboardingCompleted,
-                monthlyCloudCalls = monthlyCloudCalls,
-                cloudCallsMonthKey = currentMonthKey,
-            ),
-        )
-    }
-
-    LaunchedEffect(backendBaseUrl) {
-        backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl)
-    }
-
-    // Auto-sync course hubs (chapters, todos, knowledge points, notes, mind map) to Hybrid RAG index
-    LaunchedEffect(courseHubs.toList(), backendBaseUrl) {
-        val docs = buildRagDocsFromCourses(courseHubs.toList())
-        ClassAgentApiClient.syncRagDocuments(
-            documents = docs,
-            replacePrefix = "hub:",
-            baseUrl = backendBaseUrl,
-        )
-    }
-
-    // Live timer while recording
-    LaunchedEffect(isRecording) {
-        if (isRecording) {
-            recordingSeconds = 0
-            while (isRecording) {
-                delay(1000)
-                recordingSeconds += 1
-            }
-        }
-    }
-
-    // Direct native Kotlin event stream from RecordingForegroundService (notification & headset buttons)
-    LaunchedEffect(Unit) {
-        RecordingMarkerBus.events.collect { event ->
-            val label = if (event.signalType == "confused") "没听懂" else "重要"
-            val src = if (event.source == "headset") "耳机" else "通知栏"
-            val stamp = formatDuration(recordingSeconds)
-            liveMarkers.add(0, "[$stamp] $label · $src")
-            feed.add(
-                ChatEntry.AgentText(
-                    id = "mk-${System.currentTimeMillis()}",
-                    text = "已帮你打点「$label」（来源：$src）",
-                    timeLabel = "刚刚",
-                    citationLabel = stamp,
-                ),
-            )
-            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+            }.onFailure { Toast.makeText(context, "读取 .ics 文件失败", Toast.LENGTH_SHORT).show() }
         }
     }
 
     val tokens = remember(darkTheme) { if (darkTheme) DarkDesignTokens else LightDesignTokens }
     val reduceMotion = remember(context) {
-        runCatching {
-            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-        }.getOrDefault(false)
+        runCatching { Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
     }
     val backdrop = rememberPrismalGlassLayer()
     val contentBackdrop = rememberPrismalGlassLayer()
     val backdropPainter = remember(darkTheme) { AmbientBackdropPainter(darkTheme) }
-    val bgColor = tokens.background
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val imeBottomRaw = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
@@ -605,620 +279,56 @@ fun ClassAgentComposeApp(
         label = "imeLinearLift",
     )
     LaunchedEffect(imeVisible) {
-        if (imeVisible && selectedTab == 0 && feed.isNotEmpty()) {
-            listState.animateScrollToItem(feed.lastIndex)
-        }
+        if (imeVisible && selectedTab == 0 && bundle.feed.isNotEmpty()) listState.animateScrollToItem(bundle.feed.lastIndex)
     }
-    // Calm cool-slate palette backed by WCAG-verified DesignColorTokens
+
     val inkColor = tokens.textPrimary
     val subInkColor = tokens.textSecondary
     val accentColor = tokens.accent
     val chromatic = if (chromaticEnabled) 0.25f else 0f
 
     fun startRecordingFlow() {
-        if (!consentAccepted) {
-            showConsentDialog = true
-        } else {
-            onRequestStartRecording(
-                {
-                    isRecording = true
-                    liveMarkers.clear()
-                },
-                { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
-            )
-        }
-    }
-
-    fun undoActionLog(logId: String) {
-        val i = actionLogs.indexOfFirst { it.id == logId }
-        if (i < 0) return
-        val log = actionLogs[i]
-        if (log.undone) return
-        var rollbackNote = ""
-        when (log.actionType) {
-            "add_todo" -> {
-                val targetId = log.targetItemId
-                if (!targetId.isNullOrBlank()) {
-                    val cIdx = courseHubs.indexOfFirst { it.id == log.targetCourseId }
-                        .takeIf { it >= 0 }
-                        ?: courseHubs.indexOfFirst { hub -> hub.todos.any { it.id == targetId } }
-                    if (cIdx >= 0) {
-                        val hub = courseHubs[cIdx]
-                        val nextTodos = hub.todos.filterNot { it.id == targetId }
-                        if (nextTodos.size != hub.todos.size) {
-                            courseHubs[cIdx] = hub.copy(todos = nextTodos)
-                            rollbackNote = "，已移除《${hub.name}》对应待办"
-                        }
-                    }
-                }
-            }
-            "add_schedule" -> {
-                val targetId = log.targetItemId
-                if (!targetId.isNullOrBlank()) {
-                    val removed = courseHubs.removeAll { it.id == targetId }
-                    if (removed) rollbackNote = "，已移除自动添加的课程"
-                }
-            }
-            "enqueue_review" -> {
-                val targetId = log.targetItemId
-                if (!targetId.isNullOrBlank()) {
-                    val removed = reviewQueue.removeAll { it.id == targetId }
-                    if (removed) rollbackNote = "，已移出遗忘曲线队列"
-                }
-            }
-            "generate_quiz" -> {
-                val targetId = log.targetItemId
-                if (!targetId.isNullOrBlank()) {
-                    val removed = feed.removeAll { it.id == targetId }
-                    if (removed) rollbackNote = "，已撤回课后巩固题卡片"
-                }
-            }
-            "add_note" -> {
-                val targetId = log.targetItemId
-                if (!targetId.isNullOrBlank()) {
-                    val cIdx = courseHubs.indexOfFirst { hub -> hub.notes.any { it.id == targetId } }
-                    if (cIdx >= 0) {
-                        val hub = courseHubs[cIdx]
-                        val nextNotes = hub.notes.filterNot { it.id == targetId }
-                        if (nextNotes.size != hub.notes.size) {
-                            courseHubs[cIdx] = hub.copy(notes = nextNotes)
-                            rollbackNote = "，已移除《${hub.name}》对应笔记"
-                        }
-                    }
-                }
-            }
-        }
-        actionLogs[i] = log.copy(undone = true)
-        undoneCount += 1
-        topToastMessage = "已撤销「${log.title}」$rollbackNote"
-    }
-
-    fun openAudioEvidence(archiveId: String?, timestampSec: Int, fallbackCourseName: String? = null) {
-        val target = archives.firstOrNull { it.id == archiveId }
-            ?: fallbackCourseName?.let { name -> archives.firstOrNull { it.courseName.contains(name) || name.contains(it.courseName) } }
-            ?: archives.firstOrNull()
-        if (target != null) {
-            activeAudioEvidence = target to timestampSec.coerceIn(0, target.durationSeconds.coerceAtLeast(1))
-        } else {
-            topToastMessage = "暂无可回听的课堂录音档案"
-        }
-    }
-
-    fun stopRecordingFlow() {
-        val elapsed = formatDuration(recordingSeconds)
-        val count = liveMarkers.size
-        val now = java.util.Calendar.getInstance()
-        val dateLabel = "${now.get(java.util.Calendar.MONTH) + 1}月${now.get(java.util.Calendar.DAY_OF_MONTH)}日"
-        val focusedHub = courseHubs.firstOrNull { it.id == selectedCourseHubId } ?: courseHubs.firstOrNull()
-        val activeCourseName = focusedHub?.name ?: "数据结构"
-        val archiveId = "rec-${System.currentTimeMillis()}"
-        val topicLabel = "现场录音 · $count 个标记（含课后小测）"
-        val sampleSegs = listOf(
-            AudioTranscriptSegment(0, "课堂开场", "本节《$activeCourseName》现场录音已开始，共捕获 $count 个重点标记。"),
-            AudioTranscriptSegment((recordingSeconds / 2).coerceAtLeast(1), "核心片段", "老师重点强调了本节核心推导步骤与易错边界条件。"),
+        if (!consentAccepted) showConsentDialog = true
+        else onRequestStartRecording(
+            { isRecording = true; bundle.liveMarkers.clear() },
+            { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
         )
-        onStopRecording()
+    }
+    fun undoActionLog(logId: String) {
+        executeUndoActionLog(logId, bundle.actionLogs, bundle.courseHubs, bundle.reviewQueue, bundle.feed)?.let {
+            vm.incrementUndone()
+            topToastMessage = it
+        }
+    }
+    fun openAudioEvidence(archiveId: String?, timestampSec: Int, fallbackCourseName: String? = null) {
+        val target = bundle.archives.firstOrNull { it.id == archiveId }
+            ?: fallbackCourseName?.let { name -> bundle.archives.firstOrNull { it.courseName.contains(name) || name.contains(it.courseName) } }
+            ?: bundle.archives.firstOrNull()
+        if (target != null) activeAudioEvidence = target to timestampSec.coerceIn(0, target.durationSeconds.coerceAtLeast(1))
+        else topToastMessage = "暂无可回听的课堂录音档案"
+    }
+    fun stopRecordingFlow() {
+        finishRecordingLocally(recordingSeconds, bundle.liveMarkers, bundle.courseHubs, selectedCourseHubId, bundle.archives, bundle.feed, bundle.actionLogs, onStopRecording)
         isRecording = false
         showLiveSheet = false
-        archives.add(
-            0,
-            ClassArchiveItem(
-                id = archiveId,
-                courseName = activeCourseName,
-                topic = topicLabel,
-                dateLabel = dateLabel,
-                durationLabel = elapsed,
-                markerCount = count,
-                hasPendingTodo = count > 0,
-                durationSeconds = recordingSeconds.coerceAtLeast(60),
-                transcriptSegments = sampleSegs,
-            ),
-        )
-        val quizId = "post-quiz-${System.currentTimeMillis()}"
-        feed.add(
-            ChatEntry.ProactiveCard(
-                id = "sum-${System.currentTimeMillis()}",
-                kind = AgentCardKind.CLASS_SUMMARY,
-                badge = "刚刚结束 · $elapsed",
-                title = "《$activeCourseName》录音已存档，并自动生成 3 道课后巩固题",
-                body = "共捕获 $count 个手动/快捷标记。完成下方 3 题检测，答错的知识点将自动按 1天 / 3天 / 7天 排入遗忘曲线复习队列。",
-                timeHint = "课后闭环已触发",
-                actions = listOf(
-                    AgentCardAction("open_archives", "查看课程资料", isPrimary = true),
-                    AgentCardAction("dismiss", "知道了"),
-                ),
-            ),
-        )
-        feed.add(
-            ChatEntry.QuizCard(
-                id = quizId,
-                title = "《$activeCourseName》课后 3 题巩固",
-                subtitle = "答错的知识点将按 1天 → 3天 → 7天 自动排入遗忘曲线",
-                questions = LearningLoopEngine.buildPostClassQuizQuestions(activeCourseName, topicLabel),
-            ),
-        )
-        actionLogs.add(
-            0,
-            ActionLogItem(
-                id = "log-quiz-${System.currentTimeMillis()}",
-                title = "自动生成课后 3 道巩固题",
-                detail = "《$activeCourseName》· 答错自动排入 1/3/7 天遗忘曲线",
-                actionType = "generate_quiz",
-                targetCourseId = focusedHub?.id,
-                targetItemId = quizId,
-                timestampLabel = "刚刚",
-            ),
-        )
         topToastMessage = "已结束录音并自动生成 3 道课后巩固题"
-        scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+        scope.launch { listState.animateScrollToItem(bundle.feed.lastIndex) }
     }
-
-    // Collect saved 16kHz PCM recordings: prefer on-device offline ASR when bundled, else cloud backend ASR.
-    // Routes BOTH success AND transcription failures into the real 5-layer AgentRecordingPipeline.
     LaunchedEffect(Unit) {
         RecordingMarkerBus.audioFiles.collect { saved ->
-            val focusedHub = courseHubs.firstOrNull { it.id == selectedCourseHubId } ?: courseHubs.firstOrNull()
-            val cId = focusedHub?.id ?: "general"
-            val cName = focusedHub?.name ?: "课堂记录"
-            val nowCal = java.util.Calendar.getInstance()
-            val hourNow = nowCal.get(java.util.Calendar.HOUR_OF_DAY)
-            val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-            val isOnlineNow = cm?.activeNetwork != null
-            val estDurationSec = (saved.byteCount / 32000f).coerceAtLeast(1f)
-
-            if (OfflineZhAsrEngine.isModelBundled(context)) {
-                val res = runCatching {
-                    OfflineZhAsrEngine.transcribePcmFile(context, saved.pcmFile)
-                }
-                val okRes = res.getOrNull()
-                if (okRes != null && okRes.text.isNotBlank()) {
-                    val rtfStr = "%.3f".format(okRes.rtf)
-                    feed.add(
-                        ChatEntry.AgentText(
-                            id = "asr-${System.currentTimeMillis()}",
-                            text = "**端侧离线转写完成**（${"%.1f".format(okRes.durationSec)}s · 耗时 ${okRes.elapsedMs}ms · RTF $rtfStr）\n\n${okRes.text}",
-                            timeLabel = "离线本地",
-                        ),
-                    )
-                    recordingPipeline.onRecordingCompleted(
-                        courseId = cId,
-                        courseName = cName,
-                        topic = "随堂录音",
-                        transcript = okRes.text,
-                        durationSec = okRes.durationSec,
-                        isOnline = isOnlineNow,
-                        hourOfDay = hourNow,
-                    )
-                    listState.animateScrollToItem(feed.lastIndex)
-                    scope.launch {
-                        ClassAgentApiClient.syncRagDocuments(
-                            documents = listOf(
-                                RagDocPayload(
-                                    docId = "transcript:${System.currentTimeMillis()}",
-                                    courseName = cName,
-                                    sourceKind = "transcript",
-                                    title = "课堂语音转写",
-                                    content = okRes.text,
-                                    citationLabel = "课堂录音转写",
-                                ),
-                            ),
-                            baseUrl = backendBaseUrl,
-                        )
-                    }
-                } else {
-                    recordingPipeline.onRecordingCompleted(
-                        courseId = cId,
-                        courseName = cName,
-                        topic = "随堂录音",
-                        transcript = null,
-                        durationSec = estDurationSec,
-                        errorReason = res.exceptionOrNull()?.message ?: "端侧离线转写结果为空",
-                        isOnline = isOnlineNow,
-                        hourOfDay = hourNow,
-                    )
-                }
-            } else {
-                val res = runCatching {
-                    ClassAgentApiClient.transcribeOfflineAudio(
-                        pcmFile = saved.pcmFile,
-                        baseUrl = backendBaseUrl,
-                    )
-                }
-                val okRes = res.getOrNull()
-                if (okRes != null && okRes.text.isNotBlank()) {
-                    val rtfStr = "%.3f".format(okRes.rtf)
-                    feed.add(
-                        ChatEntry.AgentText(
-                            id = "asr-cloud-${System.currentTimeMillis()}",
-                            text = "**云端转写完成**（${"%.1f".format(okRes.durationSec)}s · 耗时 ${okRes.elapsedMs}ms · RTF $rtfStr）\n\n${okRes.text}",
-                            timeLabel = "云端 ASR",
-                        ),
-                    )
-                    recordingPipeline.onRecordingCompleted(
-                        courseId = cId,
-                        courseName = cName,
-                        topic = "随堂录音",
-                        transcript = okRes.text,
-                        durationSec = okRes.durationSec,
-                        isOnline = isOnlineNow,
-                        hourOfDay = hourNow,
-                    )
-                    listState.animateScrollToItem(feed.lastIndex)
-                    scope.launch {
-                        ClassAgentApiClient.syncRagDocuments(
-                            documents = listOf(
-                                RagDocPayload(
-                                    docId = "transcript:${System.currentTimeMillis()}",
-                                    courseName = cName,
-                                    sourceKind = "transcript",
-                                    title = "课堂语音转写",
-                                    content = okRes.text,
-                                    citationLabel = "课堂录音转写",
-                                ),
-                            ),
-                            baseUrl = backendBaseUrl,
-                        )
-                    }
-                } else {
-                    recordingPipeline.onRecordingCompleted(
-                        courseId = cId,
-                        courseName = cName,
-                        topic = "随堂录音",
-                        transcript = null,
-                        durationSec = estDurationSec,
-                        errorReason = res.exceptionOrNull()?.message ?: if (!isOnlineNow) "当前离线，云端转写不可达" else "云端转写返回为空",
-                        isOnline = isOnlineNow,
-                        hourOfDay = hourNow,
-                    )
-                }
-            }
+            processSavedRecordingAudio(context, scope, saved, bundle.courseHubs, selectedCourseHubId, backendBaseUrl, bundle.feed, listState, bundle.recordingPipeline)
         }
     }
-
     fun sendUserMessage(overrideText: String? = null) {
         val attached = if (overrideText == null) pendingAttachment else null
         val rawQ = (overrideText ?: inputText).trim()
         if (rawQ.isEmpty() && attached == null) return
-        val q = if (rawQ.isEmpty() && attached != null) "请帮我分析这份${if (attached.isImage) "图片" else "文件"}：${attached.label}" else rawQ
-        if (overrideText == null) {
-            inputText = ""
-            pendingAttachment = null
-        }
-
-        // Capture multi-turn conversation history BEFORE appending the new turn
-        // Include FULL quiz questions, options, user answers, and wrong explanations so the Agent can explain accurately!
-        val historyTurns = feed.mapNotNull { entry ->
-            when (entry) {
-                is ChatEntry.UserMessage -> ChatHistoryItem("user", entry.text)
-                is ChatEntry.AgentText -> entry.text.removeSuffix("▍").takeIf { it.isNotBlank() }?.let { ChatHistoryItem("assistant", it) }
-                is ChatEntry.QuizCard -> {
-                    val detail = buildString {
-                        appendLine("已生成互动小测《${entry.title}》：")
-                        entry.questions.forEach { qq ->
-                            appendLine("${qq.index}. ${qq.prompt}")
-                            val opts = qq.options.joinToString(" | ") { "${it.key}.${it.label}" }
-                            appendLine("选项：$opts")
-                            appendLine("正确答案：${qq.correctKey}；解析：${qq.explanation}")
-                            entry.selectedAnswers[qq.id]?.let { appendLine("用户选择：$it") }
-                        }
-                        if (entry.openAnswer.isNotBlank()) {
-                            appendLine("用户思路解释（${entry.openPrompt ?: "开放作答"}）：${entry.openAnswer}")
-                        }
-                    }.trim()
-                    ChatHistoryItem("assistant", detail)
-                }
-                is ChatEntry.QuizResultCard -> {
-                    val detail = buildString {
-                        appendLine("已批改《${entry.title}》：得分 ${entry.correctCount}/${entry.totalCount}")
-                        entry.rows.forEach { r ->
-                            appendLine("第${r.index}题：用户选 ${r.userKey}，正确 ${r.correctKey}（${if (r.isCorrect) "正确" else "错误"}）")
-                        }
-                        if (entry.wrongExplanations.isNotEmpty()) {
-                            appendLine("错题详情：")
-                            entry.wrongExplanations.forEach { ex ->
-                                appendLine("第${ex.index}题 ${ex.prompt} -> 正确 ${ex.correctKey}.${ex.correctLabel}（用户选 ${ex.userKey}）；解析：${ex.detail}")
-                            }
-                        }
-                    }.trim()
-                    ChatHistoryItem("assistant", detail)
-                }
-                else -> null
-            }
-        }.takeLast(12)
-
-        feed.add(
-            ChatEntry.UserMessage(
-                id = "u-${System.currentTimeMillis()}",
-                text = q,
-                timeLabel = "现在",
-                attachmentLabel = attached?.label,
-            ),
-        )
-
-        // Creative Widget 1: Weekly Learning Report card
-        if (CreativeIntentHelpers.wantsWeeklyReport(q)) {
-            val note = "${soul.userCallName}，这周已记录 ${archives.size} 节课堂、攒下 ${memories.size} 条长期记忆，当前默契 ${rapport.score} 分（${rapport.level}）。${if (wrongQuestions.isNotEmpty()) "还有 ${wrongQuestions.size} 道错题在错题本里等你重练，晚上状态最好时顺手清掉吧。" else "错题本目前清零，状态超稳！"}"
-            feed.add(
-                ChatEntry.WeeklyReportCard(
-                    id = "wk-${System.currentTimeMillis()}",
-                    agentName = soul.agentName,
-                    rapportScore = rapport.score,
-                    archiveCount = archives.size,
-                    memoryCount = memories.size,
-                    wrongCount = wrongQuestions.size,
-                    summaryNote = note,
-                ),
-            )
-            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-            return
-        }
-
-        // Creative Widget 2: Live in-chat Focus Pomodoro Timer
-        CreativeIntentHelpers.detectFocusTimer(q)?.let { (taskTitle, totalSec) ->
-            feed.add(
-                ChatEntry.FocusTimerCard(
-                    id = "tm-${System.currentTimeMillis()}",
-                    taskTitle = taskTitle,
-                    totalSeconds = totalSec,
-                ),
-            )
-            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-            return
-        }
-
-        // Creative Feature 3: Auto-memory suggestion chip extracted from user message
-        val candidateMem = CreativeIntentHelpers.extractMemoryCandidate(q)?.takeIf { cand ->
-            memories.none { it.content == cand }
-        }
-
-        val replyId = "a-${System.currentTimeMillis()}"
-        val rawBuffer = StringBuilder()
-        var networkDone = false
-        var displayedLen = 0
-        var timeLabel = "正在检索课程资料…"
-        var citationLabel: String? = null
-        var receivedAny = false
-        var receivedQuizCard = false
-        feed.add(ChatEntry.AgentText(replyId, "▍", timeLabel, null, suggestedMemory = candidateMem))
-
-        fun updateReply(
-            displayText: String,
-            label: String = timeLabel,
-            citation: String? = citationLabel,
-            evidence: AudioEvidenceRef? = null,
-            retryPrompt: String? = null,
-        ) {
-            val idx = feed.indexOfFirst { it.id == replyId }
-            if (idx >= 0) {
-                feed[idx] = ChatEntry.AgentText(
-                    id = replyId,
-                    text = displayText,
-                    timeLabel = label,
-                    citationLabel = citation,
-                    audioEvidence = evidence,
-                    suggestedMemory = candidateMem,
-                    failedRetryPrompt = retryPrompt,
-                )
-            }
-        }
-
-        scope.launch {
-            userScrolledUp = false
-            isAiStreaming = true
-            agentAvatarState = AgentAvatarState.THINKING
-            val focusedCourse = courseHubs.firstOrNull { it.id == selectedCourseHubId }?.name
-            val l1Context = buildCourseContextSummary(courseHubs.toList(), focusedCourse)
-            val revealJob = launch {
-                var lastRevealNs = 0L
-                while (isActive && (!networkDone || displayedLen < rawBuffer.length)) {
-                    val frameNs = withFrameNanos { it }
-                    val backlog = rawBuffer.length - displayedLen
-                    if (backlog > 0) {
-                        val elapsedMs = if (lastRevealNs == 0L) 100L else (frameNs - lastRevealNs) / 1_000_000L
-                        val stepChars = when {
-                            networkDone && backlog > 20 -> (backlog / 5).coerceAtLeast(4)
-                            backlog <= 6 -> if (elapsedMs >= 20L) 1 else 0
-                            backlog <= 20 -> if (elapsedMs >= 14L) 1 else 0
-                            backlog <= 60 -> (backlog / 12).coerceAtLeast(2)
-                            else -> (backlog / 8).coerceAtLeast(5)
-                        }
-                        if (stepChars > 0) {
-                            var nextLen = (displayedLen + stepChars).coerceAtMost(rawBuffer.length)
-                            if (nextLen < rawBuffer.length && Character.isHighSurrogate(rawBuffer[nextLen - 1])) {
-                                nextLen++
-                            }
-                            displayedLen = nextLen
-                            lastRevealNs = frameNs
-                            updateReply(rawBuffer.substring(0, displayedLen) + "▍")
-                        }
-                    }
-                }
-            }
-            try {
-                ClassAgentApiClient.streamChat(
-                    question = q,
-                    soul = soul,
-                    memories = memories.toList(),
-                    history = historyTurns,
-                    studyMode = studyModeEnabled,
-                    feynmanMode = feynmanModeEnabled,
-                    focusedCourseName = focusedCourse,
-                    courseContext = l1Context,
-                    baseUrl = backendBaseUrl,
-                ).collect { event ->
-                    when (event) {
-                        is ChatStreamEvent.Meta -> {
-                            val isCloud = event.provider == "llm_strong" || event.provider == "llm_fast"
-                            citationLabel = event.citationLabel
-                            timeLabel = when {
-                                !event.citationLabel.isNullOrBlank() -> "已参考 ${event.citationLabel} · 生成中"
-                                isCloud -> event.model
-                                else -> "后端联调"
-                            }
-                            if (isCloud) {
-                                monthlyCloudCalls += 1
-                                backendHealth = BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${event.model}")
-                            }
-                            if (!receivedAny) updateReply("▍")
-                        }
-                        is ChatStreamEvent.Delta -> {
-                            receivedAny = true
-                            agentAvatarState = AgentAvatarState.TYPING
-                            // Strip leading whitespace/newlines from first chunk; append to VSync-paced reveal buffer
-                            val chunk = if (rawBuffer.isEmpty()) event.text.trimStart() else event.text
-                            if (chunk.isNotEmpty()) {
-                                rawBuffer.append(chunk)
-                            }
-                        }
-                        is ChatStreamEvent.UiCard -> {
-                            event.quizCard?.let { card ->
-                                receivedQuizCard = true
-                                receivedAny = true
-                                agentAvatarState = AgentAvatarState.TYPING
-                                networkDone = true
-                                revealJob.cancel()
-                                if (rawBuffer.isNotEmpty()) {
-                                    updateReply(rawBuffer.toString())
-                                } else {
-                                    feed.removeAll { it.id == replyId }
-                                }
-                                feed.add(card)
-                            }
-                        }
-                        is ChatStreamEvent.Done -> {
-                            networkDone = true
-                        }
-                    }
-                }
-            } finally {
-                networkDone = true
-                if (!receivedAny && !receivedQuizCard) {
-                    revealJob.cancel()
-                    val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
-                    val ev = LearningLoopEngine.resolveAudioEvidence(reply, citation, q, archives)
-                    timeLabel = "网络不太稳定 · 本地兜底"
-                    citationLabel = citation
-                    updateReply(reply, evidence = ev, retryPrompt = q)
-                } else if (rawBuffer.isNotEmpty()) {
-                    // Let remaining buffered characters finish gliding smoothly before stripping cursor
-                    revealJob.join()
-                    val finalReply = rawBuffer.toString()
-                    val ev = LearningLoopEngine.resolveAudioEvidence(finalReply, citationLabel, q, archives)
-                    updateReply(finalReply, evidence = ev)
-                } else if (receivedQuizCard) {
-                    revealJob.cancel()
-                    feed.removeAll { it.id == replyId }
-                } else {
-                    revealJob.cancel()
-                }
-                agentAvatarState = AgentAvatarState.IDLE
-                isAiStreaming = false
-                if (!userScrolledUp) {
-                    scope.launch { scrollToAbsoluteBottom() }
-                }
-            }
-        }
+        if (overrideText == null) { inputText = ""; pendingAttachment = null }
+        dispatchUserChatMessage(rawQ, attached, vm, scope, listState, bundle.feed, bundle.archives, bundle.memories, bundle.wrongQuestions, bundle.courseHubs, rapport) { scrollToAbsoluteBottom() }
     }
-
     fun handleCardAction(entry: ChatEntry.ProactiveCard, action: AgentCardAction) {
-        val idx = feed.indexOfFirst { it.id == entry.id }
-        if (idx < 0) return
-        when (action.id) {
-            "open_archives" -> selectedTab = 2
-            "add_calendar" -> {
-                acceptedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已写入日历与待办（可撤销）", canUndo = true)
-                val targetHubIdx = courseHubs.indexOfFirst { entry.title.contains(it.name) }
-                var addedTodoId: String? = null
-                var addedCourseId: String? = null
-                if (targetHubIdx >= 0) {
-                    val hub = courseHubs[targetHubIdx]
-                    addedTodoId = "todo-auto-${System.currentTimeMillis()}"
-                    addedCourseId = hub.id
-                    val newTodo = CourseTodoItem(
-                        id = addedTodoId,
-                        title = entry.title.replace("还没完成", "").trim(),
-                        dueLabel = "明天 23:59",
-                        done = false,
-                        sourceHint = "小研自动创建",
-                    )
-                    courseHubs[targetHubIdx] = hub.copy(todos = listOf(newTodo) + hub.todos)
-                }
-                actionLogs.add(
-                    0,
-                    ActionLogItem(
-                        id = "log-${System.currentTimeMillis()}",
-                        title = "写入日历并创建待办",
-                        detail = entry.title,
-                        actionType = if (addedTodoId != null) "add_todo" else "add_calendar",
-                        targetCourseId = addedCourseId,
-                        targetItemId = addedTodoId,
-                        timestampLabel = "刚刚",
-                    ),
-                )
-                topToastMessage = "已写入待办，可在「动态」页一键撤销"
-            }
-            "mark_done" -> {
-                acceptedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已标记完成", canUndo = true)
-                actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "标记待办完成", entry.title))
-            }
-            "plan_evening" -> {
-                acceptedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已生成今晚计划", canUndo = false)
-                val callPrefix = soul.userCallName.trim().takeIf { it.isNotEmpty() && it != "你" }?.let { "${it}，" } ?: ""
-                feed.add(
-                    ChatEntry.AgentText(
-                        id = "plan-${System.currentTimeMillis()}",
-                        text = "${callPrefix}好嘞，已帮你排好今晚：\n• 19:30–20:30《数据结构》实验报告二\n• 20:35–20:45 回顾「拉格朗日中值定理」\n随时可以让我调整时间。",
-                        timeLabel = "刚刚",
-                    ),
-                )
-                actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "生成今晚学习计划", "已安排 2 项任务"))
-                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-            }
-            "start_review" -> {
-                acceptedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已生成随堂小测", canUndo = false)
-                feed.add(QuizSampleData.lagrangeQuiz())
-                actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "发起随堂复习小测", "拉格朗日中值定理（3 题）"))
-                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-            }
-            "play_source" -> openAudioEvidence(archiveId = "a1", timestampSec = 2538, fallbackCourseName = "数据结构")
-            "snooze" -> {
-                dismissedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已延后至今晚 20:00 提醒", canUndo = true)
-                if (memories.none { it.content.contains("晚间 20:00") }) {
-                    memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", MemoryType.HABIT, "偏好把临时提醒延后到晚间 20:00", "互动学习"))
-                }
-            }
-            "dismiss" -> {
-                dismissedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已阅", canUndo = false)
-            }
-        }
+        executeCardAction(entry, action, bundle.feed, bundle.courseHubs, bundle.actionLogs, bundle.memories, soul, scope, listState, { selectedTab = it }, { vm.incrementAccepted() }, { vm.incrementDismissed() }, ::openAudioEvidence) { topToastMessage = it }
     }
-
     fun launchVoiceQuery() {
         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!hasMic) {
@@ -1231,9 +341,7 @@ fun ClassAgentComposeApp(
                 isQuickVoiceRecording = true
                 agentAvatarState = AgentAvatarState.RECORDING
                 topToastMessage = "正在聆听（Paraformer-zh）· 再次长按结束"
-            } else {
-                topToastMessage = "麦克风初始化失败，请重试"
-            }
+            } else topToastMessage = "麦克风初始化失败，请重试"
         } else {
             isQuickVoiceRecording = false
             agentAvatarState = AgentAvatarState.THINKING
@@ -1241,53 +349,48 @@ fun ClassAgentComposeApp(
             scope.launch {
                 val pcmFile = quickVoiceRecorder.stopAndGetFile()
                 val recognized = if (pcmFile != null) {
-                    if (OfflineZhAsrEngine.isModelBundled(context)) {
-                        runCatching { OfflineZhAsrEngine.transcribePcmFile(context, pcmFile)?.text }.getOrNull()
-                    } else {
-                        runCatching { ClassAgentApiClient.transcribeOfflineAudio(pcmFile, baseUrl = backendBaseUrl)?.text }.getOrNull()
-                    }
+                    if (OfflineZhAsrEngine.isModelBundled(context)) runCatching { OfflineZhAsrEngine.transcribePcmFile(context, pcmFile)?.text }.getOrNull()
+                    else runCatching { ClassAgentApiClient.transcribeOfflineAudio(pcmFile, baseUrl = backendBaseUrl)?.text }.getOrNull()
                 } else null
                 agentAvatarState = AgentAvatarState.IDLE
                 if (!recognized.isNullOrBlank()) {
                     inputText = if (inputText.isBlank()) recognized else "$inputText $recognized"
                     topToastMessage = "已识别：${recognized.take(18)}"
-                } else {
-                    topToastMessage = "未检测到有效语音，请重试"
-                }
+                } else topToastMessage = "未检测到有效语音，请重试"
             }
         }
     }
 
-    // Ensure in-app darkTheme toggle drives isSystemInDarkTheme() inside all PrismalAGSL components
     val baseConfig = LocalConfiguration.current
-    val themedConfig = remember(baseConfig, darkTheme) {
+    val effectiveConfig = remember(baseConfig, darkTheme) {
         Configuration(baseConfig).apply {
             uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
                 if (darkTheme) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
         }
     }
-
-    val rootView = LocalView.current
+    val hostView = LocalView.current
     SideEffect {
-        val window = (rootView.context as? AndroidActivity)?.window
-        if (window != null) {
-            val controller = WindowCompat.getInsetsController(window, rootView)
-            controller.isAppearanceLightStatusBars = !darkTheme
-            controller.isAppearanceLightNavigationBars = !darkTheme
-        }
+        val window = (hostView.context as? Activity)?.window ?: return@SideEffect
+        val controller = WindowCompat.getInsetsController(window, hostView)
+        controller.isAppearanceLightStatusBars = !darkTheme
+        controller.isAppearanceLightNavigationBars = !darkTheme
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
     }
 
-    CompositionLocalProvider(LocalConfiguration provides themedConfig) {
-    // Linear drawer push reveal: 0f = closed, 1f = drawer open & main screen rounded + pushed right
     val drawerProgress by animateFloatAsState(
         targetValue = if (showSearchDialog) 1f else 0f,
-        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 240, easing = LinearEasing),
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 280, easing = LinearEasing),
         label = "drawerLinearProgress",
     )
+    val focusPillExtra = if (selectedCourseHubId != null) 40.dp else 0.dp
+    val attachmentExtra = if (pendingAttachment != null) 46.dp else 0.dp
+    BackHandler(enabled = showSettingsOverlay) { showSettingsOverlay = false }
+    BackHandler(enabled = showSearchDialog && !showSettingsOverlay) { showSearchDialog = false }
+
     val drawerSearchResults = if (searchQuery.trim().isEmpty()) emptyList()
     else buildList {
         val q = searchQuery.trim()
-        feed.forEach { entry ->
+        bundle.feed.forEach { entry ->
             when (entry) {
                 is ChatEntry.ProactiveCard -> if (entry.title.contains(q, true) || entry.body.contains(q, true)) add("卡片：${entry.title}")
                 is ChatEntry.AgentText -> if (entry.text.contains(q, true)) add("回复：${entry.text.take(40)}")
@@ -1298,1067 +401,282 @@ fun ClassAgentComposeApp(
                 is ChatEntry.WeeklyReportCard -> add("本周学习周报")
             }
         }
-        memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
+        bundle.memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
     }.take(8)
+    val drawerWidthPx = with(LocalDensity.current) { baseConfig.screenWidthDp.dp.toPx() * 0.80f }
 
-    val hasFocusedCourse = courseHubs.any { it.id == selectedCourseHubId }
-    val focusPillExtra = if (hasFocusedCourse) 44.dp else 0.dp
-    val attachmentExtra = if (pendingAttachment != null) 60.dp else 0.dp
-
-    BackHandler(enabled = showSettingsOverlay) {
-        showSettingsOverlay = false
-    }
-    BackHandler(enabled = showSearchDialog) {
-        showSearchDialog = false
-    }
-    BackHandler(enabled = showModeMenu) {
-        showModeMenu = false
-    }
-    BackHandler(enabled = showAttachMenu) {
-        showAttachMenu = false
-    }
-
-    val drawerOuterBg = if (darkTheme) Color(0xFF050505) else Color(0xFFF7F7F7)
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(drawerOuterBg),
-    ) {
-        val drawerWidthPx = with(LocalDensity.current) { (maxWidth * 0.80f).toPx() }
-        val mainCornerRadius = (28f * drawerProgress).dp
-
-        // Layer 0: Side drawer revealed underneath the main screen
-        if (drawerProgress > 0.001f) {
-            GlassSideDrawerContent(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(0.80f)
-                    .graphicsLayer {
-                        translationX = -drawerWidthPx * (1f - drawerProgress) * 0.22f
-                    },
-                darkTheme = darkTheme,
-                agentName = soul.agentName,
-                selectedTab = selectedTab,
-                wrongCount = wrongQuestions.size,
-                searchQuery = searchQuery,
-                onSearchQueryChange = { searchQuery = it },
-                searchResults = drawerSearchResults,
-                inkColor = inkColor,
-                subInkColor = subInkColor,
-                accentColor = accentColor,
-                onSelectTab = { selectedTab = it },
-                onQuickAction = { action ->
-                    selectedTab = 0
-                    when (action) {
-                        "retry_wrong" -> {
-                            if (wrongQuestions.isNotEmpty()) {
-                                val retryQs = wrongQuestions.take(5).mapIndexed { i, w ->
-                                    QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
-                                }
-                                feed.add(
-                                    ChatEntry.QuizCard(
-                                        id = "quiz-retry-${System.currentTimeMillis()}",
-                                        title = "错题本重练（${retryQs.size} 题）",
-                                        subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
-                                        questions = retryQs,
-                                    ),
-                                )
-                                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                            } else {
-                                Toast.makeText(context, "错题本目前是空的", Toast.LENGTH_SHORT).show()
+    CompositionLocalProvider(LocalConfiguration provides effectiveConfig) {
+        Box(modifier = Modifier.fillMaxSize().background(if (darkTheme) Color(0xFF0A0A0C) else Color(0xFFECECEE))) {
+            if (drawerProgress > 0.001f) {
+                GlassSideDrawerContent(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.80f)
+                        .graphicsLayer { translationX = -drawerWidthPx * (1f - drawerProgress) * 0.22f },
+                    darkTheme = darkTheme,
+                    agentName = soul.agentName,
+                    selectedTab = selectedTab,
+                    wrongCount = bundle.wrongQuestions.size,
+                    searchQuery = searchQuery,
+                    onSearchQueryChange = { searchQuery = it },
+                    searchResults = drawerSearchResults,
+                    inkColor = inkColor,
+                    subInkColor = subInkColor,
+                    accentColor = accentColor,
+                    onSelectTab = { selectedTab = it },
+                    onQuickAction = { action ->
+                        selectedTab = 0
+                        when (action) {
+                            "retry_wrong" -> {
+                                if (bundle.wrongQuestions.isNotEmpty()) {
+                                    val retryQs = bundle.wrongQuestions.take(5).mapIndexed { i, w ->
+                                        QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
+                                    }
+                                    bundle.feed.add(
+                                        ChatEntry.QuizCard(
+                                            id = "quiz-retry-${System.currentTimeMillis()}",
+                                            title = "错题本重练（${retryQs.size} 题）",
+                                            subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
+                                            questions = retryQs,
+                                        ),
+                                    )
+                                    scope.launch { listState.animateScrollToItem(bundle.feed.lastIndex) }
+                                } else Toast.makeText(context, "错题本目前是空的", Toast.LENGTH_SHORT).show()
+                            }
+                            "weekly_report" -> sendUserMessage("生成本周学习周报")
+                            "openui_dashboard" -> sendUserMessage("请用 ```openui 生成一个学习状态互动看板，包含 StatGrid、Tabs（内含 DonutChart 学科时间占比、BarChart 本周每日专注、LineChart 正确率趋势）、Timeline 今晚规划、SliderCalc 每日复习时长滑块、Accordion 常见疑问、以及可点击 Button")
+                            "pomodoro" -> sendUserMessage("陪我开启 25 分钟番茄钟")
+                            "mindmap" -> sendUserMessage("用思维导图梳理一下微分中值定理家族")
+                            "quiz_python" -> sendUserMessage("用 3 道选择题测试一下我的 Python")
+                            "study_mode" -> {
+                                studyModeEnabled = true; feynmanModeEnabled = false
+                                Toast.makeText(context, "已切换为陪学引导模式", Toast.LENGTH_SHORT).show()
+                            }
+                            "feynman_mode" -> {
+                                feynmanModeEnabled = true; studyModeEnabled = false
+                                Toast.makeText(context, "已切换为费曼教学模式", Toast.LENGTH_SHORT).show()
                             }
                         }
-                        "weekly_report" -> sendUserMessage("生成本周学习周报")
-                        "openui_dashboard" -> sendUserMessage("请用 ```openui 生成一个学习状态互动看板，包含 StatGrid、Tabs（内含 DonutChart 学科时间占比、BarChart 本周每日专注、LineChart 正确率趋势）、Timeline 今晚规划、SliderCalc 每日复习时长滑块、Accordion 常见疑问、以及可点击 Button")
-                        "pomodoro" -> sendUserMessage("陪我开启 25 分钟番茄钟")
-                        "mindmap" -> sendUserMessage("用思维导图梳理一下微分中值定理家族")
-                        "quiz_python" -> sendUserMessage("用 3 道选择题测试一下我的 Python")
-                        "study_mode" -> {
-                            studyModeEnabled = true
-                            feynmanModeEnabled = false
-                            Toast.makeText(context, "已切换为陪学引导模式", Toast.LENGTH_SHORT).show()
-                        }
-                        "feynman_mode" -> {
-                            feynmanModeEnabled = true
-                            studyModeEnabled = false
-                            Toast.makeText(context, "已切换为费曼教学模式", Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                },
-                onOpenSettings = { showSettingsOverlay = true },
-                onDismiss = { showSearchDialog = false },
-            )
-        }
+                    },
+                    onOpenSettings = { showSettingsOverlay = true },
+                    onDismiss = { showSearchDialog = false },
+                )
+            }
 
-        // Layer 1+: Main screen pushes right linearly & rounds its corners (0dp -> 28dp)
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    translationX = drawerWidthPx * drawerProgress
-                    shape = RoundedCornerShape(mainCornerRadius)
-                    clip = drawerProgress > 0.001f
-                    shadowElevation = if (drawerProgress > 0.001f) 18.dp.toPx() * drawerProgress else 0f
-                }
-                .then(
-                    if (drawerProgress > 0.001f) {
-                        Modifier.border(
-                            width = 0.6.dp,
-                            color = if (darkTheme) Color.White.copy(alpha = 0.14f * drawerProgress)
-                            else Color.Black.copy(alpha = 0.09f * drawerProgress),
-                            shape = RoundedCornerShape(mainCornerRadius),
-                        )
-                    } else Modifier,
-                ),
-        ) {
-        // Layer 1: Recorded scrolling content layer (plain background + scrollable pages)
-        // EdgeProgressiveBlur & floating bottom dock sample THIS layer so cards/text
-        // visibly blur and fade underneath the status bar, header, and bottom dock.
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .prismalGlassLayer(contentBackdrop),
-        ) {
-            Canvas(
+            val mainCornerRadius = (28f * drawerProgress).dp
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .prismalGlassLayer(backdrop),
-            ) {
-                backdropPainter.draw(drawContext.canvas.nativeCanvas, size.width, size.height, density)
-            }
-
-            when (selectedTab) {
-                0 -> {
-                    val chatTopPad = statusTop + if (isRecording) 152.dp else 98.dp
-                    val chatBottomPad = imeBottomAnimated + (if (imeVisible) 92.dp else 164.dp) + focusPillExtra + attachmentExtra
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth()
-                            .widthIn(max = 720.dp)
-                            .nestedScroll(chatNestedScroll),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            end = 16.dp,
-                            top = chatTopPad,
-                            bottom = chatBottomPad,
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(feed, key = { it.id }) { entry ->
-                            when (entry) {
-                                is ChatEntry.UserMessage -> UserBubble(entry, darkTheme)
-                                is ChatEntry.AgentText -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    AgentBubble(
-                                        entry = entry,
-                                        backdrop = backdrop,
-                                        darkTheme = darkTheme,
-                                        inkColor = inkColor,
-                                        subInkColor = subInkColor,
-                                        accentColor = accentColor,
-                                        chromatic = chromatic,
-                                        onUiNodeClick = { prompt -> sendUserMessage(prompt) },
-                                        onShare = {
-                                            AttachmentAndExportHelpers.shareMarkdown(context, "${soul.agentName} · 学习笔记", entry.text)
-                                        },
-                                        onSaveToCourse = { saveToCourseEntry = entry },
-                                        onRetry = { prompt -> sendUserMessage(prompt) },
-                                        onPlayAudioEvidence = { ev ->
-                                            openAudioEvidence(ev.archiveId, ev.timestampSec, ev.courseName)
-                                        },
-                                    )
-                                    entry.suggestedMemory?.let { memText ->
-                                        AutoMemoryChip(
-                                            candidateText = memText,
-                                            saved = entry.memorySaved,
-                                            darkTheme = darkTheme,
-                                            accentColor = accentColor,
-                                            subInkColor = subInkColor,
-                                            onSave = {
-                                                val i = feed.indexOfFirst { it.id == entry.id }
-                                                if (i >= 0) {
-                                                    feed[i] = entry.copy(memorySaved = true)
-                                                }
-                                                if (memories.none { it.content == memText }) {
-                                                    memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", MemoryType.PROFILE, memText, "对话自动提取", pinned = true))
-                                                    acceptedCount += 1
-                                                    Toast.makeText(context, "已存入长期记忆", Toast.LENGTH_SHORT).show()
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                                is ChatEntry.ProactiveCard -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Text(
-                                        text = entry.timeHint,
-                                        fontSize = 11.sp,
-                                        color = subInkColor.copy(alpha = 0.72f),
-                                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                                    )
-                                    ProactiveCardView(
-                                        entry = entry,
-                                        backdrop = backdrop,
-                                        darkTheme = darkTheme,
-                                        inkColor = inkColor,
-                                        subInkColor = subInkColor,
-                                        accentColor = accentColor,
-                                        onAction = { handleCardAction(entry, it) },
-                                        onUndo = {
-                                            val i = feed.indexOfFirst { it.id == entry.id }
-                                            if (i >= 0) feed[i] = entry.copy(handledLabel = null, canUndo = false)
-                                        },
-                                    )
-                                }
-                                is ChatEntry.QuizCard -> InteractiveQuizCardView(
-                                    entry = entry,
-                                    darkTheme = darkTheme,
-                                    inkColor = inkColor,
-                                    subInkColor = subInkColor,
-                                    accentColor = accentColor,
-                                    onSelectOption = { qId, optKey ->
-                                        val i = feed.indexOfFirst { it.id == entry.id }
-                                        if (i >= 0) {
-                                            val updated = entry.selectedAnswers.toMutableMap().apply { put(qId, optKey) }
-                                            feed[i] = entry.copy(selectedAnswers = updated)
-                                        }
-                                    },
-                                    onOpenAnswerChange = { text ->
-                                        val i = feed.indexOfFirst { it.id == entry.id }
-                                        if (i >= 0) {
-                                            feed[i] = entry.copy(openAnswer = text)
-                                        }
-                                    },
-                                    onSubmit = {
-                                        val i = feed.indexOfFirst { it.id == entry.id }
-                                        if (i >= 0) {
-                                            feed[i] = entry.copy(submitted = true)
-                                            val answerSummary = entry.questions.joinToString("、") { q -> entry.selectedAnswers[q.id] ?: "-" }
-                                            val userBubbleText = buildString {
-                                                append("已完成「${entry.title}」答案：$answerSummary。")
-                                                if (entry.openAnswer.isNotBlank()) {
-                                                    append("\n我的思路：${entry.openAnswer.trim()}")
-                                                }
-                                                append("请批改。")
-                                            }
-                                            feed.add(
-                                                ChatEntry.UserMessage(
-                                                    id = "qa-${System.currentTimeMillis()}",
-                                                    text = userBubbleText,
-                                                    timeLabel = "现在",
-                                                ),
-                                            )
-                                            val rows = entry.questions.map { q ->
-                                                val userKey = entry.selectedAnswers[q.id] ?: "-"
-                                                QuizGradingRow(q.index, userKey, q.correctKey, userKey == q.correctKey)
-                                            }
-                                            val wrongExplanations = entry.questions.mapNotNull { qq ->
-                                                val userKey = entry.selectedAnswers[qq.id] ?: "-"
-                                                if (userKey == qq.correctKey) null
-                                                else {
-                                                    if (wrongQuestions.none { it.prompt == qq.prompt }) {
-                                                        wrongQuestions.add(
-                                                            0,
-                                                            WrongQuestionItem(
-                                                                id = "wq-${System.currentTimeMillis()}-${qq.index}",
-                                                                quizTitle = entry.title,
-                                                                prompt = qq.prompt,
-                                                                options = qq.options,
-                                                                correctKey = qq.correctKey,
-                                                                explanation = qq.explanation,
-                                                                nextReviewDays = 1,
-                                                            ),
-                                                        )
-                                                    }
-                                                    if (reviewQueue.none { it.questionPrompt == qq.prompt }) {
-                                                        val matchedHub = courseHubs.firstOrNull { entry.title.contains(it.name) }
-                                                        val rqId = "rq-${System.currentTimeMillis()}-${qq.index}"
-                                                        val cName = matchedHub?.name ?: entry.title.take(6)
-                                                        reviewQueue.add(
-                                                            0,
-                                                            ReviewQueueItem(
-                                                                id = rqId,
-                                                                courseId = matchedHub?.id,
-                                                                courseName = cName,
-                                                                knowledgePointTitle = qq.prompt.take(18).trimEnd('？', '?'),
-                                                                questionPrompt = qq.prompt,
-                                                                options = qq.options,
-                                                                correctKey = qq.correctKey,
-                                                                explanation = qq.explanation,
-                                                                stageIndex = 0,
-                                                                dueLabel = "1天轮 · 明天到期",
-                                                                completedCount = 0,
-                                                            ),
-                                                        )
-                                                        actionLogs.add(
-                                                            0,
-                                                            ActionLogItem(
-                                                                id = "log-rq-${System.currentTimeMillis()}-${qq.index}",
-                                                                title = "错题排入遗忘曲线",
-                                                                detail = "《$cName》${qq.prompt.take(16)}… → 1天轮",
-                                                                actionType = "enqueue_review",
-                                                                targetCourseId = matchedHub?.id,
-                                                                targetItemId = rqId,
-                                                                timestampLabel = "刚刚",
-                                                            ),
-                                                        )
-                                                    }
-                                                    val correctLabel = qq.options.firstOrNull { it.key == qq.correctKey }?.label ?: ""
-                                                    QuizExplanation(qq.index, qq.prompt, userKey, qq.correctKey, correctLabel, qq.explanation)
-                                                }
-                                            }
-                                            if (wrongExplanations.isNotEmpty()) {
-                                                topToastMessage = "已将 ${wrongExplanations.size} 道错题按 1/3/7 天排入遗忘曲线复习队列"
-                                            }
-                                            val correctCount = rows.count { it.isCorrect }
-                                            val accuracy = if (entry.questions.isNotEmpty()) correctCount.toDouble() / entry.questions.size else 0.0
-                                            val matchedHub = courseHubs.firstOrNull { entry.title.contains(it.name) } ?: courseHubs.firstOrNull()
-                                            val qNowMs = System.currentTimeMillis()
-                                            val qHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                                            entry.questions.forEach { qq ->
-                                                val ok = (entry.selectedAnswers[qq.id] ?: "-") == qq.correctKey
-                                                val updatedMastery = agentEventBus.recordMasteryOutcome(
-                                                    courseId = matchedHub?.id ?: "general",
-                                                    courseName = matchedHub?.name ?: entry.title,
-                                                    topicId = qq.id,
-                                                    topicTitle = qq.prompt.take(16).trimEnd('？', '?'),
-                                                    isCorrect = ok,
-                                                    nowEpochMs = qNowMs,
-                                                    hourOfDay = qHour,
-                                                )
-                                                agentVerifier.recordReviewOutcome(entry.id, accuracy)
-                                                if (!ok) {
-                                                    actionLogs.add(
-                                                        0,
-                                                        ActionLogItem(
-                                                            id = "log-mastery-${qNowMs}-${qq.index}",
-                                                            title = "更新掌握度 · 排入薄弱复习",
-                                                            detail = "《${matchedHub?.name ?: "当前课程"}》${qq.prompt.take(14)}…",
-                                                            actionType = "info",
-                                                            targetCourseId = matchedHub?.id,
-                                                            timestampLabel = "刚刚",
-                                                            reason = "答题错误，掌握度调整至 ${"%.2f".format(updatedMastery.mastery)}（低于 0.50 进入薄弱复习）",
-                                                            resultSummary = "已更新端侧快照并排入 1 天轮",
-                                                        ),
-                                                    )
-                                                }
-                                            }
-                                            agentEventBus.publish(
-                                                com.classagent.app.agent.perception.AgentEvent(
-                                                    id = "evt-quiz-$qNowMs",
-                                                    type = com.classagent.app.agent.perception.AgentEventType.QUIZ_COMPLETED,
-                                                    courseId = matchedHub?.id ?: "",
-                                                    courseName = matchedHub?.name ?: entry.title,
-                                                    payload = mapOf("accuracy" to "%.2f".format(accuracy), "total" to entry.questions.size.toString()),
-                                                    timestampEpochMs = qNowMs,
-                                                ),
-                                                hourOfDay = qHour,
-                                            )
-                                            feed.add(
-                                                ChatEntry.QuizResultCard(
-                                                    id = "qr-${System.currentTimeMillis()}",
-                                                    title = entry.title,
-                                                    correctCount = correctCount,
-                                                    totalCount = entry.questions.size,
-                                                    rows = rows,
-                                                    wrongExplanations = wrongExplanations,
-                                                ),
-                                            )
-                                            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "批改随堂小测", "${entry.title}：$correctCount/${entry.questions.size}", reason = "测验完成触发掌握度与复习闭环更新", resultSummary = "正确率 ${(accuracy * 100).toInt()}%"))
-                                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                                        }
-                                    },
-                                )
-                                is ChatEntry.QuizResultCard -> QuizGradingResultCardView(
-                                    entry = entry,
-                                    darkTheme = darkTheme,
-                                    inkColor = inkColor,
-                                    subInkColor = subInkColor,
-                                    accentColor = accentColor,
-                                    onAskFollowUp = { followUp -> sendUserMessage(followUp) },
-                                )
-                                is ChatEntry.FocusTimerCard -> FocusTimerCardView(
-                                    entry = entry,
-                                    darkTheme = darkTheme,
-                                    inkColor = inkColor,
-                                    subInkColor = subInkColor,
-                                    accentColor = accentColor,
-                                    onComplete = { taskTitle, mins ->
-                                        acceptedCount += 1
-                                        actionLogs.add(0, ActionLogItem("focus-${System.currentTimeMillis()}", "完成专注番茄钟", "$taskTitle（${mins} 分钟）"))
-                                        Toast.makeText(context, "专注完成！已记录到动作日志", Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                                is ChatEntry.WeeklyReportCard -> WeeklyReportCardView(
-                                    entry = entry,
-                                    darkTheme = darkTheme,
-                                    inkColor = inkColor,
-                                    subInkColor = subInkColor,
-                                    accentColor = accentColor,
-                                    onExport = {
-                                        val md = "默契分：${entry.rapportScore} 分\n已录课堂：${entry.archiveCount} 节\n长期记忆：${entry.memoryCount} 条\n待重练错题：${entry.wrongCount} 道\n\n${entry.summaryNote}"
-                                        AttachmentAndExportHelpers.shareMarkdown(context, "本周学习周报", md)
-                                    },
-                                )
-                            }
-                        }
+                    .graphicsLayer {
+                        val widthPx = size.width
+                        translationX = widthPx * 0.80f * drawerProgress
+                        val scale = 1f - 0.06f * drawerProgress
+                        scaleX = scale
+                        scaleY = scale
                     }
+                    .then(
+                        if (drawerProgress > 0.01f) Modifier.shadow(elevation = (18f * drawerProgress).dp, shape = RoundedCornerShape(mainCornerRadius), clip = false)
+                        else Modifier,
+                    )
+                    .clip(RoundedCornerShape(mainCornerRadius))
+                    .background(tokens.background)
+                    .then(
+                        if (drawerProgress > 0.01f) Modifier.border(
+                            0.6.dp,
+                            if (darkTheme) Color.White.copy(alpha = 0.14f * drawerProgress) else Color.Black.copy(alpha = 0.09f * drawerProgress),
+                            RoundedCornerShape(mainCornerRadius),
+                        ) else Modifier,
+                    )
+                    .pointerInput(showSearchDialog) {
+                        if (showSearchDialog) {
+                            detectDragGestures { _, dragAmount -> if (dragAmount.x < -28f) showSearchDialog = false }
+                        }
+                    },
+            ) {
+                Box(modifier = Modifier.fillMaxSize().prismalGlassLayer(contentBackdrop)) {
+                    Canvas(modifier = Modifier.fillMaxSize().prismalGlassLayer(backdrop)) {
+                        backdropPainter.draw(drawContext.canvas.nativeCanvas, size.width, size.height, density)
+                    }
+                    if (selectedTab == 0) {
+                        ChatTabView(
+                            context = context, scope = scope, listState = listState, chatNestedScroll = chatNestedScroll,
+                            feed = bundle.feed, memories = bundle.memories, wrongQuestions = bundle.wrongQuestions,
+                            reviewQueue = bundle.reviewQueue, courseHubs = bundle.courseHubs, actionLogs = bundle.actionLogs,
+                            agentEventBus = bundle.agentEventBus, agentVerifier = bundle.agentVerifier, soul = soul,
+                            backdrop = backdrop, darkTheme = darkTheme, inkColor = inkColor, subInkColor = subInkColor,
+                            accentColor = accentColor, chromatic = chromatic,
+                            chatTopPad = statusTop + if (isRecording) 152.dp else 98.dp,
+                            chatBottomPad = imeBottomAnimated + (if (imeVisible) 92.dp else 164.dp) + focusPillExtra + attachmentExtra,
+                            onSendUserMessage = { sendUserMessage(it) },
+                            onSaveToCourse = { saveToCourseEntry = it },
+                            onPlayAudioEvidence = { ev -> openAudioEvidence(ev.archiveId, ev.timestampSec, ev.courseName) },
+                            onHandleCardAction = ::handleCardAction,
+                            onAcceptedIncrement = { vm.incrementAccepted() },
+                            onShowToast = { topToastMessage = it },
+                        )
+                    } else {
+                        ClassAgentSecondaryTab(
+                            selectedTab = selectedTab, context = context, scope = scope, listState = listState,
+                            courseHubs = bundle.courseHubs, courses = bundle.courses, archives = bundle.archives,
+                            wrongQuestions = bundle.wrongQuestions, reviewQueue = bundle.reviewQueue,
+                            actionLogs = bundle.actionLogs, feed = bundle.feed, selectedCourseHubId = selectedCourseHubId,
+                            autonomyLevel = autonomyLevel, agentPaused = agentPaused, agentEventBus = bundle.agentEventBus,
+                            agentCoordinator = bundle.agentCoordinator, recordingPipeline = bundle.recordingPipeline,
+                            backdrop = backdrop, chromatic = chromatic, tokens = tokens, darkTheme = darkTheme,
+                            statusTop = statusTop, navBottom = navBottom,
+                            onSelectCourseHub = { selectedCourseHubId = it }, onSelectTab = { selectedTab = it },
+                            onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
+                            onStartRecording = ::startRecordingFlow, onOpenArchive = { selectedArchiveDetail = it },
+                            onSetFeynmanMode = { feynmanModeEnabled = true; studyModeEnabled = false },
+                            onSendUserMessage = { sendUserMessage(it) },
+                            onModalSheetVisibleChanged = { hideTabBarForModal = it },
+                            onChangeAutonomyLevel = { autonomyLevel = it }, onSetAgentPaused = { agentPaused = it },
+                            onAcceptedIncrement = { vm.incrementAccepted() }, onUndoActionLog = ::undoActionLog,
+                            onShowToast = { topToastMessage = it },
+                        )
                     }
                 }
 
-                1 -> ScheduleTabView(
-                    courseHubs = courseHubs,
-                    importedCourses = courses,
-                    backdrop = backdrop,
-                    chromatic = chromatic,
-                    tokens = tokens,
-                    darkTheme = darkTheme,
-                    topPadding = statusTop + 8.dp,
-                    bottomPadding = navBottom + 104.dp,
+                ClassAgentTopHeader(
+                    contentBackdrop = contentBackdrop, scope = scope, selectedTab = selectedTab, statusTop = statusTop,
+                    bgColor = tokens.background, darkTheme = darkTheme, chromaticEnabled = chromaticEnabled, chromatic = chromatic,
+                    inkColor = inkColor, subInkColor = subInkColor, accentColor = accentColor, soul = soul,
+                    isRecording = isRecording, agentAvatarState = agentAvatarState, recordingSeconds = recordingSeconds,
+                    studyModeEnabled = studyModeEnabled, feynmanModeEnabled = feynmanModeEnabled, isMuted = isMuted,
+                    showModeMenu = showModeMenu, modeMenuAnchorBounds = modeMenuAnchorBounds,
+                    onModeMenuAnchorChanged = { modeMenuAnchorBounds = it }, onOpenSearch = { showSearchDialog = true },
+                    onTapAvatar = { selectedTab = 2 }, onOpenModeMenu = { showModeMenu = true },
+                    onDismissModeMenu = { showModeMenu = false },
+                    onSelectMode = { study, feynman, toast -> studyModeEnabled = study; feynmanModeEnabled = feynman; showModeMenu = false; topToastMessage = toast },
+                    onOpenSettings = { showSettingsOverlay = true },
+                    onToggleMute = { isMuted = !isMuted; topToastMessage = if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒" },
+                    onExpandLiveSheet = { showLiveSheet = true },
+                    onMarkConfused = {
+                        val stamp = formatDuration(recordingSeconds)
+                        bundle.liveMarkers.add(0, "[$stamp] 没听懂 · 应用内")
+                        bundle.feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「没听懂」，课后我会自动帮你挑出这段重点。", "刚刚", stamp))
+                        scope.launch { listState.animateScrollToItem(bundle.feed.lastIndex) }
+                    },
+                    onMarkImportant = {
+                        val stamp = formatDuration(recordingSeconds)
+                        bundle.liveMarkers.add(0, "[$stamp] 重要 · 应用内")
+                        bundle.feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「重要」，课后会优先归入重点清单。", "刚刚", stamp))
+                        scope.launch { listState.animateScrollToItem(bundle.feed.lastIndex) }
+                    },
+                    onStopRecording = ::stopRecordingFlow,
+                )
+
+                ClassAgentBottomChrome(
+                    contentBackdrop = contentBackdrop, selectedTab = selectedTab, onSelectTab = { selectedTab = it },
+                    imeVisible = imeVisible, imeBottomAnimated = imeBottomAnimated, hideTabBarForModal = hideTabBarForModal,
+                    showSettingsOverlay = showSettingsOverlay, hasActiveAudioEvidence = activeAudioEvidence != null,
+                    focusPillExtra = focusPillExtra, attachmentExtra = attachmentExtra, bgColor = tokens.background,
+                    darkTheme = darkTheme, chromaticEnabled = chromaticEnabled, chromatic = chromatic,
+                    inkColor = inkColor, subInkColor = subInkColor, accentColor = accentColor,
+                    showScrollToBottom = showScrollToBottom,
+                    onScrollToBottom = { userScrolledUp = false; if (!isAiStreaming) scope.launch { scrollToAbsoluteBottom() } },
+                    focusedCourseObj = bundle.courseHubs.firstOrNull { it.id == selectedCourseHubId },
+                    onClearFocusCourse = { selectedCourseHubId = null; topToastMessage = "已切回跨课程检索" },
+                    pendingAttachment = pendingAttachment, onClearAttachment = { pendingAttachment = null },
+                    inputText = inputText, onInputChange = { inputText = it }, onSend = { sendUserMessage() },
+                    onOpenAttachMenu = { showAttachMenu = true }, onAttachAnchorChanged = { attachMenuAnchorBounds = it },
+                    onLongPressVoiceQuery = ::launchVoiceQuery, isRecording = isRecording,
+                    onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
+                    studyModeEnabled = studyModeEnabled, feynmanModeEnabled = feynmanModeEnabled,
+                    onToggleStudyMode = {
+                        vm.cycleLearningMode()
+                        topToastMessage = when {
+                            vm.current.studyModeEnabled -> "已开启陪学引导模式"
+                            vm.current.feynmanModeEnabled -> "已切换为费曼教学模式"
+                            else -> "已切回普通对话模式"
+                        }
+                    },
+                )
+
+                ClassAgentOverlaysHost(
+                    context = context, backdrop = backdrop, contentBackdrop = contentBackdrop, tokens = tokens,
+                    darkTheme = darkTheme, inkColor = inkColor, subInkColor = subInkColor, accentColor = accentColor,
+                    chromatic = chromatic, statusTop = statusTop, navBottom = navBottom,
+                    showSettingsOverlay = showSettingsOverlay, onCloseSettings = { showSettingsOverlay = false },
+                    soul = soul, backendHealth = backendHealth, backendBaseUrl = backendBaseUrl,
+                    onUpdateBackendUrl = { newUrl ->
+                        val cleaned = newUrl.trim().trimEnd('/')
+                        if (cleaned.startsWith("https://")) {
+                            backendBaseUrl = cleaned
+                            scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
+                            Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
+                        } else Toast.makeText(context, "为保障传输安全，地址需以 https:// 开头", Toast.LENGTH_SHORT).show()
+                    },
+                    onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
+                    onSoulChange = { soul = it }, memories = bundle.memories,
+                    onAddMemory = { type, content -> bundle.memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", type, content, "你设定", pinned = true)) },
+                    onTogglePin = { id -> val i = bundle.memories.indexOfFirst { it.id == id }; if (i >= 0) bundle.memories[i] = bundle.memories[i].copy(pinned = !bundle.memories[i].pinned) },
+                    onForgetMemory = { id -> bundle.memories.removeAll { it.id == id } }, rapport = rapport,
+                    chromaticEnabled = chromaticEnabled, enableClassReminder = enableClassReminder,
+                    enableDailyBrief = enableDailyBrief, enableHomeworkPrompt = enableHomeworkPrompt,
+                    actionLogs = bundle.actionLogs, onToggleDark = { darkThemeOverride = it },
+                    onToggleChromatic = { chromaticEnabled = it }, onToggleClassReminder = { enableClassReminder = it },
+                    onToggleDailyBrief = { enableDailyBrief = it }, onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
+                    onUndoLog = ::undoActionLog, monthlyCloudCalls = monthlyCloudCalls,
+                    onExportAllData = {
+                        val exportText = "Class Agent 数据导出\n课程数：${bundle.courseHubs.size}\n记忆条数：${bundle.memories.size}\n录音档案数：${bundle.archives.size}\n复习队列数：${bundle.reviewQueue.size}\n审计日志数：${bundle.actionLogs.size}\n本月云端调用次数：$monthlyCloudCalls"
+                        AttachmentAndExportHelpers.shareMarkdown(context, "Class Agent 全部数据摘要", exportText)
+                    },
+                    onDeleteAllData = {
+                        bundle.courseHubs.clear(); bundle.courses.clear(); bundle.memories.clear(); bundle.archives.clear()
+                        bundle.reviewQueue.clear(); bundle.wrongQuestions.clear(); bundle.actionLogs.clear()
+                        topToastMessage = "已清空全部本地学习数据"
+                    },
+                    showAttachMenu = showAttachMenu, attachMenuAnchorBounds = attachMenuAnchorBounds,
+                    onDismissAttachMenu = { showAttachMenu = false },
+                    onLaunchCamera = { cameraLauncher.launch(null) },
+                    onLaunchPhotoPicker = { imagePickerLauncher.launch("image/*") },
+                    onLaunchFilePicker = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    topToastMessage = topToastMessage, saveToCourseEntry = saveToCourseEntry,
+                    saveTargetKind = saveTargetKind, courseHubs = bundle.courseHubs,
+                    onSelectSaveTargetKind = { saveTargetKind = it },
+                    onSaveEntryToCourse = { entry, course ->
+                        val idx = bundle.courseHubs.indexOfFirst { it.id == course.id }
+                        if (idx >= 0) {
+                            val (updated, kindLabel) = applySaveEntryToCourse(entry, course, saveTargetKind)
+                            bundle.courseHubs[idx] = updated
+                            topToastMessage = "已存入《${course.name}》· $kindLabel"
+                        }
+                        saveToCourseEntry = null
+                    },
+                    onDismissSaveToCourse = { saveToCourseEntry = null }, selectedArchiveDetail = selectedArchiveDetail,
+                    onDeleteArchive = { item ->
+                        bundle.archives.removeAll { it.id == item.id }
+                        bundle.actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
+                        selectedArchiveDetail = null
+                        Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
+                    },
+                    onDismissArchiveDetail = { selectedArchiveDetail = null }, showConsentDialog = showConsentDialog,
+                    onAcceptConsentAndStart = {
+                        consentAccepted = true; showConsentDialog = false
+                        onRequestStartRecording(
+                            { isRecording = true; bundle.liveMarkers.clear() },
+                            { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
+                        )
+                    },
+                    onDismissConsent = { showConsentDialog = false }, showLiveSheet = showLiveSheet,
+                    isRecording = isRecording, recordingSeconds = recordingSeconds, liveMarkers = bundle.liveMarkers,
+                    onDismissLiveSheet = { showLiveSheet = false }, onStopRecording = ::stopRecordingFlow,
+                    onboardingCompleted = onboardingCompleted, autonomyLevel = autonomyLevel,
                     onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
-                    onOpenCourse = { course ->
-                        selectedCourseHubId = course.id
-                        selectedTab = 2
+                    onQuickAddCourse = { name, timeRange ->
+                        val isoDay = com.classagent.app.agent.runtime.ClockScheduleCalculator.calendarDayToIso(Calendar.getInstance().get(Calendar.DAY_OF_WEEK))
+                        bundle.courseHubs.add(0, CourseHub("course-${System.currentTimeMillis()}", name, "待补充", "待补充", isoDay, 1, 2, timeRange, "3.0 学分", mindMap = CourseMindMapNode("mm-${System.currentTimeMillis()}", "$name 知识框架")))
+                        topToastMessage = "已添加课程《$name》"
                     },
-                    onStartCourseRecording = { course ->
-                        selectedCourseHubId = course.id
-                        selectedTab = 0
-                        startRecordingFlow()
-                        topToastMessage = "已开始《${course.name}》随堂录音"
-                    },
-                    onUpdateCourse = { updated ->
-                        val idx = courseHubs.indexOfFirst { it.id == updated.id }
-                        if (idx >= 0) {
-                            val prev = courseHubs[idx]
-                            courseHubs[idx] = updated
-                            val bNow = System.currentTimeMillis()
-                            val bHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                            val prevDone = prev.todos.associate { it.id to it.done }
-                            updated.todos.forEach { t ->
-                                val wasDone = prevDone[t.id]
-                                if (wasDone == false && t.done) {
-                                    agentEventBus.publish(
-                                        com.classagent.app.agent.perception.AgentEvent(
-                                            id = "evt-todo-done-${t.id}-$bNow",
-                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_COMPLETED,
-                                            courseId = updated.id,
-                                            courseName = updated.name,
-                                            payload = mapOf("todoId" to t.id, "title" to t.title),
-                                            timestampEpochMs = bNow,
-                                        ),
-                                        hourOfDay = bHour,
-                                    )
-                                } else if (!t.done && t.dueLabel.contains("逾期")) {
-                                    agentEventBus.publish(
-                                        com.classagent.app.agent.perception.AgentEvent(
-                                            id = "evt-todo-overdue-${t.id}-$bNow",
-                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_OVERDUE,
-                                            courseId = updated.id,
-                                            courseName = updated.name,
-                                            payload = mapOf("todoId" to t.id, "title" to t.title, "dueLabel" to t.dueLabel),
-                                            timestampEpochMs = bNow,
-                                        ),
-                                        hourOfDay = bHour,
-                                    )
-                                }
-                            }
-                            if (updated.notes.size > prev.notes.size) {
-                                agentEventBus.publish(
-                                    com.classagent.app.agent.perception.AgentEvent(
-                                        id = "evt-note-add-${updated.id}-$bNow",
-                                        type = com.classagent.app.agent.perception.AgentEventType.NOTE_ADDED,
-                                        courseId = updated.id,
-                                        courseName = updated.name,
-                                        payload = mapOf("noteTitle" to (updated.notes.firstOrNull()?.title ?: "")),
-                                        timestampEpochMs = bNow,
-                                    ),
-                                    hourOfDay = bHour,
-                                )
-                            }
-                        }
-                    },
-                    onSaveCourse = { saved ->
-                        val idx = courseHubs.indexOfFirst { it.id == saved.id }
-                        if (idx >= 0) {
-                            courseHubs[idx] = saved
-                            topToastMessage = "已更新课程《${saved.name}》"
-                        } else {
-                            courseHubs.add(0, saved)
-                            actionLogs.add(
-                                0,
-                                ActionLogItem(
-                                    id = "log-sched-${System.currentTimeMillis()}",
-                                    title = "新增课程表日程",
-                                    detail = "《${saved.name}》${saved.timeRange}",
-                                    actionType = "add_schedule",
-                                    targetCourseId = saved.id,
-                                    targetItemId = saved.id,
-                                    timestampLabel = "刚刚",
-                                ),
-                            )
-                            topToastMessage = "已添加课程《${saved.name}》"
-                        }
-                    },
-                    onDeleteCourse = { courseId ->
-                        val removed = courseHubs.firstOrNull { it.id == courseId }
-                        courseHubs.removeAll { it.id == courseId }
-                        if (selectedCourseHubId == courseId) selectedCourseHubId = null
-                        if (removed != null) topToastMessage = "已删除课程《${removed.name}》"
-                    },
-                    onModalSheetVisibleChanged = { hideTabBarForModal = it },
-                )
-
-                2 -> CoursesTabView(
-                    courseHubs = courseHubs,
-                    selectedCourseId = selectedCourseHubId,
-                    onSelectCourse = { selectedCourseHubId = it },
-                    onUpdateCourse = { updated ->
-                        val idx = courseHubs.indexOfFirst { it.id == updated.id }
-                        if (idx >= 0) {
-                            val prev = courseHubs[idx]
-                            courseHubs[idx] = updated
-                            val bNow = System.currentTimeMillis()
-                            val bHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                            val prevDone = prev.todos.associate { it.id to it.done }
-                            updated.todos.forEach { t ->
-                                val wasDone = prevDone[t.id]
-                                if (wasDone == false && t.done) {
-                                    agentEventBus.publish(
-                                        com.classagent.app.agent.perception.AgentEvent(
-                                            id = "evt-todo-done-${t.id}-$bNow",
-                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_COMPLETED,
-                                            courseId = updated.id,
-                                            courseName = updated.name,
-                                            payload = mapOf("todoId" to t.id, "title" to t.title),
-                                            timestampEpochMs = bNow,
-                                        ),
-                                        hourOfDay = bHour,
-                                    )
-                                } else if (!t.done && t.dueLabel.contains("逾期")) {
-                                    agentEventBus.publish(
-                                        com.classagent.app.agent.perception.AgentEvent(
-                                            id = "evt-todo-overdue-${t.id}-$bNow",
-                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_OVERDUE,
-                                            courseId = updated.id,
-                                            courseName = updated.name,
-                                            payload = mapOf("todoId" to t.id, "title" to t.title, "dueLabel" to t.dueLabel),
-                                            timestampEpochMs = bNow,
-                                        ),
-                                        hourOfDay = bHour,
-                                    )
-                                }
-                            }
-                            if (updated.notes.size > prev.notes.size) {
-                                agentEventBus.publish(
-                                    com.classagent.app.agent.perception.AgentEvent(
-                                        id = "evt-note-add-${updated.id}-$bNow",
-                                        type = com.classagent.app.agent.perception.AgentEventType.NOTE_ADDED,
-                                        courseId = updated.id,
-                                        courseName = updated.name,
-                                        payload = mapOf("noteTitle" to (updated.notes.firstOrNull()?.title ?: "")),
-                                        timestampEpochMs = bNow,
-                                    ),
-                                    hourOfDay = bHour,
-                                )
-                            }
-                        }
-                    },
-                    onAddCourse = { name, teacher, room, day ->
-                        val timeRange = when (day) {
-                            1, 4 -> "14:00-15:40"
-                            2 -> "10:00-11:40"
-                            else -> "08:00-09:40"
-                        }
-                        val slotPair = when (day) {
-                            1, 4 -> 6 to 7
-                            2 -> 3 to 4
-                            else -> 1 to 2
-                        }
-                        val created = CourseHub(
-                            id = "course-${System.currentTimeMillis()}",
-                            name = name,
-                            teacher = teacher,
-                            room = room,
-                            scheduleDay = day,
-                            startSlot = slotPair.first,
-                            endSlot = slotPair.second,
-                            timeRange = timeRange,
-                            credit = "3.0 学分",
-                            chapters = listOf(
-                                CourseChapterItem("ch-${System.currentTimeMillis()}-1", "第 1 章 绪论与基础", false, 3),
-                                CourseChapterItem("ch-${System.currentTimeMillis()}-2", "第 2 章 核心概念", false, 4),
-                            ),
-                            mindMap = CourseMindMapNode(
-                                id = "mm-${System.currentTimeMillis()}",
-                                title = "$name 知识体系",
-                                mastery = KnowledgeMastery.LEARNING,
-                            ),
-                        )
-                        courseHubs.add(0, created)
-                        selectedCourseHubId = created.id
-                        topToastMessage = "已创建课程《$name》"
-                    },
-                    archives = archives,
-                    wrongQuestions = wrongQuestions,
-                    onOpenArchive = { selectedArchiveDetail = it },
-                    onRetryWrongQuestions = {
-                        if (wrongQuestions.isNotEmpty()) {
-                            val retryQs = wrongQuestions.take(5).mapIndexed { i, w ->
-                                QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
-                            }
-                            feed.add(
-                                ChatEntry.QuizCard(
-                                    id = "quiz-retry-${System.currentTimeMillis()}",
-                                    title = "错题本重练（${retryQs.size} 题）",
-                                    subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
-                                    questions = retryQs,
-                                ),
-                            )
-                            selectedTab = 0
-                            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                        }
-                    },
-                    onGenerateWeeklyReport = {
-                        selectedTab = 0
-                        sendUserMessage("生成本周学习周报")
-                    },
-                    onAskAi = { prompt, feynman ->
-                        if (feynman) {
-                            feynmanModeEnabled = true
-                            studyModeEnabled = false
-                        }
-                        selectedTab = 0
-                        sendUserMessage(prompt)
-                    },
-                    backdrop = backdrop,
-                    chromatic = chromatic,
-                    tokens = tokens,
-                    darkTheme = darkTheme,
-                    topPadding = statusTop + 8.dp,
-                    bottomPadding = navBottom + 104.dp,
-                )
-
-                3 -> LibraryTabView(
-                    courseHubs = courseHubs,
-                    archives = archives,
-                    onAddNoteToCourse = { courseId, title, content ->
-                        val idx = courseHubs.indexOfFirst { it.id == courseId }
-                        if (idx >= 0) {
-                            val c = courseHubs[idx]
-                            val added = CourseNoteItem(
-                                id = "note-${System.currentTimeMillis()}",
-                                title = title,
-                                content = content,
-                                dateLabel = "刚刚",
-                            )
-                            courseHubs[idx] = c.copy(notes = listOf(added) + c.notes)
-                            val nNow = System.currentTimeMillis()
-                            agentEventBus.publish(
-                                com.classagent.app.agent.perception.AgentEvent(
-                                    id = "evt-note-lib-${added.id}",
-                                    type = com.classagent.app.agent.perception.AgentEventType.NOTE_ADDED,
-                                    courseId = c.id,
-                                    courseName = c.name,
-                                    payload = mapOf("noteId" to added.id, "title" to title),
-                                    timestampEpochMs = nNow,
-                                ),
-                                hourOfDay = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
-                            )
-                            topToastMessage = "已存入《${c.name}》资料库"
-                        }
-                    },
-                    onOpenArchive = { selectedArchiveDetail = it },
-                    onAskAiAboutItem = { courseId, prompt ->
-                        if (courseId != null) selectedCourseHubId = courseId
-                        selectedTab = 0
-                        sendUserMessage(prompt)
-                    },
-                    backdrop = backdrop,
-                    chromatic = chromatic,
-                    tokens = tokens,
-                    darkTheme = darkTheme,
-                    topPadding = statusTop + 12.dp,
-                    bottomPadding = navBottom + 104.dp,
-                )
-
-                else -> FeedTabView(
-                    courseHubs = courseHubs,
-                    wrongQuestionCount = wrongQuestions.size,
-                    reviewQueue = reviewQueue,
-                    actionLogs = actionLogs,
-                    autonomyLevel = autonomyLevel,
-                    agentPaused = agentPaused,
-                    onChangeAutonomyLevel = { level ->
-                        autonomyLevel = level
-                        topToastMessage = "已切换为「${level.label}」"
-                    },
-                    onToggleAgentPaused = { paused ->
-                        val wasPaused = agentPaused
-                        agentPaused = paused
-                        agentCoordinator.updateTrustConfig(AgentTrustConfig(autonomyLevel, paused))
-                        if (wasPaused && !paused) {
-                            scope.launch {
-                                val nowMs = System.currentTimeMillis()
-                                val hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-                                val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
-                                val isOnlineNow = cm?.activeNetwork != null
-                                val snap = agentEventBus.buildSnapshot(
-                                    courses = courseHubs.map {
-                                        com.classagent.app.agent.perception.CourseStateSummary(
-                                            courseId = it.id,
-                                            courseName = it.name,
-                                            noteCount = it.notes.size,
-                                            pendingTodoCount = it.pendingTodoCount,
-                                        )
-                                    },
-                                    remainingTodayCourses = 0,
-                                    upcomingDeadlines = courseHubs.flatMap { h -> h.todos.filter { !it.done }.map { "${h.name}: ${it.title}" } },
-                                    streakDays = 1,
-                                    dueReviewCount = reviewQueue.count { it.stageIndex < 3 },
-                                    nowEpochMs = nowMs,
-                                )
-                                val processed = recordingPipeline.resumeFromPause(snap, hourNow, false, isOnlineNow)
-                                topToastMessage = if (processed > 0) "已恢复自主行动并汇总处理 $processed 条事件" else "已恢复小研自主行动"
-                            }
-                        } else {
-                            topToastMessage = if (paused) "已暂停自主行动（仅感知记录事件）" else "已恢复小研自主行动"
-                        }
-                    },
-                    onCompleteReviewRound = { reviewId ->
-                        val rIdx = reviewQueue.indexOfFirst { it.id == reviewId }
-                        if (rIdx >= 0) {
-                            val updated = LearningLoopEngine.advanceReviewStage(reviewQueue[rIdx])
-                            reviewQueue[rIdx] = updated
-                            acceptedCount += 1
-                            topToastMessage = if (updated.stageIndex >= 3) {
-                                "已巩固「${updated.knowledgePointTitle}」，7天留存达标！"
-                            } else {
-                                "已完成本轮复习，已推进至「${LearningLoopEngine.reviewStageLabel(updated.stageIndex)}」"
-                            }
-                        }
-                    },
-                    onPracticeReviewItem = { item ->
-                        item.courseId?.let { selectedCourseHubId = it }
-                        feed.add(
-                            ChatEntry.QuizCard(
-                                id = "rq-quiz-${System.currentTimeMillis()}",
-                                title = "遗忘曲线重练 · ${item.knowledgePointTitle}",
-                                subtitle = "当前阶段：${LearningLoopEngine.reviewStageLabel(item.stageIndex)} · 《${item.courseName}》",
-                                questions = listOf(
-                                    QuizQuestion(
-                                        id = "q-${item.id}",
-                                        index = 1,
-                                        prompt = item.questionPrompt,
-                                        options = item.options,
-                                        correctKey = item.correctKey,
-                                        explanation = item.explanation,
-                                    ),
-                                ),
-                            ),
-                        )
-                        selectedTab = 0
-                        scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-                    },
-                    onUndoActionLog = { logId -> undoActionLog(logId) },
-                    onDiscussInChat = { courseId, prompt ->
-                        if (courseId != null) selectedCourseHubId = courseId
-                        selectedTab = 0
-                        sendUserMessage(prompt)
-                    },
-                    onOpenCourse = { courseId ->
-                        selectedCourseHubId = courseId
-                        selectedTab = 2
-                    },
-                    backdrop = backdrop,
-                    chromatic = chromatic,
-                    tokens = tokens,
-                    darkTheme = darkTheme,
-                    topPadding = statusTop + 12.dp,
-                    bottomPadding = navBottom + 104.dp,
+                    onRequestNotificationPermission = onRequestNotificationPermission,
+                    onSelectAutonomy = { autonomyLevel = it }, onFinishOnboarding = { onboardingCompleted = true },
+                    showSearchDialog = showSearchDialog, onDismissSearch = { showSearchDialog = false },
+                    activeAudioEvidence = activeAudioEvidence,
+                    onAskAudioFollowUp = { prompt -> activeAudioEvidence = null; selectedTab = 0; sendUserMessage(prompt) },
+                    onDismissAudioEvidence = { activeAudioEvidence = null },
                 )
             }
         }
-
-        // Layer 2: Top progressive Gaussian blur + floating 3-part Agent header (Tab 0)
-        ClassAgentTopHeader(
-            contentBackdrop = contentBackdrop,
-            scope = scope,
-            selectedTab = selectedTab,
-            statusTop = statusTop,
-            bgColor = bgColor,
-            darkTheme = darkTheme,
-            chromaticEnabled = chromaticEnabled,
-            chromatic = chromatic,
-            inkColor = inkColor,
-            subInkColor = subInkColor,
-            accentColor = accentColor,
-            soul = soul,
-            isRecording = isRecording,
-            agentAvatarState = agentAvatarState,
-            recordingSeconds = recordingSeconds,
-            studyModeEnabled = studyModeEnabled,
-            feynmanModeEnabled = feynmanModeEnabled,
-            isMuted = isMuted,
-            showModeMenu = showModeMenu,
-            modeMenuAnchorBounds = modeMenuAnchorBounds,
-            onModeMenuAnchorChanged = { modeMenuAnchorBounds = it },
-            onOpenSearch = { showSearchDialog = true },
-            onTapAvatar = { selectedTab = 2 },
-            onOpenModeMenu = { showModeMenu = true },
-            onDismissModeMenu = { showModeMenu = false },
-            onSelectMode = { study, feynman, toast ->
-                studyModeEnabled = study
-                feynmanModeEnabled = feynman
-                showModeMenu = false
-                topToastMessage = toast
-            },
-            onOpenSettings = { showSettingsOverlay = true },
-            onToggleMute = {
-                isMuted = !isMuted
-                topToastMessage = if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒"
-            },
-            onExpandLiveSheet = { showLiveSheet = true },
-            onMarkConfused = {
-                val stamp = formatDuration(recordingSeconds)
-                liveMarkers.add(0, "[$stamp] 没听懂 · 应用内")
-                feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「没听懂」，课后我会自动帮你挑出这段重点。", "刚刚", stamp))
-                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-            },
-            onMarkImportant = {
-                val stamp = formatDuration(recordingSeconds)
-                liveMarkers.add(0, "[$stamp] 重要 · 应用内")
-                feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「重要」，课后会优先归入重点清单。", "刚刚", stamp))
-                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-            },
-            onStopRecording = { stopRecordingFlow() },
-        )
-
-        // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 5-Tab dock
-        ClassAgentBottomChrome(
-            contentBackdrop = contentBackdrop,
-            selectedTab = selectedTab,
-            onSelectTab = { selectedTab = it },
-            imeVisible = imeVisible,
-            imeBottomAnimated = imeBottomAnimated,
-            hideTabBarForModal = hideTabBarForModal,
-            showSettingsOverlay = showSettingsOverlay,
-            hasActiveAudioEvidence = activeAudioEvidence != null,
-            focusPillExtra = focusPillExtra,
-            attachmentExtra = attachmentExtra,
-            bgColor = bgColor,
-            darkTheme = darkTheme,
-            chromaticEnabled = chromaticEnabled,
-            chromatic = chromatic,
-            inkColor = inkColor,
-            subInkColor = subInkColor,
-            accentColor = accentColor,
-            showScrollToBottom = showScrollToBottom,
-            onScrollToBottom = {
-                userScrolledUp = false
-                if (!isAiStreaming) {
-                    scope.launch { scrollToAbsoluteBottom() }
-                }
-            },
-            focusedCourseObj = courseHubs.firstOrNull { it.id == selectedCourseHubId },
-            onClearFocusCourse = {
-                selectedCourseHubId = null
-                topToastMessage = "已切回跨课程检索"
-            },
-            pendingAttachment = pendingAttachment,
-            onClearAttachment = { pendingAttachment = null },
-            inputText = inputText,
-            onInputChange = { inputText = it },
-            onSend = { sendUserMessage() },
-            onOpenAttachMenu = { showAttachMenu = true },
-            onAttachAnchorChanged = { attachMenuAnchorBounds = it },
-            onLongPressVoiceQuery = { launchVoiceQuery() },
-            isRecording = isRecording,
-            onToggleRecording = { if (isRecording) stopRecordingFlow() else startRecordingFlow() },
-            studyModeEnabled = studyModeEnabled,
-            feynmanModeEnabled = feynmanModeEnabled,
-            onToggleStudyMode = {
-                when {
-                    !studyModeEnabled && !feynmanModeEnabled -> {
-                        studyModeEnabled = true
-                        feynmanModeEnabled = false
-                        topToastMessage = "已开启陪学引导模式"
-                    }
-                    studyModeEnabled -> {
-                        studyModeEnabled = false
-                        feynmanModeEnabled = true
-                        topToastMessage = "已切换为费曼教学模式"
-                    }
-                    else -> {
-                        studyModeEnabled = false
-                        feynmanModeEnabled = false
-                        topToastMessage = "已切回普通对话模式"
-                    }
-                }
-            },
-        )
-
-        // Layer 4: Settings overlay, popovers, toast, modals, onboarding, audio evidence player
-        ClassAgentOverlaysHost(
-            context = context,
-            backdrop = backdrop,
-            contentBackdrop = contentBackdrop,
-            tokens = tokens,
-            darkTheme = darkTheme,
-            inkColor = inkColor,
-            subInkColor = subInkColor,
-            accentColor = accentColor,
-            chromatic = chromatic,
-            statusTop = statusTop,
-            navBottom = navBottom,
-            showSettingsOverlay = showSettingsOverlay,
-            onCloseSettings = { showSettingsOverlay = false },
-            soul = soul,
-            backendHealth = backendHealth,
-            backendBaseUrl = backendBaseUrl,
-            onUpdateBackendUrl = { newUrl ->
-                val cleaned = newUrl.trim().trimEnd('/')
-                if (cleaned.startsWith("https://")) {
-                    backendBaseUrl = cleaned
-                    scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
-                    Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
-                } else {
-                    Toast.makeText(context, "为保障传输安全，地址需以 https:// 开头", Toast.LENGTH_SHORT).show()
-                }
-            },
-            onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
-            onSoulChange = { soul = it },
-            memories = memories,
-            onAddMemory = { type, content ->
-                memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", type, content, "你设定", pinned = true))
-            },
-            onTogglePin = { id ->
-                val i = memories.indexOfFirst { it.id == id }
-                if (i >= 0) memories[i] = memories[i].copy(pinned = !memories[i].pinned)
-            },
-            onForgetMemory = { id -> memories.removeAll { it.id == id } },
-            rapport = rapport,
-            chromaticEnabled = chromaticEnabled,
-            enableClassReminder = enableClassReminder,
-            enableDailyBrief = enableDailyBrief,
-            enableHomeworkPrompt = enableHomeworkPrompt,
-            actionLogs = actionLogs,
-            onToggleDark = { darkThemeOverride = it },
-            onToggleChromatic = { chromaticEnabled = it },
-            onToggleClassReminder = { enableClassReminder = it },
-            onToggleDailyBrief = { enableDailyBrief = it },
-            onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
-            onUndoLog = { logId -> undoActionLog(logId) },
-            monthlyCloudCalls = monthlyCloudCalls,
-            onExportAllData = {
-                val exportText = buildString {
-                    appendLine("Class Agent 数据导出")
-                    appendLine("课程数：${courseHubs.size}")
-                    appendLine("记忆条数：${memories.size}")
-                    appendLine("录音档案数：${archives.size}")
-                    appendLine("复习队列数：${reviewQueue.size}")
-                    appendLine("审计日志数：${actionLogs.size}")
-                    appendLine("本月云端调用次数：$monthlyCloudCalls")
-                }
-                AttachmentAndExportHelpers.shareMarkdown(context, "Class Agent 全部数据摘要", exportText)
-            },
-            onDeleteAllData = {
-                courseHubs.clear()
-                courses.clear()
-                memories.clear()
-                archives.clear()
-                reviewQueue.clear()
-                wrongQuestions.clear()
-                actionLogs.clear()
-                topToastMessage = "已清空全部本地学习数据"
-            },
-            showAttachMenu = showAttachMenu,
-            attachMenuAnchorBounds = attachMenuAnchorBounds,
-            onDismissAttachMenu = { showAttachMenu = false },
-            onLaunchCamera = { cameraLauncher.launch(null) },
-            onLaunchPhotoPicker = { imagePickerLauncher.launch("image/*") },
-            onLaunchFilePicker = { filePickerLauncher.launch(arrayOf("*/*")) },
-            topToastMessage = topToastMessage,
-            saveToCourseEntry = saveToCourseEntry,
-            saveTargetKind = saveTargetKind,
-            courseHubs = courseHubs,
-            onSelectSaveTargetKind = { saveTargetKind = it },
-            onSaveEntryToCourse = { entry, course ->
-                val idx = courseHubs.indexOfFirst { it.id == course.id }
-                if (idx >= 0) {
-                    val (updated, kindLabel) = applySaveEntryToCourse(entry, course, saveTargetKind)
-                    courseHubs[idx] = updated
-                    topToastMessage = "已存入《${course.name}》· $kindLabel"
-                }
-                saveToCourseEntry = null
-            },
-            onDismissSaveToCourse = { saveToCourseEntry = null },
-            selectedArchiveDetail = selectedArchiveDetail,
-            onDeleteArchive = { item ->
-                archives.removeAll { it.id == item.id }
-                actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
-                selectedArchiveDetail = null
-                Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
-            },
-            onDismissArchiveDetail = { selectedArchiveDetail = null },
-            showConsentDialog = showConsentDialog,
-            onAcceptConsentAndStart = {
-                consentAccepted = true
-                showConsentDialog = false
-                onRequestStartRecording(
-                    {
-                        isRecording = true
-                        liveMarkers.clear()
-                    },
-                    { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
-                )
-            },
-            onDismissConsent = { showConsentDialog = false },
-            showLiveSheet = showLiveSheet,
-            isRecording = isRecording,
-            recordingSeconds = recordingSeconds,
-            liveMarkers = liveMarkers,
-            onDismissLiveSheet = { showLiveSheet = false },
-            onStopRecording = { stopRecordingFlow() },
-            onboardingCompleted = onboardingCompleted,
-            autonomyLevel = autonomyLevel,
-            onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
-            onQuickAddCourse = { name, timeRange ->
-                val isoDay = com.classagent.app.agent.runtime.ClockScheduleCalculator.calendarDayToIso(
-                    java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK),
-                )
-                courseHubs.add(
-                    0,
-                    CourseHub(
-                        id = "course-${System.currentTimeMillis()}",
-                        name = name,
-                        teacher = "待补充",
-                        room = "待补充",
-                        scheduleDay = isoDay,
-                        startSlot = 1,
-                        endSlot = 2,
-                        timeRange = timeRange,
-                        credit = "3.0 学分",
-                        mindMap = CourseMindMapNode("mm-${System.currentTimeMillis()}", "$name 知识框架"),
-                    ),
-                )
-                topToastMessage = "已添加课程《$name》"
-            },
-            onRequestNotificationPermission = onRequestNotificationPermission,
-            onSelectAutonomy = { autonomyLevel = it },
-            onFinishOnboarding = { onboardingCompleted = true },
-            showSearchDialog = showSearchDialog,
-            onDismissSearch = { showSearchDialog = false },
-            activeAudioEvidence = activeAudioEvidence,
-            onAskAudioFollowUp = { prompt ->
-                activeAudioEvidence = null
-                selectedTab = 0
-                sendUserMessage(prompt)
-            },
-            onDismissAudioEvidence = { activeAudioEvidence = null },
-        )
-    }
-    }
     }
 }
-

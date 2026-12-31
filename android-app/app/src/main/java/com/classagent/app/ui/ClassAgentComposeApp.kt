@@ -99,7 +99,17 @@ import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.asr.OfflineZhAsrEngine
 import com.classagent.app.asr.QuickVoiceRecorder
+import com.classagent.app.agent.decision.AgentBudgetGovernor
+import com.classagent.app.agent.decision.AgentPlanner
+import com.classagent.app.agent.execution.AgentToolRegistry
+import com.classagent.app.agent.perception.AgentEventBus
+import com.classagent.app.agent.perception.SqlitePerceptionStore
+import com.classagent.app.agent.runtime.AgentRecordingPipeline
+import com.classagent.app.agent.runtime.ComposeAgentWorkspaceGateway
+import com.classagent.app.agent.trust.AgentRuntimeCoordinator
+import com.classagent.app.agent.trust.AgentTrustConfig
 import com.classagent.app.agent.trust.AutonomyLevel
+import com.classagent.app.agent.verification.AgentVerifier
 import com.classagent.app.data.AgentLocalStore
 import com.classagent.app.data.BackendHealth
 import com.classagent.app.data.ChatHistoryItem
@@ -219,6 +229,42 @@ fun ClassAgentComposeApp(
     var feynmanModeEnabled by remember { mutableStateOf(false) }
     var autonomyLevel by remember { mutableStateOf(AutonomyLevel.fromKey(initialState.autonomyLevelKey)) }
     var agentPaused by remember { mutableStateOf(initialState.agentPaused) }
+    val agentPerceptionStore = remember { SqlitePerceptionStore(context) }
+    val agentEventBus = remember { AgentEventBus(agentPerceptionStore) }
+    val agentBudget = remember { AgentBudgetGovernor() }
+    val agentGateway = remember {
+        ComposeAgentWorkspaceGateway(
+            courseHubs = courseHubs,
+            reviewQueue = reviewQueue,
+            feed = feed,
+            onNotify = { title, body, _ ->
+                topToastMessage = "$title · $body"
+            },
+        )
+    }
+    val agentRegistry = remember { AgentToolRegistry(agentGateway) }
+    val agentPlanner = remember { AgentPlanner(agentRegistry, agentBudget) }
+    val agentVerifier = remember { AgentVerifier(agentRegistry, agentBudget) }
+    val agentCoordinator = remember {
+        AgentRuntimeCoordinator(
+            eventBus = agentEventBus,
+            registry = agentRegistry,
+            budget = agentBudget,
+            planner = agentPlanner,
+            verifier = agentVerifier,
+            initialTrust = AgentTrustConfig(autonomyLevel, agentPaused),
+        )
+    }
+    val recordingPipeline = remember {
+        AgentRecordingPipeline(
+            coordinator = agentCoordinator,
+            onLogAction = { item -> actionLogs.add(0, item) },
+            onNotify = { title, body, _ -> topToastMessage = "$title · $body" },
+        )
+    }
+    LaunchedEffect(autonomyLevel, agentPaused) {
+        agentCoordinator.updateTrustConfig(AgentTrustConfig(autonomyLevel, agentPaused))
+    }
     var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
     var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }
     var activeAudioEvidence by remember { mutableStateOf<Pair<ClassArchiveItem, Int>?>(null) }
@@ -534,6 +580,20 @@ fun ClassAgentComposeApp(
                     if (removed) rollbackNote = "，已撤回课后巩固题卡片"
                 }
             }
+            "add_note" -> {
+                val targetId = log.targetItemId
+                if (!targetId.isNullOrBlank()) {
+                    val cIdx = courseHubs.indexOfFirst { hub -> hub.notes.any { it.id == targetId } }
+                    if (cIdx >= 0) {
+                        val hub = courseHubs[cIdx]
+                        val nextNotes = hub.notes.filterNot { it.id == targetId }
+                        if (nextNotes.size != hub.notes.size) {
+                            courseHubs[cIdx] = hub.copy(notes = nextNotes)
+                            rollbackNote = "，已移除《${hub.name}》对应笔记"
+                        }
+                    }
+                }
+            }
         }
         actionLogs[i] = log.copy(undone = true)
         undoneCount += 1
@@ -620,39 +680,69 @@ fun ClassAgentComposeApp(
         scope.launch { listState.animateScrollToItem(feed.lastIndex) }
     }
 
-    // Collect saved 16kHz PCM recordings: prefer on-device offline ASR when bundled, else cloud backend ASR
+    // Collect saved 16kHz PCM recordings: prefer on-device offline ASR when bundled, else cloud backend ASR.
+    // Routes BOTH success AND transcription failures into the real 5-layer AgentRecordingPipeline.
     LaunchedEffect(Unit) {
         RecordingMarkerBus.audioFiles.collect { saved ->
+            val focusedHub = courseHubs.firstOrNull { it.id == selectedCourseHubId } ?: courseHubs.firstOrNull()
+            val cId = focusedHub?.id ?: "general"
+            val cName = focusedHub?.name ?: "课堂记录"
+            val nowCal = java.util.Calendar.getInstance()
+            val hourNow = nowCal.get(java.util.Calendar.HOUR_OF_DAY)
+            val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            val isOnlineNow = cm?.activeNetwork != null
+            val estDurationSec = (saved.byteCount / 32000f).coerceAtLeast(1f)
+
             if (OfflineZhAsrEngine.isModelBundled(context)) {
                 val res = runCatching {
                     OfflineZhAsrEngine.transcribePcmFile(context, saved.pcmFile)
-                }.getOrNull()
-                if (res != null && res.text.isNotBlank()) {
-                    val rtfStr = "%.3f".format(res.rtf)
+                }
+                val okRes = res.getOrNull()
+                if (okRes != null && okRes.text.isNotBlank()) {
+                    val rtfStr = "%.3f".format(okRes.rtf)
                     feed.add(
                         ChatEntry.AgentText(
                             id = "asr-${System.currentTimeMillis()}",
-                            text = "**端侧离线转写完成**（${"%.1f".format(res.durationSec)}s · 耗时 ${res.elapsedMs}ms · RTF $rtfStr）\n\n${res.text}",
+                            text = "**端侧离线转写完成**（${"%.1f".format(okRes.durationSec)}s · 耗时 ${okRes.elapsedMs}ms · RTF $rtfStr）\n\n${okRes.text}",
                             timeLabel = "离线本地",
                         ),
                     )
-                    actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "离线语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
+                    recordingPipeline.onRecordingCompleted(
+                        courseId = cId,
+                        courseName = cName,
+                        topic = "随堂录音",
+                        transcript = okRes.text,
+                        durationSec = okRes.durationSec,
+                        isOnline = isOnlineNow,
+                        hourOfDay = hourNow,
+                    )
                     listState.animateScrollToItem(feed.lastIndex)
                     scope.launch {
                         ClassAgentApiClient.syncRagDocuments(
                             documents = listOf(
                                 RagDocPayload(
                                     docId = "transcript:${System.currentTimeMillis()}",
-                                    courseName = courseHubs.firstOrNull { it.id == selectedCourseHubId }?.name ?: "课堂录音",
+                                    courseName = cName,
                                     sourceKind = "transcript",
                                     title = "课堂语音转写",
-                                    content = res.text,
+                                    content = okRes.text,
                                     citationLabel = "课堂录音转写",
                                 ),
                             ),
                             baseUrl = backendBaseUrl,
                         )
                     }
+                } else {
+                    recordingPipeline.onRecordingCompleted(
+                        courseId = cId,
+                        courseName = cName,
+                        topic = "随堂录音",
+                        transcript = null,
+                        durationSec = estDurationSec,
+                        errorReason = res.exceptionOrNull()?.message ?: "端侧离线转写结果为空",
+                        isOnline = isOnlineNow,
+                        hourOfDay = hourNow,
+                    )
                 }
             } else {
                 val res = runCatching {
@@ -660,33 +750,53 @@ fun ClassAgentComposeApp(
                         pcmFile = saved.pcmFile,
                         baseUrl = backendBaseUrl,
                     )
-                }.getOrNull()
-                if (res != null && res.text.isNotBlank()) {
-                    val rtfStr = "%.3f".format(res.rtf)
+                }
+                val okRes = res.getOrNull()
+                if (okRes != null && okRes.text.isNotBlank()) {
+                    val rtfStr = "%.3f".format(okRes.rtf)
                     feed.add(
                         ChatEntry.AgentText(
                             id = "asr-cloud-${System.currentTimeMillis()}",
-                            text = "**云端转写完成**（${"%.1f".format(res.durationSec)}s · 耗时 ${res.elapsedMs}ms · RTF $rtfStr）\n\n${res.text}",
+                            text = "**云端转写完成**（${"%.1f".format(okRes.durationSec)}s · 耗时 ${okRes.elapsedMs}ms · RTF $rtfStr）\n\n${okRes.text}",
                             timeLabel = "云端 ASR",
                         ),
                     )
-                    actionLogs.add(0, ActionLogItem("asr-log-${System.currentTimeMillis()}", "云端语音转写", "已识别 ${res.text.length} 字（${res.elapsedMs}ms）"))
+                    recordingPipeline.onRecordingCompleted(
+                        courseId = cId,
+                        courseName = cName,
+                        topic = "随堂录音",
+                        transcript = okRes.text,
+                        durationSec = okRes.durationSec,
+                        isOnline = isOnlineNow,
+                        hourOfDay = hourNow,
+                    )
                     listState.animateScrollToItem(feed.lastIndex)
                     scope.launch {
                         ClassAgentApiClient.syncRagDocuments(
                             documents = listOf(
                                 RagDocPayload(
                                     docId = "transcript:${System.currentTimeMillis()}",
-                                    courseName = courseHubs.firstOrNull { it.id == selectedCourseHubId }?.name ?: "课堂录音",
+                                    courseName = cName,
                                     sourceKind = "transcript",
                                     title = "课堂语音转写",
-                                    content = res.text,
+                                    content = okRes.text,
                                     citationLabel = "课堂录音转写",
                                 ),
                             ),
                             baseUrl = backendBaseUrl,
                         )
                     }
+                } else {
+                    recordingPipeline.onRecordingCompleted(
+                        courseId = cId,
+                        courseName = cName,
+                        topic = "随堂录音",
+                        transcript = null,
+                        durationSec = estDurationSec,
+                        errorReason = res.exceptionOrNull()?.message ?: if (!isOnlineNow) "当前离线，云端转写不可达" else "云端转写返回为空",
+                        isOnline = isOnlineNow,
+                        hourOfDay = hourNow,
+                    )
                 }
             }
         }
@@ -1641,8 +1751,36 @@ fun ClassAgentComposeApp(
                         topToastMessage = "已切换为「${level.label}」"
                     },
                     onToggleAgentPaused = { paused ->
+                        val wasPaused = agentPaused
                         agentPaused = paused
-                        topToastMessage = if (paused) "已暂停自主行动（仅感知记录事件）" else "已恢复小研自主行动"
+                        agentCoordinator.updateTrustConfig(AgentTrustConfig(autonomyLevel, paused))
+                        if (wasPaused && !paused) {
+                            scope.launch {
+                                val nowMs = System.currentTimeMillis()
+                                val hourNow = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                                val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+                                val isOnlineNow = cm?.activeNetwork != null
+                                val snap = agentEventBus.buildSnapshot(
+                                    courses = courseHubs.map {
+                                        com.classagent.app.agent.perception.CourseStateSummary(
+                                            courseId = it.id,
+                                            courseName = it.name,
+                                            noteCount = it.notes.size,
+                                            pendingTodoCount = it.pendingTodoCount,
+                                        )
+                                    },
+                                    remainingTodayCourses = 0,
+                                    upcomingDeadlines = courseHubs.flatMap { h -> h.todos.filter { !it.done }.map { "${h.name}: ${it.title}" } },
+                                    streakDays = 1,
+                                    dueReviewCount = reviewQueue.count { it.stageIndex < 3 },
+                                    nowEpochMs = nowMs,
+                                )
+                                val processed = recordingPipeline.resumeFromPause(snap, hourNow, false, isOnlineNow)
+                                topToastMessage = if (processed > 0) "已恢复自主行动并汇总处理 $processed 条事件" else "已恢复小研自主行动"
+                            }
+                        } else {
+                            topToastMessage = if (paused) "已暂停自主行动（仅感知记录事件）" else "已恢复小研自主行动"
+                        }
                     },
                     onCompleteReviewRound = { reviewId ->
                         val rIdx = reviewQueue.indexOfFirst { it.id == reviewId }

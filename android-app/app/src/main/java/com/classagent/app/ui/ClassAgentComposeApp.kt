@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.graphics.asImageBitmap
@@ -849,6 +850,20 @@ fun ClassAgentComposeApp(
         memories.filter { it.content.contains(q, true) }.forEach { add("记忆：${it.content}") }
     }.take(8)
 
+    val hasFocusedCourse = courseHubs.any { it.id == selectedCourseHubId }
+    val focusPillExtra = if (hasFocusedCourse) 44.dp else 0.dp
+    val attachmentExtra = if (pendingAttachment != null) 60.dp else 0.dp
+
+    BackHandler(enabled = showSearchDialog) {
+        showSearchDialog = false
+    }
+    BackHandler(enabled = showModeMenu) {
+        showModeMenu = false
+    }
+    BackHandler(enabled = showAttachMenu) {
+        showAttachMenu = false
+    }
+
     val drawerOuterBg = if (darkTheme) Color(0xFF0A0B0E) else Color(0xFFF3F4F6)
     BoxWithConstraints(
         modifier = Modifier
@@ -960,7 +975,7 @@ fun ClassAgentComposeApp(
             when (selectedTab) {
                 0 -> {
                     val chatTopPad = statusTop + if (isRecording) 144.dp else 94.dp
-                    val chatBottomPad = imeBottomAnimated + if (imeVisible) 88.dp else 156.dp
+                    val chatBottomPad = imeBottomAnimated + (if (imeVisible) 92.dp else 164.dp) + focusPillExtra + attachmentExtra
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
                     LazyColumn(
                         state = listState,
@@ -1565,12 +1580,23 @@ fun ClassAgentComposeApp(
         }
 
         // Official PrismalAGSL morphing liquid-glass dropdown popover for learning modes
+        val modePopoverYOffsetPx = with(LocalDensity.current) { 16.dp.toPx() }
+        val adjustedModeAnchor = if (modeMenuAnchorBounds == Rect.Zero) {
+            Rect.Zero
+        } else {
+            Rect(
+                left = modeMenuAnchorBounds.left,
+                top = modeMenuAnchorBounds.top + modePopoverYOffsetPx,
+                right = modeMenuAnchorBounds.right,
+                bottom = modeMenuAnchorBounds.bottom + modePopoverYOffsetPx,
+            )
+        }
         PrismalGlassMenu(
             expanded = showModeMenu,
             onDismissRequest = { showModeMenu = false },
-            anchorBounds = modeMenuAnchorBounds,
+            anchorBounds = adjustedModeAnchor,
             backdrop = contentBackdrop,
-            width = 204.dp,
+            width = 176.dp,
             scrimColor = Color.Transparent,
             surfaceColor = if (darkTheme) Color(0xFF1C1C1E).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.72f),
         ) {
@@ -1633,7 +1659,7 @@ fun ClassAgentComposeApp(
         // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing (Muse style)
         EdgeProgressiveBlur(
             backdrop = contentBackdrop,
-            height = imeBottomAnimated + if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp,
+            height = imeBottomAnimated + (if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp) + (if (selectedTab == 0) focusPillExtra + attachmentExtra else 0.dp),
             edgeColor = bgColor,
             isTop = false,
             blurRadiusDp = 22.dp,
@@ -1649,34 +1675,51 @@ fun ClassAgentComposeApp(
             if (selectedTab == 0) {
                 val focusedCourseObj = courseHubs.firstOrNull { it.id == selectedCourseHubId }
                 if (focusedCourseObj != null) {
-                    Row(
+                    PrismalGlassSurface(
+                        backdrop = contentBackdrop,
                         modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 2.dp)
-                            .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
-                            .border(0.6.dp, accentColor.copy(alpha = 0.35f), RoundedCornerShape(DesignRadii.pill))
-                            .padding(horizontal = 11.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            .padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+                            .height(34.dp),
+                        shape = { PrismalRoundedRectangle(17.dp) },
+                        blurRadius = 10.dp,
+                        tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                        tintAlpha = if (darkTheme) 0.78f else 0.82f,
+                        chromaticAberration = if (darkTheme) 0.015f else 0.010f,
                     ) {
-                        Icon(TablerIcons.Book, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
-                        Text(
-                            "聚焦：《${focusedCourseObj.name}》",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = inkColor,
-                        )
-                        Icon(
-                            TablerIcons.X,
-                            contentDescription = "取消聚焦",
-                            tint = subInkColor,
+                        Row(
                             modifier = Modifier
-                                .size(15.dp)
-                                .clickable {
-                                    selectedCourseHubId = null
-                                    topToastMessage = "已切回跨课程检索"
-                                },
-                        )
+                                .fillMaxHeight()
+                                .padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            Icon(TablerIcons.Book, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
+                            Text(
+                                "聚焦：《${focusedCourseObj.name}》",
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = inkColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        selectedCourseHubId = null
+                                        topToastMessage = "已切回跨课程检索"
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    TablerIcons.X,
+                                    contentDescription = "取消聚焦",
+                                    tint = subInkColor,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                            }
+                        }
                     }
                 }
                 pendingAttachment?.let { att ->

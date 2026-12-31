@@ -8,6 +8,15 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十）· 全自动化全流程真实用户 UI 审查与 3 项交互/排版修复
+
+- **审查覆盖（`Pixel_8_API_37` `1080×2400`，浅色 + 深色双模式）**：Tab 0（对话首页、侧边搜索抽屉、模式切换弹层、附件弹窗、课程聚焦问答流式状态）、Tab 1（5 日课表与课程详情弹层）、Tab 2（课程列表、详情 5 个子标签页、`问小研` 联动跳转）、Tab 3（我的顶部/底部及深色模式）。
+- **发现并修复 3 项问题 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  1. **P0 · `聚焦：《课程名》 ×` 胶囊遮挡对话气泡（浅/深色双现）**：动态计算 `focusPillExtra`（`44dp`）与 `attachmentExtra`（`60dp`）并同步叠加到对话列表 `chatBottomPad` 与底部 `EdgeProgressiveBlur` 高度，同时将该胶囊升级为 `PrismalGlassSurface` 液态玻璃材质（`34dp` 高、圆角 `17dp`、`28dp` 关闭热区）。
+  2. **P1 · 模式弹层遮挡头像下方「小研」名牌**：为 `PrismalGlassMenu` 的锚点向下偏移 `16dp` 并将宽度由 `204dp` 收敛至 `176dp`，彻底避开「小研」名牌且无文字截断。
+  3. **P1 · 侧边搜索抽屉等弹层缺少系统返回键拦截**：在 `showSearchDialog`（侧边搜索抽屉）、`showModeMenu`（模式弹层）与 `showAttachMenu`（附件弹窗）补齐 `BackHandler`，修复按系统返回键直接退出 App 的问题。
+- **构建与实机复验**：`assembleSlimDebug testSlimDebugUnitTest` 通过（29s），`logcat` 应用层 0 崩溃；`v7_after_drawer_back.png`、`v7_mode_popover_fixed.png`、`v7_chat_focus_fixed_light.png` 与 `v7_chat_focus_fixed_dark.png` 均已逐张实测确认无遮挡、无溢出、无闪退。
+
 ### 2026-12-31（续九）· 修复卡片点击灰色直角水波纹溢出，升级圆角柔和按压反馈
 
 - **根因**：`CoursesTabView.kt` 中 5 处 `ContentSurfaceCard` 将 `.clickable { ... }` 挂在了外部 `modifier`（位于 `ContentSurfaceCard` 内部 `.clip(RoundedCornerShape)` 之前），导致 Material 默认深灰水波纹按未裁切矩形渲染并溢出圆角边界。

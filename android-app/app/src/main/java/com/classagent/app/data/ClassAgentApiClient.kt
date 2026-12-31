@@ -1,5 +1,6 @@
 package com.classagent.app.data
 
+import com.classagent.app.BuildConfig
 import com.classagent.app.ui.AgentSoulConfig
 import com.classagent.app.ui.ChatEntry
 import com.classagent.app.ui.MemoryItem
@@ -68,7 +69,13 @@ sealed interface ChatStreamEvent {
  * Default points to the deployed production FastAPI backend; editable in-app under 「我的」.
  */
 object ClassAgentApiClient {
-    const val DEFAULT_BASE_URL = "http://45.205.29.84:8001/api/v1"
+    val DEFAULT_BASE_URL: String
+        get() = BuildConfig.API_BASE_URL.trimEnd('/')
+
+    fun normalizeHttpsBaseUrl(raw: String?): String {
+        val cleaned = raw?.trim()?.trimEnd('/').orEmpty()
+        return if (cleaned.startsWith("https://")) cleaned else DEFAULT_BASE_URL
+    }
 
     @Volatile
     private var cachedAccessToken: String? = null

@@ -36,8 +36,18 @@ android {
     }
 
     buildTypes {
-        release {
+        getByName("debug") {
+            val debugUrl = (project.findProperty("CLASS_AGENT_DEBUG_API_BASE_URL") as? String)
+                ?: (project.findProperty("CLASS_AGENT_API_BASE_URL") as? String)
+                ?: "https://45-205-29-84.sslip.io/api/v1"
+            buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
+        }
+        getByName("release") {
             isMinifyEnabled = false
+            val releaseUrl = (project.findProperty("CLASS_AGENT_RELEASE_API_BASE_URL") as? String)
+                ?: (project.findProperty("CLASS_AGENT_API_BASE_URL") as? String)
+                ?: "https://45-205-29-84.sslip.io/api/v1"
+            buildConfigField("String", "API_BASE_URL", "\"$releaseUrl\"")
         }
     }
 
@@ -48,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

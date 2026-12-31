@@ -2618,12 +2618,12 @@ fun ClassAgentComposeApp(
                     backendBaseUrl = backendBaseUrl,
                     onUpdateBackendUrl = { newUrl ->
                         val cleaned = newUrl.trim().trimEnd('/')
-                        if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+                        if (cleaned.startsWith("https://")) {
                             backendBaseUrl = cleaned
                             scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
                             Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
                         } else {
-                            Toast.makeText(context, "地址需以 http:// 或 https:// 开头", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "为保障传输安全，地址需以 https:// 开头", Toast.LENGTH_SHORT).show()
                         }
                     },
                     onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },

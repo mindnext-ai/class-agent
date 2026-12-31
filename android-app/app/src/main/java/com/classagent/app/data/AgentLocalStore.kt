@@ -267,11 +267,9 @@ object AgentLocalStore {
                 undoneCount = json.optInt("undoneCount", 0),
                 dismissedCount = json.optInt("dismissedCount", 1),
                 studyModeEnabled = json.optBoolean("studyModeEnabled", false),
-                backendBaseUrl = json.optString("backendBaseUrl", ClassAgentApiClient.DEFAULT_BASE_URL)
-                    .ifBlank { ClassAgentApiClient.DEFAULT_BASE_URL }
-                    .let { saved ->
-                        if (saved == "http://10.0.2.2:8000/api/v1") ClassAgentApiClient.DEFAULT_BASE_URL else saved
-                    },
+                backendBaseUrl = ClassAgentApiClient.normalizeHttpsBaseUrl(
+                    json.optString("backendBaseUrl", ClassAgentApiClient.DEFAULT_BASE_URL),
+                ),
                 courses = courses,
                 wrongQuestions = wrongQuestions,
                 courseHubs = if (courseHubs.isEmpty()) CourseSampleData.initialCourses() else courseHubs,

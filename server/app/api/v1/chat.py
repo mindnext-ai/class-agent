@@ -333,6 +333,7 @@ async def agent_chat_stream(
             # L1 (exact structured course context) + L2 (Hybrid SQLite FTS5 + Vector + RRF RAG)
             rag_hits = get_rag_store().search(
                 payload.question,
+                user_id=str(_user_id),
                 course_name=payload.focused_course_name,
                 top_k=4,
             )

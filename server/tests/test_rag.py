@@ -118,3 +118,48 @@ def test_rag_http_endpoints():
     body = r_search.json()
     assert body["has_grounding"] is True
     assert body["hits"][0]["doc_id"] == "pytest_tmp:1"
+
+
+def test_rag_multi_tenant_isolation():
+    user_a = uuid4()
+    user_b = uuid4()
+    client_a = TestClient(
+        app,
+        headers={"Host": "localhost", "Authorization": f"Bearer {create_access_token(user_a)}"},
+    )
+    client_b = TestClient(
+        app,
+        headers={"Host": "localhost", "Authorization": f"Bearer {create_access_token(user_b)}"},
+    )
+
+    r_up = client_a.post(
+        "/api/v1/rag/upsert",
+        json={
+            "replace_prefix": "iso:",
+            "documents": [
+                {
+                    "doc_id": "iso:secret",
+                    "course_name": "密码学",
+                    "source_kind": "note",
+                    "title": "私密课堂笔记",
+                    "content": "零知识证明与同态加密仅属于用户A。",
+                    "citation_label": "《密码学》· 笔记",
+                }
+            ],
+        },
+    )
+    assert r_up.status_code == 200
+    assert r_up.json()["stats"]["document_count"] == 1
+
+    # User B cannot see User A's docs in status or search
+    assert client_b.get("/api/v1/rag/status").json()["document_count"] == 0
+    b_search = client_b.post("/api/v1/rag/search", json={"query": "零知识证明", "top_k": 5}).json()
+    assert b_search["has_grounding"] is False
+    assert b_search["hits"] == []
+
+    # User B deleting the same prefix cannot affect User A's docs
+    del_b = client_b.post("/api/v1/rag/upsert", json={"replace_prefix": "iso:", "documents": []}).json()
+    assert del_b["deleted"] == 0
+    a_search = client_a.post("/api/v1/rag/search", json={"query": "零知识证明", "top_k": 5}).json()
+    assert a_search["has_grounding"] is True
+    assert a_search["hits"][0]["doc_id"] == "iso:secret"

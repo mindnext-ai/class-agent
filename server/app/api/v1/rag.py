@@ -35,19 +35,20 @@ class RagSearchRequest(BaseModel):
 
 
 @router.get("/status")
-async def rag_status(_user_id: UUID = Depends(get_current_user_id)) -> dict:
-    return get_rag_store().stats()
+async def rag_status(user_id: UUID = Depends(get_current_user_id)) -> dict:
+    return get_rag_store().stats(user_id=str(user_id))
 
 
 @router.post("/upsert")
 async def rag_upsert(
     payload: RagUpsertRequest,
-    _user_id: UUID = Depends(get_current_user_id),
+    user_id: UUID = Depends(get_current_user_id),
 ) -> dict:
     store = get_rag_store()
+    owner = str(user_id)
     deleted = 0
     if payload.replace_prefix:
-        deleted = store.delete_by_prefix(payload.replace_prefix)
+        deleted = store.delete_by_prefix(payload.replace_prefix, user_id=owner)
     docs = [
         RagDocument(
             doc_id=d.doc_id,
@@ -61,18 +62,19 @@ async def rag_upsert(
         )
         for d in payload.documents
     ]
-    upserted = store.upsert_documents(docs, auto_embed=True)
-    return {"upserted": upserted, "deleted": deleted, "stats": store.stats()}
+    upserted = store.upsert_documents(docs, user_id=owner, auto_embed=True)
+    return {"upserted": upserted, "deleted": deleted, "stats": store.stats(user_id=owner)}
 
 
 @router.post("/search")
 async def rag_search(
     payload: RagSearchRequest,
-    _user_id: UUID = Depends(get_current_user_id),
+    user_id: UUID = Depends(get_current_user_id),
 ) -> dict:
     store = get_rag_store()
     hits = store.search(
         payload.query,
+        user_id=str(user_id),
         course_name=payload.course_name,
         top_k=payload.top_k,
     )

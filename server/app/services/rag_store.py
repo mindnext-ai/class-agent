@@ -153,6 +153,7 @@ class RagStore:
                 """
                 CREATE TABLE IF NOT EXISTS rag_chunks (
                     doc_id TEXT PRIMARY KEY,
+                    user_id TEXT NOT NULL DEFAULT '',
                     scope_type TEXT NOT NULL DEFAULT 'course',
                     scope_id TEXT NOT NULL DEFAULT '',
                     course_name TEXT NOT NULL DEFAULT '',
@@ -166,8 +167,14 @@ class RagStore:
                 )
                 """
             )
+            cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(rag_chunks)").fetchall()}
+            if "user_id" not in cols:
+                self._conn.execute("ALTER TABLE rag_chunks ADD COLUMN user_id TEXT NOT NULL DEFAULT ''")
             self._conn.execute(
                 "CREATE INDEX IF NOT EXISTS ix_rag_chunks_course ON rag_chunks(course_name)"
+            )
+            self._conn.execute(
+                "CREATE INDEX IF NOT EXISTS ix_rag_chunks_user_course ON rag_chunks(user_id, course_name)"
             )
             self._conn.execute(
                 """
@@ -208,9 +215,10 @@ class RagStore:
             logger.warning("Embedding API call failed, falling back to FTS5 BM25: %s", exc)
             return None
 
-    def upsert_documents(self, docs: list[RagDocument], *, auto_embed: bool = True) -> int:
+    def upsert_documents(self, docs: list[RagDocument], *, user_id: str = "", auto_embed: bool = True) -> int:
         if not docs:
             return 0
+        owner = str(user_id)
         now = time.time()
         settings = get_settings()
         missing_idx = [i for i, d in enumerate(docs) if d.embedding is None]
@@ -221,17 +229,19 @@ class RagStore:
                 for idx, vec in zip(missing_idx, embs):
                     docs[idx].embedding = vec
 
+        upserted = 0
         with self._lock:
             for d in docs:
+                scoped_id = f"{owner}::{d.doc_id}" if owner else d.doc_id
                 emb_blob = _pack_embedding(d.embedding) if d.embedding else None
                 emb_model = settings.embedding_model if d.embedding else None
                 citation = d.citation_label or f"《{d.course_name}》· {d.title}" if d.course_name else d.title
                 self._conn.execute(
                     """
                     INSERT INTO rag_chunks (
-                        doc_id, scope_type, scope_id, course_name, source_kind,
+                        doc_id, user_id, scope_type, scope_id, course_name, source_kind,
                         title, content, citation_label, embedding, embedding_model, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(doc_id) DO UPDATE SET
                         scope_type=excluded.scope_type,
                         scope_id=excluded.scope_id,
@@ -243,9 +253,11 @@ class RagStore:
                         embedding=COALESCE(excluded.embedding, rag_chunks.embedding),
                         embedding_model=COALESCE(excluded.embedding_model, rag_chunks.embedding_model),
                         updated_at=excluded.updated_at
+                    WHERE rag_chunks.user_id = excluded.user_id
                     """,
                     (
-                        d.doc_id,
+                        scoped_id,
+                        owner,
                         d.scope_type,
                         d.scope_id,
                         d.course_name,
@@ -258,33 +270,35 @@ class RagStore:
                         now,
                     ),
                 )
-                self._conn.execute("DELETE FROM rag_chunks_fts WHERE doc_id = ?", (d.doc_id,))
+                self._conn.execute("DELETE FROM rag_chunks_fts WHERE doc_id = ?", (scoped_id,))
                 self._conn.execute(
                     """
                     INSERT INTO rag_chunks_fts (doc_id, course_name_tok, title_tok, content_tok, source_kind)
                     VALUES (?, ?, ?, ?, ?)
                     """,
                     (
-                        d.doc_id,
+                        scoped_id,
                         tokenize_zh_hybrid(d.course_name),
                         tokenize_zh_hybrid(d.title),
                         tokenize_zh_hybrid(d.content),
                         d.source_kind,
                     ),
                 )
+                upserted += 1
             self._conn.commit()
-        return len(docs)
+        return upserted
 
-    def delete_by_prefix(self, doc_id_prefix: str) -> int:
-        pattern = f"{doc_id_prefix}%"
+    def delete_by_prefix(self, doc_id_prefix: str, *, user_id: str = "") -> int:
+        owner = str(user_id)
+        pattern = f"{owner}::{doc_id_prefix}%" if owner else f"{doc_id_prefix}%"
         with self._lock:
             rows = self._conn.execute(
-                "SELECT doc_id FROM rag_chunks WHERE doc_id LIKE ?", (pattern,)
+                "SELECT doc_id FROM rag_chunks WHERE user_id = ? AND doc_id LIKE ?", (owner, pattern)
             ).fetchall()
             ids = [r["doc_id"] for r in rows]
             if not ids:
                 return 0
-            self._conn.execute("DELETE FROM rag_chunks WHERE doc_id LIKE ?", (pattern,))
+            self._conn.execute("DELETE FROM rag_chunks WHERE user_id = ? AND doc_id LIKE ?", (owner, pattern))
             for doc_id in ids:
                 self._conn.execute("DELETE FROM rag_chunks_fts WHERE doc_id = ?", (doc_id,))
             self._conn.commit()
@@ -294,11 +308,13 @@ class RagStore:
         self,
         query: str,
         *,
+        user_id: str = "",
         course_name: Optional[str] = None,
         top_k: int = 5,
         query_embedding: Optional[list[float]] = None,
         min_rrf_score: float = 0.008,
     ) -> list[RagSearchHit]:
+        owner = str(user_id)
         q = query.strip()
         if not q:
             return []
@@ -324,11 +340,11 @@ class RagStore:
                             SELECT c.*, bm25(rag_chunks_fts, 0.0, 1.5, 2.5, 1.0, 0.0) AS rank_score
                             FROM rag_chunks_fts
                             JOIN rag_chunks c ON c.doc_id = rag_chunks_fts.doc_id
-                            WHERE rag_chunks_fts MATCH ? AND c.course_name LIKE ?
+                            WHERE rag_chunks_fts MATCH ? AND c.user_id = ? AND c.course_name LIKE ?
                             ORDER BY rank_score ASC
                             LIMIT ?
                             """,
-                            (fts_q, f"%{course_name}%", max(top_k * 4, 20)),
+                            (fts_q, owner, f"%{course_name}%", max(top_k * 4, 20)),
                         ).fetchall()
                     else:
                         rows = self._conn.execute(
@@ -336,11 +352,11 @@ class RagStore:
                             SELECT c.*, bm25(rag_chunks_fts, 0.0, 1.5, 2.5, 1.0, 0.0) AS rank_score
                             FROM rag_chunks_fts
                             JOIN rag_chunks c ON c.doc_id = rag_chunks_fts.doc_id
-                            WHERE rag_chunks_fts MATCH ?
+                            WHERE rag_chunks_fts MATCH ? AND c.user_id = ?
                             ORDER BY rank_score ASC
                             LIMIT ?
                             """,
-                            (fts_q, max(top_k * 4, 20)),
+                            (fts_q, owner, max(top_k * 4, 20)),
                         ).fetchall()
                     for idx, r in enumerate(rows):
                         doc_id = r["doc_id"]
@@ -353,12 +369,13 @@ class RagStore:
             if query_embedding:
                 if course_name:
                     vec_rows = self._conn.execute(
-                        "SELECT * FROM rag_chunks WHERE embedding IS NOT NULL AND course_name LIKE ?",
-                        (f"%{course_name}%",),
+                        "SELECT * FROM rag_chunks WHERE user_id = ? AND embedding IS NOT NULL AND course_name LIKE ?",
+                        (owner, f"%{course_name}%"),
                     ).fetchall()
                 else:
                     vec_rows = self._conn.execute(
-                        "SELECT * FROM rag_chunks WHERE embedding IS NOT NULL"
+                        "SELECT * FROM rag_chunks WHERE user_id = ? AND embedding IS NOT NULL",
+                        (owner,),
                     ).fetchall()
                 scored_vecs: list[tuple[float, sqlite3.Row]] = []
                 for r in vec_rows:
@@ -379,6 +396,7 @@ class RagStore:
             return []
 
         rrf_k = 60.0
+        owner_prefix = f"{owner}::" if owner else ""
         hits: list[RagSearchHit] = []
         for doc_id in all_ids:
             r_score = 0.0
@@ -389,9 +407,10 @@ class RagStore:
             if r_score < min_rrf_score:
                 continue
             r = meta_by_id[doc_id]
+            public_doc_id = doc_id.removeprefix(owner_prefix) if owner_prefix else doc_id
             hits.append(
                 RagSearchHit(
-                    doc_id=doc_id,
+                    doc_id=public_doc_id,
                     course_name=r["course_name"],
                     source_kind=r["source_kind"],
                     title=r["title"],
@@ -405,14 +424,19 @@ class RagStore:
         hits.sort(key=lambda h: h.score, reverse=True)
         return hits[:top_k]
 
-    def stats(self) -> dict[str, Any]:
+    def stats(self, *, user_id: str = "") -> dict[str, Any]:
+        owner = str(user_id)
         with self._lock:
-            total = self._conn.execute("SELECT COUNT(*) FROM rag_chunks").fetchone()[0]
+            total = self._conn.execute(
+                "SELECT COUNT(*) FROM rag_chunks WHERE user_id = ?", (owner,)
+            ).fetchone()[0]
             with_emb = self._conn.execute(
-                "SELECT COUNT(*) FROM rag_chunks WHERE embedding IS NOT NULL"
+                "SELECT COUNT(*) FROM rag_chunks WHERE user_id = ? AND embedding IS NOT NULL",
+                (owner,),
             ).fetchone()[0]
             courses = self._conn.execute(
-                "SELECT COUNT(DISTINCT course_name) FROM rag_chunks WHERE course_name != ''"
+                "SELECT COUNT(DISTINCT course_name) FROM rag_chunks WHERE user_id = ? AND course_name != ''",
+                (owner,),
             ).fetchone()[0]
         db_bytes = self.db_path.stat().st_size if self.db_path.exists() else 0
         return {

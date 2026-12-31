@@ -95,9 +95,10 @@ def test_offline_asr_status_endpoint() -> None:
     resp = client.get("/api/v1/asr/offline/status", headers=AUTH_HEADERS)
     assert resp.status_code == 200
     data = resp.json()
-    assert data["ready"] is True
-    assert "sherpa-onnx-" in data["engine"]
-    assert data["glossary_terms"] >= 80
+    assert data == {"ready": True}
+    assert "model_dir" not in data
+    assert "model_file" not in data
+    assert "engine" not in data
 
 
 def _auth_headers() -> dict[str, str]:

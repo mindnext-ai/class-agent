@@ -5,7 +5,6 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 
 from app.core.security import get_current_user_id
-from app.providers.asr_hotwords import DEFAULT_UNIVERSITY_STEM_GLOSSARY
 from app.providers.registry import get_providers
 
 router = APIRouter(prefix="/asr", tags=["asr-offline"])
@@ -14,16 +13,7 @@ router = APIRouter(prefix="/asr", tags=["asr-offline"])
 @router.get("/offline/status")
 async def offline_asr_status() -> dict:
     local = get_providers().asr_local
-    model_file = local.resolve_model_file()
-    return {
-        "ready": local.is_ready(),
-        "engine": local.engine_label(),
-        "model_dir": str(local.model_dir.name),
-        "model_file": model_file.name if model_file else None,
-        "num_threads": local.num_threads,
-        "provider": local.provider,
-        "glossary_terms": len(DEFAULT_UNIVERSITY_STEM_GLOSSARY),
-    }
+    return {"ready": local.is_ready()}
 
 
 @router.post("/offline/transcribe")

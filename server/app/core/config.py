@@ -15,13 +15,13 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     app_name: str = "Class Agent API"
-    cors_origins: List[str] = ["*"]
+    cors_origins: List[str] = ["https://45-205-29-84.sslip.io"]
 
     # Database
     database_url: str = "postgresql+asyncpg://class_agent:class_agent_dev@localhost:5432/class_agent"
 
-    # Auth
-    jwt_secret_key: str = "dev-insecure-secret-change-in-production"
+    # Auth (required from environment; validated fail-fast at startup)
+    jwt_secret_key: str = ""
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 60 * 24 * 7
 
@@ -93,6 +93,23 @@ class Settings(BaseSettings):
         if not p.is_absolute():
             p = Path(__file__).resolve().parent.parent.parent / p
         return (p / "tokens.txt").exists() and any(p.glob("*.onnx"))
+
+    def validate_security(self) -> None:
+        secret = self.jwt_secret_key.strip()
+        insecure_placeholders = {
+            "",
+            "dev-insecure-secret-change-in-production",
+            "change_me_to_a_long_random_secret",
+            "secret",
+        }
+        if secret in insecure_placeholders or len(secret) < 16:
+            raise RuntimeError(
+                "JWT_SECRET_KEY must be set via environment to a non-placeholder secret of at least 16 characters."
+            )
+        if any(origin.strip() == "*" for origin in self.cors_origins):
+            raise RuntimeError(
+                "CORS_ORIGINS must not contain wildcard '*' when credentials are enabled."
+            )
 
     def public_ai_summary(self) -> dict:
         """Non-sensitive summary of active AI providers for health checks."""

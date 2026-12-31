@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jlleitschuh.gradle.ktlint")
+    jacoco
 }
 
 android {
@@ -84,6 +85,43 @@ ktlint {
         exclude("**/generated/**")
         exclude("**/build/**")
     }
+}
+
+jacoco {
+    toolVersion = "0.8.13"
+}
+
+tasks.withType<Test>().configureEach {
+    configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+tasks.register<JacocoReport>("jacocoTestReport") {
+    dependsOn("testSlimDebugUnitTest")
+    reports {
+        xml.required.set(true)
+        csv.required.set(true)
+        html.required.set(true)
+    }
+    val fileFilter = listOf(
+        "**/R.class",
+        "**/R$*.class",
+        "**/BuildConfig.*",
+        "**/Manifest*.*",
+        "**/*Test*.*",
+    )
+    val debugTree = fileTree(layout.buildDirectory.dir("intermediates/built_in_kotlinc/slimDebug/compileSlimDebugKotlin/classes")) {
+        exclude(fileFilter)
+    }
+    classDirectories.setFrom(debugTree)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("jacoco/testSlimDebugUnitTest.exec", "outputs/unit_test_code_coverage/slimDebugUnitTest/testSlimDebugUnitTest.exec")
+        },
+    )
 }
 
 dependencies {

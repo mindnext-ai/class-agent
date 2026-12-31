@@ -79,8 +79,8 @@ private fun StyledMarkdownTableCard(
     accentColor: Color,
     fontSize: TextUnit,
 ) {
-    val cardBg = if (darkTheme) Color(0xFF0F172A) else Color.White
-    val headerBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    val cardBg = if (darkTheme) Color(0xFF141416) else Color.White
+    val headerBg = if (darkTheme) Color(0xFF242426) else Color(0xFFF3F4F6)
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
     val colCount = maxOf(headers.size, rows.maxOfOrNull { it.size } ?: 0).coerceAtLeast(1)
     val colWidth = if (colCount <= 2) 150.dp else if (colCount == 3) 120.dp else 112.dp
@@ -140,7 +140,7 @@ private fun StyledMarkdownTableCard(
                                     appendCursor = false,
                                     textColor = textColor,
                                     accentColor = accentColor,
-                                    inlineCodeBg = if (darkTheme) Color(0xFF334155) else Color(0xFFE2E8F0),
+                                    inlineCodeBg = if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFE2E8F0),
                                 ),
                                 textColor = textColor,
                                 fontSize = fontSize,
@@ -183,7 +183,7 @@ fun MarkdownText(
     val hasCursor = markdown.endsWith("▍")
     val cleanInput = if (hasCursor) markdown.removeSuffix("▍") else markdown
     val blocks = parseMarkdownBlocks(cleanInput)
-    val inlineCodeBg = if (darkTheme) Color(0xFF334155) else Color(0xFFE2E8F0)
+    val inlineCodeBg = if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFE2E8F0)
 
     Column(
         modifier = modifier,
@@ -358,7 +358,7 @@ fun MarkdownText(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (active) accentColor
-                                    else if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6),
+                                    else if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6),
                                 )
                                 .clickable {
                                     pickedOpt = key
@@ -379,7 +379,7 @@ fun MarkdownText(
 
             if (hasProofOrCalc) {
                 var draftAnswer by remember(cleanInput.hashCode()) { mutableStateOf("") }
-                val boxBg = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC)
+                val boxBg = if (darkTheme) Color(0xFF141416) else Color(0xFFF8FAFC)
                 val border = if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E7EB)
                 val subInk = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF6B7280)
                 Column(
@@ -428,7 +428,7 @@ fun MarkdownText(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (ready) accentColor
-                                    else if (darkTheme) Color(0xFF334155) else Color(0xFFE5E7EB),
+                                    else if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFE5E7EB),
                                 )
                                 .clickable(enabled = ready) {
                                     onUiNodeClick("我的解题/证明过程如下，请帮我批改：\n${draftAnswer.trim()}")
@@ -460,7 +460,7 @@ private fun StyledCodeBlockCard(
     accentColor: Color,
 ) {
     val context = LocalContext.current
-    val cardBg = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6)
+    val cardBg = if (darkTheme) Color(0xFF141416) else Color(0xFFF3F4F6)
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
     val headerInk = if (darkTheme) Color(0xFFCBD5E1) else Color(0xFF4B5563)
     val displayLang = when (language.lowercase()) {
@@ -567,7 +567,7 @@ private fun highlightCode(
 ): AnnotatedString = buildAnnotatedString {
     val keywordColor = if (darkTheme) Color(0xFF93C5FD) else accentColor
     val commentColor = if (darkTheme) Color(0xFF64748B) else Color(0xFF9CA3AF)
-    val stringColor = if (darkTheme) Color(0xFFCBD5E1) else Color(0xFF334155)
+    val stringColor = if (darkTheme) Color(0xFFCBD5E1) else Color(0xFF2C2C2E)
     val numberColor = if (darkTheme) Color(0xFFBFDBFE) else Color(0xFF1D4ED8)
 
     var i = 0

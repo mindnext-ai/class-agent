@@ -974,7 +974,7 @@ fun ClassAgentComposeApp(
         showAttachMenu = false
     }
 
-    val drawerOuterBg = if (darkTheme) Color(0xFF0A0B0E) else Color(0xFFF3F4F6)
+    val drawerOuterBg = if (darkTheme) Color(0xFF050505) else Color(0xFFF7F7F7)
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -1492,7 +1492,7 @@ fun ClassAgentComposeApp(
                             .size(44.dp),
                         shape = { PrismalRoundedRectangle(22.dp) },
                         blurRadius = 10.dp,
-                        tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                        tint = if (darkTheme) Color(0xFF363739) else Color.White,
                         tintAlpha = if (darkTheme) 0.72f else 0.70f,
                         chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
                     ) {
@@ -1527,7 +1527,7 @@ fun ClassAgentComposeApp(
 
                     // Keep the outer circle 100% still — animation comes strictly from the GIF frames itself
                     // Per user design reference: circular avatar sits ON TOP OF the rounded name pill
-                    val avatarBorderColor = if (darkTheme) Color(0xFF334155) else Color.White
+                    val avatarBorderColor = if (darkTheme) Color(0xFF333436) else Color.White
                     val currentDensity = LocalDensity.current
                     val chromeDensity = remember(currentDensity) {
                         Density(currentDensity.density, currentDensity.fontScale.coerceAtMost(1.05f))
@@ -1545,7 +1545,7 @@ fun ClassAgentComposeApp(
                                     modifier = Modifier
                                         .shadow(3.dp, RoundedCornerShape(999.dp))
                                         .clip(RoundedCornerShape(999.dp))
-                                        .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
+                                        .background(if (darkTheme) Color(0xFF333436) else Color.White)
                                         .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 5.dp),
                                 ) {
                                     Text(
@@ -1564,7 +1564,7 @@ fun ClassAgentComposeApp(
                                     .size(56.dp)
                                     .shadow(4.dp, CircleShape, clip = false)
                                     .clip(CircleShape)
-                                    .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
+                                    .background(if (darkTheme) Color(0xFF181818) else Color.White)
                                     .border(1.5.dp, avatarBorderColor, CircleShape),
                             ) {
                                 Crossfade(targetState = avatarRes, animationSpec = tween(200), label = "avatar-swap") { resId ->
@@ -1602,7 +1602,7 @@ fun ClassAgentComposeApp(
                             .then(capsuleRipple.gestureModifier),
                         shape = { PrismalRoundedRectangle(22.dp) },
                         blurRadius = 10.dp,
-                        tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                        tint = if (darkTheme) Color(0xFF363739) else Color.White,
                         tintAlpha = if (darkTheme) 0.72f else 0.70f,
                         chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
                     ) {
@@ -1709,7 +1709,7 @@ fun ClassAgentComposeApp(
             backdrop = contentBackdrop,
             width = 176.dp,
             scrimColor = Color.Transparent,
-            surfaceColor = if (darkTheme) Color(0xFF1C1C1E).copy(alpha = 0.84f) else Color.White.copy(alpha = 0.72f),
+            surfaceColor = if (darkTheme) Color(0xFF242426).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.80f),
         ) {
             // Clear Android Dialog's default FLAG_DIM_BEHIND so the page behind stays bright & crisp
             val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
@@ -1717,7 +1717,7 @@ fun ClassAgentComposeApp(
                 dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 dialogWindow?.setDimAmount(0f)
             }
-            val menuTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
+            val menuTextColor = if (darkTheme) Color(0xFFF5F5F7) else Color(0xFF111111)
             PrismalGlassMenuItem(
                 text = "普通对话",
                 selected = !studyModeEnabled && !feynmanModeEnabled,
@@ -1804,15 +1804,15 @@ fun ClassAgentComposeApp(
                     modifier = Modifier.size(40.dp),
                     shape = { PrismalRoundedRectangle(20.dp) },
                     blurRadius = 10.dp,
-                    tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
-                    tintAlpha = if (darkTheme) 0.80f else 0.86f,
+                    tint = if (darkTheme) Color(0xFF1D2F45) else Color.White,
+                    tintAlpha = if (darkTheme) 0.92f else 0.86f,
                     chromaticAberration = if (darkTheme) 0.015f else 0.010f,
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
                             TablerIcons.ArrowDown,
                             contentDescription = "回到底部",
-                            tint = inkColor,
+                            tint = if (darkTheme) Color.White else inkColor,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1828,7 +1828,7 @@ fun ClassAgentComposeApp(
                             .height(34.dp),
                         shape = { PrismalRoundedRectangle(17.dp) },
                         blurRadius = 10.dp,
-                        tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                        tint = if (darkTheme) Color(0xFF242426) else Color.White,
                         tintAlpha = if (darkTheme) 0.78f else 0.82f,
                         chromaticAberration = if (darkTheme) 0.015f else 0.010f,
                     ) {
@@ -1873,8 +1873,8 @@ fun ClassAgentComposeApp(
                         modifier = Modifier
                             .padding(horizontal = 16.dp, vertical = 2.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (darkTheme) Color(0xFF1E293B) else Color.White)
-                            .border(0.6.dp, if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFE5E7EB), RoundedCornerShape(14.dp))
+                            .background(if (darkTheme) Color(0xFF242426) else Color.White)
+                            .border(0.6.dp, if (darkTheme) Color.White.copy(alpha = 0.10f) else Color(0xFFEBEBED), RoundedCornerShape(14.dp))
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -2064,7 +2064,7 @@ fun ClassAgentComposeApp(
                 backdrop = contentBackdrop,
                 shape = { PrismalRoundedRectangle(999.dp) },
                 blurRadius = 6.dp,
-                tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                tint = if (darkTheme) Color(0xFF363739) else Color.White,
                 tintAlpha = if (darkTheme) 0.85f else 0.90f,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -2357,10 +2357,10 @@ private fun ProactiveCardView(
     onUndo: () -> Unit,
 ) {
     // Strict dual-tone design: neutral frosted-gray card surface + single accent blue for emphasis.
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
-    val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+    val cardBg = if (darkTheme) Color(0xFF181818) else Color(0xFFF5F5F7)
+    val hairline = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f)
     val chipPrimaryBg = accentColor.copy(alpha = if (darkTheme) 0.20f else 0.10f)
-    val chipNeutralBg = if (darkTheme) Color(0xFF334155) else Color.White
+    val chipNeutralBg = if (darkTheme) Color(0xFF2C2C2E) else Color.White
 
     Box(
         modifier = Modifier
@@ -2438,8 +2438,8 @@ private fun ProactiveCardView(
 @Composable
 private fun UserBubble(entry: ChatEntry.UserMessage, darkTheme: Boolean) {
     // Muse Screenshot 4 palette: muted cool blue-gray slate with crisp dark ink (light mode)
-    val bubbleBg = if (darkTheme) Color(0xFF334155) else Color(0xFFB8C0CC)
-    val bubbleInk = if (darkTheme) Color(0xFFF8FAFC) else Color(0xFF111827)
+    val bubbleBg = if (darkTheme) Color(0xFF1C2B4A) else Color(0xFFE8EEF7)
+    val bubbleInk = if (darkTheme) Color(0xFFF5F5F7) else Color(0xFF111111)
     val chipBg = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.45f)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Column(
@@ -2483,8 +2483,8 @@ private fun AgentBubble(
     onRetry: ((String) -> Unit)? = null,
 ) {
     // Muse Screenshot 4 palette: soft neutral mist-gray AI bubble
-    val bubbleBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFECEEF2)
-    val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+    val bubbleBg = if (darkTheme) Color(0xFF242424) else Color(0xFFF3F4F6)
+    val hairline = if (darkTheme) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.04f)
     // Match Doubao / Muse: rich, multi-line, or code/UI-card replies expand full content width
     // so cards & code blocks breathe comfortably; short 1-line replies wrap naturally.
     val isRichOrLong = entry.text.endsWith("▍") || entry.text.contains("```") || entry.text.contains('\n') || entry.text.length > 26
@@ -2599,8 +2599,8 @@ private fun ComposerBar(
     accentColor: Color,
     chromatic: Float,
 ) {
-    val barTint = if (darkTheme) Color(0xFF1E293B) else Color.White
-    val barBorder = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.06f)
+    val barTint = if (darkTheme) Color(0xFF1F1F1F) else Color.White
+    val barBorder = if (darkTheme) Color.White.copy(alpha = 0.09f) else Color.Black.copy(alpha = 0.06f)
     val haptic = LocalHapticFeedback.current
 
     Row(
@@ -2643,7 +2643,7 @@ private fun ComposerBar(
                         .size(32.dp)
                         .prismalMenuAnchor { onAttachAnchorChanged(it) }
                         .clip(CircleShape)
-                        .background(if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6))
+                        .background(if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6))
                         .clickable { onOpenAttachMenu() },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -2745,8 +2745,8 @@ private fun ArchivesTab(
     topPadding: androidx.compose.ui.unit.Dp,
     bottomPadding: androidx.compose.ui.unit.Dp,
 ) {
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
-    val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
+    val cardBg = if (darkTheme) Color(0xFF181818) else Color(0xFFF5F5F7)
+    val hairline = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f)
     val todayCourses = courses.filter { it.dateKey == IcsScheduleParser.todayKey() }
 
     Column(
@@ -2970,7 +2970,7 @@ private fun ProfileTab(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(if (darkTheme) Color(0xFF0F172A) else Color.White)
+                                .background(if (darkTheme) Color(0xFF141416) else Color.White)
                                 .border(0.5.dp, hairline, RoundedCornerShape(10.dp))
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                         ) {

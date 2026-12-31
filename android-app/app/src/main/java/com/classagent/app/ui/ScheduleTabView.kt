@@ -278,7 +278,7 @@ fun ScheduleTabView(
     val outerBg = if (darkTheme) tokens.pageBackdrop else Color(0xFFF2F3F5)
     val sheetBg = if (darkTheme) tokens.surface else tokens.background
     val gridLine = if (darkTheme) Color.White.copy(alpha = 0.045f) else Color(0xFFF6F6F6)
-    val glassTint = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val glassTint = if (darkTheme) Color(0xFF363739) else Color.White
     val glassAlpha = if (darkTheme) 0.72f else 0.74f
     val rowHeight = 64.dp
 
@@ -772,7 +772,7 @@ private fun CourseDetailBottomSheet(
     val style = pastelFor(course.colorIndex)
     val sheetBg = tokens.pageBackdrop
     val cardBg = if (darkTheme) tokens.surfaceElevated else tokens.background
-    val glassTint = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val glassTint = if (darkTheme) Color(0xFF363739) else Color.White
     val glassAlpha = if (darkTheme) 0.72f else 0.76f
     var freq by remember(course.id) { mutableStateOf("每次") }
 
@@ -983,7 +983,7 @@ private fun AddOrEditCourseSheet(
 ) {
     val sheetBg = tokens.pageBackdrop
     val cardBg = if (darkTheme) tokens.surfaceElevated else tokens.background
-    val glassTint = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val glassTint = if (darkTheme) Color(0xFF363739) else Color.White
     val glassAlpha = if (darkTheme) 0.72f else 0.76f
 
     var name by remember(existing) { mutableStateOf(existing?.name ?: "") }

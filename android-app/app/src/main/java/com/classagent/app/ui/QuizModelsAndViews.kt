@@ -128,7 +128,7 @@ fun InteractiveQuizCardView(
     onOpenAnswerChange: (String) -> Unit = {},
     onSubmit: () -> Unit,
 ) {
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val cardBg = if (darkTheme) Color(0xFF242426) else Color.White
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
     val answeredCount = entry.selectedAnswers.size
     val totalCount = entry.questions.size
@@ -219,7 +219,7 @@ fun InteractiveQuizCardView(
                                     shape = CircleShape,
                                 )
                                 .background(
-                                    if (selected) (if (darkTheme) Color(0xFF0F172A) else Color.White)
+                                    if (selected) (if (darkTheme) Color(0xFF141416) else Color.White)
                                     else Color.Transparent,
                                 ),
                         )
@@ -250,7 +250,7 @@ fun InteractiveQuizCardView(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(12.dp))
-                        .background(if (darkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC))
+                        .background(if (darkTheme) Color(0xFF141416) else Color(0xFFF8FAFC))
                         .border(0.7.dp, border, RoundedCornerShape(12.dp))
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
@@ -284,9 +284,9 @@ fun InteractiveQuizCardView(
                 .clip(RoundedCornerShape(999.dp))
                 .background(
                     when {
-                        entry.submitted -> if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6)
+                        entry.submitted -> if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6)
                         submitEnabled -> accentColor
-                        else -> if (darkTheme) Color(0xFF334155) else Color(0xFFF1F2F4)
+                        else -> if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF1F2F4)
                     },
                 )
                 .clickable(enabled = submitEnabled) { onSubmit() },
@@ -315,7 +315,7 @@ fun QuizGradingResultCardView(
     accentColor: Color,
     onAskFollowUp: (String) -> Unit,
 ) {
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val cardBg = if (darkTheme) Color(0xFF242426) else Color.White
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
     val score = if (entry.totalCount == 0) 0.0 else (entry.correctCount * 100.0 / entry.totalCount)
     val scoreText = String.format(Locale.US, "%d/%d，%.1f 分", entry.correctCount, entry.totalCount, score)
@@ -380,7 +380,7 @@ fun QuizGradingResultCardView(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (row.isCorrect) accentColor.copy(alpha = if (darkTheme) 0.22f else 0.12f)
-                                    else (if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6)),
+                                    else (if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6)),
                                 )
                                 .padding(horizontal = 10.dp, vertical = 3.dp),
                         ) {
@@ -405,7 +405,7 @@ fun QuizGradingResultCardView(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(if (darkTheme) Color(0xFF0F172A) else Color(0xFFF8FAFC))
+                            .background(if (darkTheme) Color(0xFF141416) else Color(0xFFF8FAFC))
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {

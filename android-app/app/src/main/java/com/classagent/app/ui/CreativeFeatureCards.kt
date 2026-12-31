@@ -119,7 +119,7 @@ fun AutoMemoryChip(
             .clip(RoundedCornerShape(999.dp))
             .background(
                 if (saved) accentColor.copy(alpha = if (darkTheme) 0.16f else 0.08f)
-                else if (darkTheme) Color(0xFF1E293B) else Color.White,
+                else if (darkTheme) Color(0xFF242426) else Color.White,
             )
             .border(
                 0.6.dp,
@@ -172,7 +172,7 @@ fun FocusTimerCardView(
         }
     }
 
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val cardBg = if (darkTheme) Color(0xFF242426) else Color.White
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
     val mins = remainingSec / 60
     val secs = remainingSec % 60
@@ -213,7 +213,7 @@ fun FocusTimerCardView(
         LinearProgressIndicator(
             progress = { progress },
             color = accentColor,
-            trackColor = if (darkTheme) Color(0xFF334155) else Color(0xFFE5E7EB),
+            trackColor = if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFE5E7EB),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -225,7 +225,7 @@ fun FocusTimerCardView(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6))
+                        .background(if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6))
                         .clickable { running = !running }
                         .padding(vertical = 8.dp),
                     horizontalArrangement = Arrangement.Center,
@@ -275,9 +275,9 @@ fun WeeklyReportCardView(
     accentColor: Color,
     onExport: (() -> Unit)? = null,
 ) {
-    val cardBg = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val cardBg = if (darkTheme) Color(0xFF242426) else Color.White
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
-    val tileBg = if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6)
+    val tileBg = if (darkTheme) Color(0xFF141416) else Color(0xFFF3F4F6)
 
     Column(
         modifier = Modifier

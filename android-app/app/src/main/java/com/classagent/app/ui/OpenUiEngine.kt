@@ -330,7 +330,7 @@ fun OpenUiBlockView(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6))
+                .background(if (darkTheme) Color(0xFF141416) else Color(0xFFF3F4F6))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -380,8 +380,8 @@ private fun OpenUiNode(
 ) {
     if (depth > 8) return
     val resolved = program.resolve(expr) ?: return
-    val cardBg = if (darkTheme) Color(0xFF0F172A) else Color.White
-    val softBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    val cardBg = if (darkTheme) Color(0xFF141416) else Color.White
+    val softBg = if (darkTheme) Color(0xFF242426) else Color(0xFFF3F4F6)
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
     val subInk = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF6B7280)
 
@@ -675,7 +675,7 @@ private fun OpenUiTabs(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(9.dp))
-                        .background(if (active) (if (darkTheme) Color(0xFF0F172A) else Color.White) else Color.Transparent)
+                        .background(if (active) (if (darkTheme) Color(0xFF141416) else Color.White) else Color.Transparent)
                         .clickable { selected = idx }
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center,
@@ -1029,7 +1029,7 @@ private fun OpenUiDonutChart(
         accentColor,
         if (darkTheme) Color(0xFF94A3B8) else Color(0xFF374151),
         if (darkTheme) Color(0xFF64748B) else Color(0xFF9CA3AF),
-        if (darkTheme) Color(0xFF334155) else Color(0xFFD1D5DB),
+        if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFD1D5DB),
         accentColor.copy(alpha = 0.45f),
     )
 

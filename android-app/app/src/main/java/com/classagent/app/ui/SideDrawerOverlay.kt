@@ -74,7 +74,7 @@ fun GlassSideDrawerContent(
     onQuickAction: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val panelBg = if (darkTheme) Color(0xFF0A0B0E) else Color(0xFFF3F4F6)
+    val panelBg = if (darkTheme) Color(0xFF050505) else Color(0xFFF7F7F7)
     val surfaceControl = if (darkTheme) Color.White.copy(alpha = 0.11f) else Color.Black.copy(alpha = 0.055f)
     val activePill = if (darkTheme) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.90f)
 

@@ -159,7 +159,7 @@ fun CoursesTabView(
                     modifier = Modifier.height(DesignTouchTargets.minTouch),
                     shape = { PrismalRoundedRectangle(22.dp) },
                     blurRadius = 10.dp,
-                    tint = if (showAddForm) (if (darkTheme) Color(0xFF1E293B) else Color.White) else tokens.accent,
+                    tint = if (showAddForm) (if (darkTheme) Color(0xFF363739) else Color.White) else tokens.accent,
                     tintAlpha = if (showAddForm) 0.78f else 0.90f,
                     chromaticAberration = chromatic,
                 ) {
@@ -462,11 +462,14 @@ private fun CourseDetailView(
     // Sub-tab local input states
     var todoDraft by remember { mutableStateOf("") }
     var todoDueDraft by remember { mutableStateOf("本周") }
+    var showAddTodo by remember(course.id) { mutableStateOf(false) }
     var kpTitleDraft by remember { mutableStateOf("") }
     var kpSummaryDraft by remember { mutableStateOf("") }
     var kpFilter by remember { mutableStateOf<KnowledgeMastery?>(null) }
     var noteTitleDraft by remember { mutableStateOf("") }
     var noteContentDraft by remember { mutableStateOf("") }
+    var notesSegment by remember(course.id) { mutableIntStateOf(0) }
+    var showAddNote by remember(course.id) { mutableStateOf(false) }
     val collapsedNodes = remember(course.id) { mutableStateMapOf<String, Boolean>() }
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -491,7 +494,7 @@ private fun CourseDetailView(
                     modifier = Modifier.height(DesignTouchTargets.minTouch),
                     shape = { PrismalRoundedRectangle(22.dp) },
                     blurRadius = 10.dp,
-                    tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                    tint = if (darkTheme) Color(0xFF363739) else Color.White,
                     tintAlpha = if (darkTheme) 0.72f else 0.74f,
                     chromaticAberration = chromatic,
                 ) {
@@ -694,97 +697,142 @@ private fun CourseDetailView(
                     }
                 }
 
-                // 2. 待办
+                // 2. 待办 (Muse Screenshot 1 "目标 / 追踪" editorial checklist style)
                 1 -> {
-                    ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                    val pendingTodos = course.todos.filterNot { it.done }
+                    val completedTodos = course.todos.filter { it.done }
+
+                    // Section 1 header: • 追踪中  +
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("新增课程待办", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
-                            StyledInlineInput(todoDraft, { todoDraft = it }, "例如：整理第三章习题证明过程", tokens)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.weight(1f)) {
-                                    StyledInlineInput(todoDueDraft, { todoDueDraft = it }, "截止时间", tokens)
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .heightIn(min = DesignTouchTargets.minTouch)
-                                        .clip(RoundedCornerShape(DesignRadii.control))
-                                        .background(if (todoDraft.isNotBlank()) tokens.accent else tokens.surfaceElevated)
-                                        .clickable(enabled = todoDraft.isNotBlank()) {
-                                            val newTodo = CourseTodoItem(
-                                                id = "todo-${System.currentTimeMillis()}",
-                                                title = todoDraft.trim(),
-                                                dueLabel = todoDueDraft.trim().ifBlank { "待定" },
-                                                done = false,
-                                                sourceHint = "手动添加",
-                                            )
-                                            onUpdateCourse(course.copy(todos = listOf(newTodo) + course.todos))
-                                            todoDraft = ""
-                                        }
-                                        .padding(horizontal = 16.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        "添加",
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (todoDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
-                                    )
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.success),
+                            )
+                            Text(
+                                "追踪中（${pendingTodos.size}）",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.success,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(DesignTouchTargets.minTouch)
+                                .clip(CircleShape)
+                                .clickable { showAddTodo = !showAddTodo },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                if (showAddTodo) TablerIcons.X else TablerIcons.Plus,
+                                contentDescription = "新增课程待办",
+                                tint = tokens.textSecondary,
+                                modifier = Modifier.size(19.dp),
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(visible = showAddTodo) {
+                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text("新增课程待办", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                                StyledInlineInput(todoDraft, { todoDraft = it }, "例如：整理第三章习题证明过程", tokens)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Box(Modifier.weight(1f)) {
+                                        StyledInlineInput(todoDueDraft, { todoDueDraft = it }, "截止时间", tokens)
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .heightIn(min = DesignTouchTargets.minTouch)
+                                            .clip(RoundedCornerShape(DesignRadii.control))
+                                            .background(if (todoDraft.isNotBlank()) tokens.accent else tokens.surfaceElevated)
+                                            .clickable(enabled = todoDraft.isNotBlank()) {
+                                                val newTodo = CourseTodoItem(
+                                                    id = "todo-${System.currentTimeMillis()}",
+                                                    title = todoDraft.trim(),
+                                                    dueLabel = todoDueDraft.trim().ifBlank { "待定" },
+                                                    done = false,
+                                                    sourceHint = "手动添加",
+                                                )
+                                                onUpdateCourse(course.copy(todos = listOf(newTodo) + course.todos))
+                                                todoDraft = ""
+                                                showAddTodo = false
+                                            }
+                                            .padding(horizontal = 16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "添加",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (todoDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
 
-                    if (course.todos.isEmpty()) {
-                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
-                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                Text("暂无待办事项，保持得很好！", fontSize = 13.sp, color = tokens.textSecondary)
-                            }
+                    if (pendingTodos.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 22.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("当前没有待办，点右上角「+」添加。", fontSize = 13.sp, color = tokens.textSecondary)
                         }
                     } else {
-                        course.todos.forEach { todo ->
-                            ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            pendingTodos.forEachIndexed { idx, todo ->
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        .padding(start = 4.dp, end = 0.dp, top = 10.dp, bottom = 10.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                            .background(if (todo.done) tokens.success else Color.Transparent)
-                                            .border(1.4.dp, if (todo.done) tokens.success else tokens.textTertiary, CircleShape)
+                                            .padding(top = 2.dp)
+                                            .size(22.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .border(1.6.dp, tokens.textTertiary, RoundedCornerShape(6.dp))
                                             .clickable {
                                                 val updated = course.todos.map {
-                                                    if (it.id == todo.id) it.copy(done = !it.done) else it
+                                                    if (it.id == todo.id) it.copy(done = true) else it
                                                 }
                                                 onUpdateCourse(course.copy(todos = updated))
                                             },
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (todo.done) {
-                                            Icon(TablerIcons.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    )
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(
                                             todo.title,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = if (todo.done) tokens.textTertiary else tokens.textPrimary,
-                                            textDecoration = if (todo.done) TextDecoration.LineThrough else TextDecoration.None,
+                                            fontSize = 15.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = tokens.textPrimary,
                                         )
                                         Text(
                                             "${todo.dueLabel} · ${todo.sourceHint}",
-                                            fontSize = 11.5.sp,
+                                            fontSize = 13.sp,
                                             color = tokens.textSecondary,
+                                            lineHeight = 18.sp,
                                         )
                                     }
                                     Box(
@@ -803,6 +851,105 @@ private fun CourseDetailView(
                                             modifier = Modifier.size(17.dp),
                                         )
                                     }
+                                }
+                                if (idx < pendingTodos.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 38.dp)
+                                            .height(0.6.dp)
+                                            .background(tokens.border),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (completedTodos.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(tokens.accent),
+                            )
+                            Text(
+                                "已完成（${completedTodos.size}）",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.accent,
+                            )
+                        }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            completedTodos.forEachIndexed { idx, todo ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 4.dp, end = 0.dp, top = 9.dp, bottom = 9.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(tokens.accent)
+                                            .clickable {
+                                                val updated = course.todos.map {
+                                                    if (it.id == todo.id) it.copy(done = false) else it
+                                                }
+                                                onUpdateCourse(course.copy(todos = updated))
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(TablerIcons.Check, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(14.dp))
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            todo.title,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = tokens.textTertiary,
+                                            textDecoration = TextDecoration.LineThrough,
+                                        )
+                                        Text(
+                                            "${todo.dueLabel} · ${todo.sourceHint}",
+                                            fontSize = 12.sp,
+                                            color = tokens.textTertiary,
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(DesignTouchTargets.minTouch)
+                                            .clip(CircleShape)
+                                            .clickable {
+                                                onUpdateCourse(course.copy(todos = course.todos.filterNot { it.id == todo.id }))
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            TablerIcons.Trash,
+                                            contentDescription = "删除待办",
+                                            tint = tokens.textTertiary,
+                                            modifier = Modifier.size(17.dp),
+                                        )
+                                    }
+                                }
+                                if (idx < completedTodos.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 38.dp)
+                                            .height(0.6.dp)
+                                            .background(tokens.border),
+                                    )
                                 }
                             }
                         }
@@ -1074,92 +1221,215 @@ private fun CourseDetailView(
                     }
                 }
 
-                // 5. 档案与笔记
+                // 5. 笔记与录音 (Muse Screenshot 2 "文件 | 影音内容" 2-segment capsule style)
                 else -> {
-                    Text("课堂笔记", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
-                    course.notes.forEach { note ->
-                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    Text(note.title, fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
-                                    Text(note.dateLabel, fontSize = 11.5.sp, color = tokens.textTertiary)
-                                }
-                                Text(note.content, fontSize = 13.sp, color = tokens.textSecondary, lineHeight = 19.sp)
-                            }
-                        }
-                    }
-
-                    ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text("新增课堂笔记", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
-                            StyledInlineInput(noteTitleDraft, { noteTitleDraft = it }, "笔记标题", tokens)
-                            StyledInlineInput(noteContentDraft, { noteContentDraft = it }, "记录公式、口诀或老师补充内容", tokens)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(tokens.background)
+                            .border(0.8.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+                            .padding(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        listOf("课程笔记 (${course.notes.size})", "课堂录音 (${archives.size})").forEachIndexed { idx, label ->
+                            val active = notesSegment == idx
                             Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = DesignTouchTargets.minTouch)
-                                    .clip(RoundedCornerShape(DesignRadii.control))
-                                    .background(if (noteTitleDraft.isNotBlank()) tokens.accent else tokens.surfaceElevated)
-                                    .clickable(enabled = noteTitleDraft.isNotBlank()) {
-                                        val added = CourseNoteItem(
-                                            id = "note-${System.currentTimeMillis()}",
-                                            title = noteTitleDraft.trim(),
-                                            content = noteContentDraft.trim(),
-                                            dateLabel = "刚刚",
-                                        )
-                                        onUpdateCourse(course.copy(notes = listOf(added) + course.notes))
-                                        noteTitleDraft = ""
-                                        noteContentDraft = ""
-                                    },
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(DesignRadii.pill))
+                                    .background(if (active) tokens.surface else Color.Transparent)
+                                    .clickable { notesSegment = idx },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    "保存笔记",
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (noteTitleDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
+                                    label,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) tokens.textPrimary else tokens.textSecondary,
                                 )
                             }
                         }
                     }
 
-                    Text("关联录音档案（${archives.size}）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
-                    if (archives.isEmpty()) {
-                        ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
-                            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                                Text("暂无关联该课程的录音档案。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                    if (notesSegment == 0) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("全部笔记", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(DesignRadii.pill))
+                                    .clickable { showAddNote = !showAddNote }
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                            ) {
+                                Text(
+                                    if (showAddNote) "收起" else "+ 新增笔记",
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tokens.accent,
+                                )
                             }
                         }
-                    } else {
-                        archives.forEach { item ->
-                            ContentSurfaceCard(
-                                tokens = tokens,
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = { onOpenArchive(item) },
-                            ) {
-                                Row(
+
+                        AnimatedVisibility(visible = showAddNote) {
+                            ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(item.topic, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
-                                        Text("${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记", fontSize = 12.sp, color = tokens.textSecondary)
+                                    StyledInlineInput(noteTitleDraft, { noteTitleDraft = it }, "笔记标题", tokens)
+                                    StyledInlineInput(noteContentDraft, { noteContentDraft = it }, "记录公式、口诀或老师补充内容", tokens)
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = DesignTouchTargets.minTouch)
+                                            .clip(RoundedCornerShape(DesignRadii.control))
+                                            .background(if (noteTitleDraft.isNotBlank()) tokens.accent else tokens.surfaceElevated)
+                                            .clickable(enabled = noteTitleDraft.isNotBlank()) {
+                                                val added = CourseNoteItem(
+                                                    id = "note-${System.currentTimeMillis()}",
+                                                    title = noteTitleDraft.trim(),
+                                                    content = noteContentDraft.trim(),
+                                                    dateLabel = "刚刚",
+                                                )
+                                                onUpdateCourse(course.copy(notes = listOf(added) + course.notes))
+                                                noteTitleDraft = ""
+                                                noteContentDraft = ""
+                                                showAddNote = false
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            "保存笔记",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (noteTitleDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
+                                        )
                                     }
-                                    if (item.hasPendingTodo) {
-                                        MetaPill("待办", tokens, highlight = true)
+                                }
+                            }
+                        }
+
+                        if (course.notes.isEmpty()) {
+                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                Text("暂无课堂笔记，点右上角「+ 新增笔记」开始沉淀。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                            }
+                        } else {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                course.notes.forEachIndexed { idx, note ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(tokens.surfaceElevated)
+                                                .border(0.6.dp, tokens.border, RoundedCornerShape(9.dp)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Text(
+                                                "MD",
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                color = tokens.textSecondary,
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                note.title,
+                                                fontSize = 15.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = tokens.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(
+                                                note.content,
+                                                fontSize = 13.sp,
+                                                color = tokens.textSecondary,
+                                                lineHeight = 18.sp,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            Text(note.dateLabel, fontSize = 11.5.sp, color = tokens.textTertiary)
+                                        }
+                                    }
+                                    if (idx < course.notes.lastIndex) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 52.dp)
+                                                .height(0.6.dp)
+                                                .background(tokens.border),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        if (archives.isEmpty()) {
+                            Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                Text("暂无关联该课程的录音档案。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                            }
+                        } else {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                archives.forEachIndexed { idx, item ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onOpenArchive(item) }
+                                            .padding(horizontal = 4.dp, vertical = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(36.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(tokens.accent.copy(alpha = 0.14f)),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                TablerIcons.Microphone,
+                                                contentDescription = null,
+                                                tint = tokens.accent,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                            Text(item.topic, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                                            Text(
+                                                "${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记",
+                                                fontSize = 12.5.sp,
+                                                color = tokens.textSecondary,
+                                            )
+                                        }
+                                        if (item.hasPendingTodo) {
+                                            MetaPill("待办", tokens, highlight = true)
+                                        }
+                                    }
+                                    if (idx < archives.lastIndex) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 52.dp)
+                                                .height(0.6.dp)
+                                                .background(tokens.border),
+                                        )
                                     }
                                 }
                             }

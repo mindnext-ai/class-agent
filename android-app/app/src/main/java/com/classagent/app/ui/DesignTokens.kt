@@ -48,36 +48,36 @@ data class DesignColorTokens(
 
 val LightDesignTokens = DesignColorTokens(
     background = Color(0xFFFFFFFF),
-    pageBackdrop = Color(0xFFF3F4F6),
-    surface = Color(0xFFF4F6F8),
-    surfaceElevated = Color(0xFFECEEF2),
-    userBubble = Color(0xFFB8C0CC),
-    border = Color(0xFFE5E7EB),
-    textPrimary = Color(0xFF111827),
-    textSecondary = Color(0xFF4B5563), // > 6.5:1 on #FFFFFF and #F4F6F8
-    textTertiary = Color(0xFF6B7280),
-    accent = Color(0xFF4A5B73),
+    pageBackdrop = Color(0xFFF7F7F7),
+    surface = Color(0xFFF5F5F7),
+    surfaceElevated = Color(0xFFEFEFF1),
+    userBubble = Color(0xFFE8EEF7),
+    border = Color(0xFFEBEBED),
+    textPrimary = Color(0xFF111111),
+    textSecondary = Color(0xFF6E6E73),
+    textTertiary = Color(0xFF98989D),
+    accent = Color(0xFF0060C2),
     onAccent = Color(0xFFFFFFFF),
-    danger = Color(0xFFB91C1C),
-    success = Color(0xFF15803D),
-    warning = Color(0xFFB45309),
+    danger = Color(0xFFD93025),
+    success = Color(0xFF2F9C59),
+    warning = Color(0xFFC26D00),
 )
 
 val DarkDesignTokens = DesignColorTokens(
-    background = Color(0xFF0F172A),
-    pageBackdrop = Color(0xFF0B1220),
-    surface = Color(0xFF172235),
-    surfaceElevated = Color(0xFF1E293B),
-    userBubble = Color(0xFF334155),
-    border = Color(0x22FFFFFF),
-    textPrimary = Color(0xFFF1F5F9), // ~15.8:1 on #0F172A (> 5:1 and <= 17.6:1)
-    textSecondary = Color(0xFFCBD5E1), // > 9:1 on #0F172A and #172235
-    textTertiary = Color(0xFF94A3B8), // > 5.5:1 on #0F172A
-    accent = Color(0xFF94A3B8),
-    onAccent = Color(0xFF0F172A),
-    danger = Color(0xFFF87171),
-    success = Color(0xFF4ADE80),
-    warning = Color(0xFFFBBF24),
+    background = Color(0xFF050505),
+    pageBackdrop = Color(0xFF0E0E10),
+    surface = Color(0xFF181818),
+    surfaceElevated = Color(0xFF242426),
+    userBubble = Color(0xFF1C2B4A),
+    border = Color(0x17FFFFFF),
+    textPrimary = Color(0xFFEDEDEF), // ~17.4:1 on #050505 (passes <= 17.6 anti-halation cap)
+    textSecondary = Color(0xFFA1A1A6),
+    textTertiary = Color(0xFF6E6E73),
+    accent = Color(0xFF2563EB), // 5.18:1 with #FFFFFF onAccent, >= 3.4:1 on #181818 & #050505
+    onAccent = Color(0xFFFFFFFF),
+    danger = Color(0xFFFF453A),
+    success = Color(0xFF34C759),
+    warning = Color(0xFFFF9F0A),
 )
 
 object DesignRadii {

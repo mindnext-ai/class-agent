@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十五）· 全面迁移 Muse 像素采样深/浅色系，并按参考图重构「待办」与「笔记」样式
+
+- **全局 Token 与 OLED 深色配色 ([DesignTokens.kt](android-app/app/src/main/java/com/classagent/app/ui/DesignTokens.kt)、[AmbientBackdrop.kt](android-app/app/src/main/java/com/classagent/app/ui/AmbientBackdrop.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt) 及 Markdown/OpenUI/Quiz 组件)**：
+  - 深色模式全面告别蓝灰底，改为采样自参考图的 **OLED 纯中性黑炭色系**：底色 `#050505`、`pageBackdrop` `#0E0E10`、卡片 `#181818`、AI 气泡 `#242424`、用户气泡 `#1C2B4A`、输入框 `#1F1F1F`、名牌 `#333436`、玻璃按钮 `#363739`、`↓` 回底按钮 `#1D2F45`；同时兼顾 `DesignSpecAuditTest` 防眩光上限与 WCAG AA 对比度（`textPrimary` `#EDEDEF`、`accent` `#2563EB` 配白字 `5.18:1`）；
+  - 浅色模式校准为 `#FFFFFF` / `#F7F7F7` / `#F5F5F7`、强调蓝 `#0060C2` 与追踪绿 `#2F9C59`（保留课表参考图 8 套粉彩色块）。
+- **相似页面直接对齐 Muse 样式 ([CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
+  - `课程详情 → 待办`：对齐参考图 `目标 / 追踪`，改为 `• 追踪中（n） +`（绿点 `#2F9C59`）与 `• 已完成（n）`（蓝点 `#0060C2`）分组清单、圆角方形复选框、可折叠新建表单；
+  - `课程详情 → 笔记`：对齐参考图 `文件 | 影音内容`，新增双段胶囊切换 `课程笔记 | 课堂录音`（`MD` 文件角标与麦克风录音角标、清爽分割线列表）。
+- **构建与实机双模式复验**：`assembleSlimDebug testSlimDebugUnitTest` 13/13 全部通过（17s），`logcat` 应用层 0 崩溃；逐张实测 `v13_chat_dark.png`、`v13_schedule_dark.png`、`v13_courses_dark.png`、`v13_mine_dark.png`、`v13_todo_muse_light.png`、`v13_notes_muse_light.png` 与 `v13_recordings_muse_light.png`。
+
 ### 2026-12-31（续十四）· 恢复对话页顶部渐进高斯模糊 (`EdgeProgressiveBlur`) 并保留头像不压字修复
 
 - **修复 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：

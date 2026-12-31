@@ -60,7 +60,7 @@ fun IntelligentUiBlockView(
     isStreamingUnclosed: Boolean = false,
     onNodeClick: ((String) -> Unit)? = null,
 ) {
-    val cardBg = if (darkTheme) Color(0xFF0F172A) else Color.White
+    val cardBg = if (darkTheme) Color(0xFF141416) else Color.White
     val border = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color(0xFFE5E7EB)
     val subInk = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF6B7280)
 
@@ -69,7 +69,7 @@ fun IntelligentUiBlockView(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (darkTheme) Color(0xFF0F172A) else Color(0xFFF3F4F6))
+                .background(if (darkTheme) Color(0xFF141416) else Color(0xFFF3F4F6))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -163,7 +163,7 @@ private fun PillsBlock(
                             when {
                                 isPicked -> accentColor
                                 isAccent -> accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f)
-                                darkTheme -> Color(0xFF334155)
+                                darkTheme -> Color(0xFF2C2C2E)
                                 else -> Color(0xFFE5E7EB).copy(alpha = 0.78f)
                             },
                         )
@@ -242,7 +242,7 @@ private fun FlowDiagramBlock(
     val steps = obj.optJSONArray("steps")
     val branches = obj.optJSONArray("branches")
     val softAccentBg = accentColor.copy(alpha = if (darkTheme) 0.16f else 0.08f)
-    val softNeutralBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
+    val softNeutralBg = if (darkTheme) Color(0xFF242426) else Color(0xFFF3F4F6)
 
     Column(
         modifier = Modifier
@@ -400,7 +400,7 @@ private fun LayersBlock(
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
                                     if (isHighlighted) accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f)
-                                    else if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6),
+                                    else if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6),
                                 )
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
@@ -545,7 +545,7 @@ private fun ChecklistBlock(
         LinearProgressIndicator(
             progress = { progress },
             color = accentColor,
-            trackColor = if (darkTheme) Color(0xFF334155) else Color(0xFFE5E7EB),
+            trackColor = if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFE5E7EB),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(6.dp)
@@ -621,7 +621,7 @@ private fun ComparisonBlock(
                             .clip(RoundedCornerShape(12.dp))
                             .background(
                                 if (idx == 0) accentColor.copy(alpha = if (darkTheme) 0.14f else 0.07f)
-                                else if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6),
+                                else if (darkTheme) Color(0xFF242426) else Color(0xFFF3F4F6),
                             )
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -679,7 +679,7 @@ private fun FlashcardBlock(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
-                .background(if (flipped) accentColor.copy(alpha = if (darkTheme) 0.16f else 0.08f) else (if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)))
+                .background(if (flipped) accentColor.copy(alpha = if (darkTheme) 0.16f else 0.08f) else (if (darkTheme) Color(0xFF242426) else Color(0xFFF3F4F6)))
                 .clickable { flipped = !flipped }
                 .padding(horizontal = 16.dp, vertical = 22.dp),
             contentAlignment = Alignment.Center,
@@ -707,7 +707,7 @@ private fun FlashcardBlock(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(999.dp))
-                        .background(if (darkTheme) Color(0xFF334155) else Color(0xFFF3F4F6))
+                        .background(if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6))
                         .clickable { index = (index - 1 + cards.size) % cards.size }
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center,
@@ -766,7 +766,7 @@ private fun MindmapBlock(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6))
+                    .background(if (darkTheme) Color(0xFF242426) else Color(0xFFF3F4F6))
                     .clickable {
                         if (i < expanded.size) expanded[i] = !isOpen
                     }

@@ -5,6 +5,7 @@ import com.classagent.app.ui.ActionLogItem
 import com.classagent.app.ui.AgentSampleData
 import com.classagent.app.ui.AgentSoulConfig
 import com.classagent.app.ui.AgentSoulEngine
+import com.classagent.app.ui.AudioTranscriptSegment
 import com.classagent.app.ui.ClassArchiveItem
 import com.classagent.app.ui.CourseChapterItem
 import com.classagent.app.ui.CourseHub
@@ -18,6 +19,7 @@ import com.classagent.app.ui.KnowledgeMastery
 import com.classagent.app.ui.MemoryItem
 import com.classagent.app.ui.MemoryType
 import com.classagent.app.ui.QuizOption
+import com.classagent.app.ui.ReviewQueueItem
 import com.classagent.app.ui.SoulPreset
 import com.classagent.app.ui.WrongQuestionItem
 import org.json.JSONArray
@@ -37,6 +39,7 @@ data class PersistedAgentState(
     val courses: List<CourseScheduleItem> = emptyList(),
     val wrongQuestions: List<WrongQuestionItem> = emptyList(),
     val courseHubs: List<CourseHub> = CourseSampleData.initialCourses(),
+    val reviewQueue: List<ReviewQueueItem> = AgentSampleData.initialReviewQueue(),
 )
 
 /**
@@ -81,19 +84,39 @@ object AgentLocalStore {
                 }
             }.filter { it.content.isNotBlank() }
 
+            val sampleArchiveMap = AgentSampleData.initialArchives().associateBy { it.id }
             val archives = buildList {
                 val arr = json.optJSONArray("archives") ?: JSONArray()
                 for (i in 0 until arr.length()) {
                     val o = arr.optJSONObject(i) ?: continue
+                    val id = o.optString("id", "a-$i")
+                    val parsedSegments = buildList {
+                        val sArr = o.optJSONArray("transcriptSegments") ?: JSONArray()
+                        for (j in 0 until sArr.length()) {
+                            val s = sArr.optJSONObject(j) ?: continue
+                            add(
+                                AudioTranscriptSegment(
+                                    timestampSec = s.optInt("timestampSec", 0),
+                                    label = s.optString("label", "课堂片段"),
+                                    text = s.optString("text", ""),
+                                ),
+                            )
+                        }
+                    }
+                    val fallbackSample = sampleArchiveMap[id]
+                    val segments = if (parsedSegments.isNotEmpty()) parsedSegments else fallbackSample?.transcriptSegments.orEmpty()
                     add(
                         ClassArchiveItem(
-                            id = o.optString("id", "a-$i"),
+                            id = id,
                             courseName = o.optString("courseName", "未分类课程"),
                             topic = o.optString("topic", "课堂记录"),
                             dateLabel = o.optString("dateLabel", "今天"),
                             durationLabel = o.optString("durationLabel", "00:00"),
                             markerCount = o.optInt("markerCount", 0),
                             hasPendingTodo = o.optBoolean("hasPendingTodo", false),
+                            durationSeconds = o.optInt("durationSeconds", fallbackSample?.durationSeconds ?: 2700),
+                            audioFilePath = o.optString("audioFilePath", "").ifBlank { null },
+                            transcriptSegments = segments,
                         ),
                     )
                 }
@@ -109,10 +132,46 @@ object AgentLocalStore {
                             title = o.optString("title", ""),
                             detail = o.optString("detail", ""),
                             undone = o.optBoolean("undone", false),
+                            actionType = o.optString("actionType", "info"),
+                            targetCourseId = o.optString("targetCourseId", "").ifBlank { null },
+                            targetItemId = o.optString("targetItemId", "").ifBlank { null },
+                            timestampLabel = o.optString("timestampLabel", "刚刚"),
                         ),
                     )
                 }
             }.filter { it.title.isNotBlank() }
+
+            val reviewQueue = buildList {
+                val arr = json.optJSONArray("reviewQueue") ?: JSONArray()
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val opts = buildList {
+                        val oArr = o.optJSONArray("options") ?: JSONArray()
+                        for (j in 0 until oArr.length()) {
+                            val opt = oArr.optJSONObject(j) ?: continue
+                            add(QuizOption(opt.optString("key"), opt.optString("label")))
+                        }
+                    }
+                    val kp = o.optString("knowledgePointTitle", "").trim()
+                    if (kp.isEmpty()) continue
+                    add(
+                        ReviewQueueItem(
+                            id = o.optString("id", "rq-$i"),
+                            courseId = o.optString("courseId", "").ifBlank { null },
+                            courseName = o.optString("courseName", "通用课程"),
+                            knowledgePointTitle = kp,
+                            questionPrompt = o.optString("questionPrompt", kp),
+                            options = opts,
+                            correctKey = o.optString("correctKey", opts.firstOrNull()?.key ?: "A"),
+                            explanation = o.optString("explanation", ""),
+                            stageIndex = o.optInt("stageIndex", 0).coerceIn(0, 3),
+                            dueLabel = o.optString("dueLabel", "1天轮 · 今日到期"),
+                            completedCount = o.optInt("completedCount", 0),
+                            lastReviewedLabel = o.optString("lastReviewedLabel", "").ifBlank { null },
+                        ),
+                    )
+                }
+            }
 
             val courses = buildList {
                 val arr = json.optJSONArray("courses") ?: JSONArray()
@@ -209,6 +268,7 @@ object AgentLocalStore {
                 courses = courses,
                 wrongQuestions = wrongQuestions,
                 courseHubs = if (courseHubs.isEmpty()) CourseSampleData.initialCourses() else courseHubs,
+                reviewQueue = if (json.has("reviewQueue")) reviewQueue else AgentSampleData.initialReviewQueue(),
             )
         }.getOrElse { defaults() }
     }
@@ -254,6 +314,22 @@ object AgentLocalStore {
                                     put("durationLabel", a.durationLabel)
                                     put("markerCount", a.markerCount)
                                     put("hasPendingTodo", a.hasPendingTodo)
+                                    put("durationSeconds", a.durationSeconds)
+                                    if (!a.audioFilePath.isNullOrBlank()) put("audioFilePath", a.audioFilePath)
+                                    put(
+                                        "transcriptSegments",
+                                        JSONArray().apply {
+                                            a.transcriptSegments.forEach { s ->
+                                                put(
+                                                    JSONObject().apply {
+                                                        put("timestampSec", s.timestampSec)
+                                                        put("label", s.label)
+                                                        put("text", s.text)
+                                                    },
+                                                )
+                                            }
+                                        },
+                                    )
                                 },
                             )
                         }
@@ -269,6 +345,45 @@ object AgentLocalStore {
                                     put("title", l.title)
                                     put("detail", l.detail)
                                     put("undone", l.undone)
+                                    put("actionType", l.actionType)
+                                    if (!l.targetCourseId.isNullOrBlank()) put("targetCourseId", l.targetCourseId)
+                                    if (!l.targetItemId.isNullOrBlank()) put("targetItemId", l.targetItemId)
+                                    put("timestampLabel", l.timestampLabel)
+                                },
+                            )
+                        }
+                    },
+                )
+                put(
+                    "reviewQueue",
+                    JSONArray().apply {
+                        state.reviewQueue.take(80).forEach { r ->
+                            put(
+                                JSONObject().apply {
+                                    put("id", r.id)
+                                    if (!r.courseId.isNullOrBlank()) put("courseId", r.courseId)
+                                    put("courseName", r.courseName)
+                                    put("knowledgePointTitle", r.knowledgePointTitle)
+                                    put("questionPrompt", r.questionPrompt)
+                                    put("correctKey", r.correctKey)
+                                    put("explanation", r.explanation)
+                                    put("stageIndex", r.stageIndex)
+                                    put("dueLabel", r.dueLabel)
+                                    put("completedCount", r.completedCount)
+                                    if (!r.lastReviewedLabel.isNullOrBlank()) put("lastReviewedLabel", r.lastReviewedLabel)
+                                    put(
+                                        "options",
+                                        JSONArray().apply {
+                                            r.options.forEach { opt ->
+                                                put(
+                                                    JSONObject().apply {
+                                                        put("key", opt.key)
+                                                        put("label", opt.label)
+                                                    },
+                                                )
+                                            }
+                                        },
+                                    )
                                 },
                             )
                         }
@@ -558,5 +673,6 @@ object AgentLocalStore {
         studyModeEnabled = false,
         backendBaseUrl = ClassAgentApiClient.DEFAULT_BASE_URL,
         courseHubs = CourseSampleData.initialCourses(),
+        reviewQueue = AgentSampleData.initialReviewQueue(),
     )
 }

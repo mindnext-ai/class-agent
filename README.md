@@ -8,6 +8,19 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十七）· 落地三大核心 Personal Agent 闭环：原文溯源跳听录音、遗忘曲线 1/3/7 天复习队列、主动动作审计与一键撤销
+
+- **1. 原文溯源跳回录音时间点 ([AudioEvidencePlayerSheet.kt](android-app/app/src/main/java/com/classagent/app/ui/AudioEvidencePlayerSheet.kt)、[AgentModels.kt](android-app/app/src/main/java/com/classagent/app/ui/AgentModels.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - AI 回答气泡下方自动识别并展示可点击 **`▷ 跳听录音 MM:SS · 课程名`** 溯源胶囊（过滤 `晚上 20:00` / `23:59` 等钟表时刻误匹配，按词频加权并优先「重点/核心/作业」片段，确保提问「递归」精确命中 `[23:41]`）；
+  - 点击胶囊或作业提醒「回听原句」弹出 Muse 浅/深色统一应用内 **`AudioEvidencePlayerSheet`**（含 `BackHandler`、自动隐藏底栏与底模糊），支持本地音频 `MediaPlayer.seekTo` 与示例档案中文 `TextToSpeech` 同步回放、时间轴进度拖动、快捷时间点切换、`-10s / +10s`、`LazyColumn` 自动滚动高亮当前逐字稿，以及一键「围绕 `[MM:SS]` 追问小研」。
+- **2. 遗忘曲线复习闭环 1天 → 3天 → 7天 ([FeedTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/FeedTabView.kt)、[AgentModels.kt](android-app/app/src/main/java/com/classagent/app/ui/AgentModels.kt)、[AgentLocalStore.kt](android-app/app/src/main/java/com/classagent/app/data/AgentLocalStore.kt))**：
+  - 每次结束课堂录音自动在对话流生成 **3 道课后巩固题**（`QuizCard`）；答错的题目自动按 **`1天轮 → 3天轮 → 7天轮 → 已巩固`** 排入持久化 `reviewQueue`；
+  - 「动态」页新增「遗忘曲线」筛选与量化留存看板（`待复习` / `已巩固` / `7日留存率` 实时重算 + 进度条），勾选 Muse 风格复选框即可推进复习轮次并同步提升留存率，支持一键「重练」直跳对话答题。
+- **3. 主动动作审计日志与真·一键撤销 ([FeedTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/FeedTabView.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 扩展 `ActionLogItem` 记录 `actionType`、`targetCourseId`、`targetItemId` 与时间戳，实现 `undoActionLog()` 真实回滚（支持回滚自动建待办 `add_todo`、新增日程 `add_schedule`、排入遗忘曲线 `enqueue_review`、生成课后小测 `generate_quiz`）；
+  - 「动态」页新增「小研动作」筛选与「小研做了什么 · 审计与撤销」卡片，状态与生效计数实时刷新并弹出液态玻璃反馈 Toast。
+- **测试与实机复验**：新增 [LearningLoopEngineTest.kt](android-app/app/src/test/java/com/classagent/app/LearningLoopEngineTest.kt)（7 项用例），`assembleSlimDebug testSlimDebugUnitTest` 全部通过（20/20，含 `DesignSpecAuditTest`）；在 `emulator-5554` 浅/深色模式下实测通过自动滚动 `[42:18]`、跳转 `[23:41]`、云端追问生成 **`▷ 跳听录音 23:41 · 数据结构`** 胶囊、勾选推进 `3天轮 → 7天轮`（留存率 `62% → 68%`）及一键撤销（`2 条生效 → 1 条生效`），`logcat` 应用层 0 崩溃。
+
 ### 2026-12-31（续十六）· 升级 5-Tab 底栏（对话 / 课程表 / 课程 / 资料 / 动态），原「我的」收归侧边栏全屏设置页
 
 - **底栏与导航重构 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：

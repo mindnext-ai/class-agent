@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -54,13 +56,21 @@ private data class LearningFeedItem(
 )
 
 /**
- * Tab 4 — Personalized Learning Feed & Proactive Ideas ("动态") matching Muse Screenshots 3 & 4.
- * Combines live weak-point/todo nudges from courseHubs with proactive ideas & discipline news.
+ * Tab 4 — Personalized Learning Feed ("动态") matching Muse OLED Dark & Clean Light.
+ * Integrates:
+ * 1. Ebbinghaus Spaced-Repetition Review Loop (1天 → 3天 → 7天) with retention metrics & check-off.
+ * 2. Proactive Action Audit Log ("小研做了什么") with real one-tap Undo.
+ * 3. Personalized proactive ideas & discipline frontier items.
  */
 @Composable
 fun FeedTabView(
     courseHubs: List<CourseHub>,
     wrongQuestionCount: Int,
+    reviewQueue: List<ReviewQueueItem>,
+    actionLogs: List<ActionLogItem>,
+    onCompleteReviewRound: (reviewId: String) -> Unit,
+    onPracticeReviewItem: (ReviewQueueItem) -> Unit,
+    onUndoActionLog: (logId: String) -> Unit,
     onDiscussInChat: (courseId: String?, prompt: String) -> Unit,
     onOpenCourse: (courseId: String) -> Unit,
     @Suppress("UNUSED_PARAMETER") backdrop: PrismalBackdrop,
@@ -70,8 +80,11 @@ fun FeedTabView(
     topPadding: Dp,
     bottomPadding: Dp,
 ) {
-    var selectedFilter by remember { mutableIntStateOf(0) } // 0=全部, 1=小研点子, 2=复习提醒, 3=学科前沿
+    // 0=全部, 1=遗忘曲线, 2=小研动作, 3=小研点子, 4=学科前沿
+    var selectedFilter by remember { mutableIntStateOf(0) }
     val bookmarkedIds = remember { mutableStateMapOf<String, Boolean>() }
+
+    val (pendingCount, masteredCount, retentionPct) = LearningLoopEngine.computeRetentionStats(reviewQueue)
 
     val items = remember(courseHubs, wrongQuestionCount) {
         val list = mutableListOf<LearningFeedItem>()
@@ -99,7 +112,7 @@ fun FeedTabView(
             category = FeedCategory.IDEA,
             title = "我可以帮你把近期重点课整理成考前速记清单",
             body = "自动汇总你在修的 ${courseHubs.size} 门课程待办、薄弱知识点与课堂录音标记，生成一页式复习清单与时间排期。",
-            trustNote = "在写入你的笔记或日程前，我会先停下来等你点头确认。",
+            trustNote = "在写入你的笔记或日程前，我会先停下来等你点头确认，且每一步均可撤销。",
             timeAgo = "15分钟",
             courseId = firstCourse?.id,
             discussPrompt = "帮我把目前在修课程的薄弱知识点和临近待办整理成一份本周考前速记清单",
@@ -112,19 +125,9 @@ fun FeedTabView(
             body = "结合当前端侧离线 ASR（Paraformer-zh）与云端 Hybrid RAG（BAAI/bge-m3）架构，整理核心技术亮点、对比数据与答辩 FAQ。",
             trustNote = "仅生成草稿，不会替你提交任何报名或修改仓库。",
             timeAgo = "1小时",
+            courseId = firstCourse?.id,
             discussPrompt = "帮我整理一份软件创新大赛作品说明骨架，突出端侧离线语音与混合 RAG 检索亮点",
         )
-
-        if (wrongQuestionCount > 0) {
-            list += LearningFeedItem(
-                id = "review-wrong-book",
-                category = FeedCategory.REVIEW,
-                title = "错题本里还有 $wrongQuestionCount 道待重练题目",
-                body = "按艾宾浩斯间隔复习规律，重练一次错题可将 7 天留存率从 35% 提升至 78%。",
-                timeAgo = "今天",
-                discussPrompt = "从错题本里帮我出一组重练题，并按薄弱原因逐题拆解",
-            )
-        }
 
         // Curated discipline & AI learning frontier items
         list += LearningFeedItem(
@@ -150,12 +153,15 @@ fun FeedTabView(
 
     val filteredItems = remember(items, selectedFilter) {
         when (selectedFilter) {
-            1 -> items.filter { it.category == FeedCategory.IDEA }
-            2 -> items.filter { it.category == FeedCategory.REVIEW }
-            3 -> items.filter { it.category == FeedCategory.FRONTIER }
+            1, 2 -> emptyList()
+            3 -> items.filter { it.category == FeedCategory.IDEA }
+            4 -> items.filter { it.category == FeedCategory.FRONTIER }
             else -> items
         }
     }
+
+    val showReviewSection = selectedFilter == 0 || selectedFilter == 1
+    val showAuditSection = selectedFilter == 0 || selectedFilter == 2
 
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         Column(
@@ -171,13 +177,13 @@ fun FeedTabView(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("动态", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                 Text(
-                    "结合在修课程与薄弱点生成的学习动态与小研点子",
+                    "遗忘曲线复习闭环 · 小研动作审计与一键撤销",
                     fontSize = 12.5.sp,
                     color = tokens.textSecondary,
                 )
             }
 
-            // Muse Screenshot 4 customization prompt bar
+            // Muse customization prompt bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -208,7 +214,7 @@ fun FeedTabView(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf("全部", "小研点子", "复习提醒", "学科前沿").forEachIndexed { idx, label ->
+                listOf("全部", "遗忘曲线", "小研动作", "小研点子", "学科前沿").forEachIndexed { idx, label ->
                     val active = selectedFilter == idx
                     Box(
                         modifier = Modifier
@@ -227,158 +233,484 @@ fun FeedTabView(
                 }
             }
 
-            // Muse Screenshot 3 & 4 editorial feed items
-            Column(modifier = Modifier.fillMaxWidth()) {
-                filteredItems.forEachIndexed { idx, item ->
-                    val isBookmarked = bookmarkedIds[item.id] == true
-                    val badgeColor = when (item.category) {
-                        FeedCategory.IDEA -> tokens.warning
-                        FeedCategory.REVIEW -> tokens.success
-                        FeedCategory.FRONTIER -> tokens.accent
-                    }
-                    val badgeIcon = when (item.category) {
-                        FeedCategory.IDEA -> TablerIcons.Sparkles
-                        FeedCategory.REVIEW -> TablerIcons.Brain
-                        FeedCategory.FRONTIER -> TablerIcons.ChartLine
+            // SECTION A: Ebbinghaus Spaced-Repetition Review Loop (1d → 3d → 7d)
+            if (showReviewSection) {
+                ContentSurfaceCard(tokens = tokens, cornerRadius = 20.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(TablerIcons.Brain, contentDescription = null, tint = tokens.success, modifier = Modifier.size(17.dp))
+                            Text(
+                                "遗忘曲线复习队列",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.textPrimary,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(DesignRadii.tag))
+                                .background(tokens.success.copy(alpha = 0.14f))
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                "1天 → 3天 → 7天",
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = tokens.success,
+                            )
+                        }
                     }
 
+                    // Quantitative retention metrics row
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 14.dp),
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(tokens.background.copy(alpha = 0.65f))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        RetentionMetricPill("待复习", "$pendingCount 项", tokens.warning, tokens)
+                        RetentionMetricPill("已巩固", "$masteredCount 项", tokens.success, tokens)
+                        RetentionMetricPill("7日留存率", "$retentionPct%", tokens.accent, tokens)
+                    }
+
+                    // Progress track
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(tokens.border),
+                    ) {
+                        val fraction = (retentionPct / 100f).coerceIn(0.08f, 1f)
                         Box(
                             modifier = Modifier
-                                .padding(top = 2.dp)
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(11.dp))
-                                .background(badgeColor.copy(alpha = 0.14f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(badgeIcon, contentDescription = null, tint = badgeColor, modifier = Modifier.size(19.dp))
-                        }
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(DesignRadii.tag))
-                                        .background(badgeColor.copy(alpha = 0.14f))
-                                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                                ) {
-                                    Text(
-                                        item.category.label,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = badgeColor,
-                                    )
-                                }
-                                item.courseId?.let { cid ->
-                                    Text(
-                                        "查看课程",
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = tokens.accent,
-                                        modifier = Modifier.clickable { onOpenCourse(cid) },
-                                    )
-                                }
-                            }
-                            Text(
-                                item.title,
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = tokens.textPrimary,
-                                lineHeight = 22.sp,
-                            )
-                            Text(
-                                item.body,
-                                fontSize = 13.5.sp,
-                                color = tokens.textSecondary,
-                                lineHeight = 20.sp,
-                            )
-                            item.trustNote?.let { note ->
-                                Text(
-                                    note,
-                                    fontSize = 12.sp,
-                                    color = tokens.textTertiary,
-                                    lineHeight = 17.sp,
-                                )
-                            }
+                                .fillMaxWidth(fraction)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(tokens.success),
+                        )
+                    }
 
-                            Spacer(Modifier.height(2.dp))
-
-                            // Action row: Bookmark / Discuss / Relative time (Muse Screenshot 4)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                            ) {
+                    if (reviewQueue.isEmpty()) {
+                        Text(
+                            "暂无待复习知识点。每次结束录音或做错随堂题后，错题会自动排入 1/3/7 天复习队列。",
+                            fontSize = 12.5.sp,
+                            color = tokens.textSecondary,
+                            lineHeight = 18.sp,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            reviewQueue.forEach { item ->
+                                val isMastered = item.stageIndex >= 3
+                                val stageColor = when (item.stageIndex) {
+                                    0 -> tokens.warning
+                                    1 -> tokens.accent
+                                    2 -> tokens.success
+                                    else -> tokens.textTertiary
+                                }
                                 Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(tokens.background.copy(alpha = 0.58f))
+                                        .border(0.6.dp, tokens.border, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 11.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
-                                    Row(
+                                    // Muse rounded-square checkbox to advance 1d → 3d → 7d → 已巩固
+                                    Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(DesignRadii.pill))
-                                            .clickable { bookmarkedIds[item.id] = !isBookmarked }
-                                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            .size(22.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(if (isMastered) tokens.success else tokens.surface)
+                                            .border(
+                                                1.2.dp,
+                                                if (isMastered) tokens.success else tokens.textSecondary.copy(alpha = 0.5f),
+                                                RoundedCornerShape(6.dp),
+                                            )
+                                            .clickable(enabled = !isMastered) { onCompleteReviewRound(item.id) },
+                                        contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(
-                                            TablerIcons.BookmarkPlus,
-                                            contentDescription = "收藏",
-                                            tint = if (isBookmarked) tokens.accent else tokens.textSecondary,
-                                            modifier = Modifier.size(16.dp),
+                                        if (isMastered) {
+                                            Icon(
+                                                TablerIcons.Check,
+                                                contentDescription = "已巩固",
+                                                tint = tokens.onAccent,
+                                                modifier = Modifier.size(14.dp),
+                                            )
+                                        }
+                                    }
+
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(DesignRadii.tag))
+                                                    .background(stageColor.copy(alpha = 0.14f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                            ) {
+                                                Text(
+                                                    LearningLoopEngine.reviewStageLabel(item.stageIndex),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = stageColor,
+                                                )
+                                            }
+                                            Text(
+                                                item.courseName,
+                                                fontSize = 11.sp,
+                                                color = tokens.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Text(
+                                            item.knowledgePointTitle,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isMastered) tokens.textTertiary else tokens.textPrimary,
+                                            textDecoration = if (isMastered) TextDecoration.LineThrough else TextDecoration.None,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
-                                            if (isBookmarked) "已收藏" else "收藏",
-                                            fontSize = 12.5.sp,
-                                            fontWeight = if (isBookmarked) FontWeight.SemiBold else FontWeight.Medium,
-                                            color = if (isBookmarked) tokens.accent else tokens.textSecondary,
+                                            item.dueLabel + (item.lastReviewedLabel?.let { " · $it" } ?: ""),
+                                            fontSize = 11.sp,
+                                            color = tokens.textTertiary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(DesignRadii.pill))
-                                            .clickable { onDiscussInChat(item.courseId, item.discussPrompt) }
-                                            .padding(horizontal = 4.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    ) {
-                                        Icon(
-                                            TablerIcons.MessageCircle,
-                                            contentDescription = "讨论",
-                                            tint = tokens.textSecondary,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Text(
-                                            "讨论",
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = tokens.textSecondary,
-                                        )
+
+                                    if (!isMastered) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                                .background(tokens.accent.copy(alpha = 0.14f))
+                                                .clickable { onPracticeReviewItem(item) }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        ) {
+                                            Text(
+                                                "重练",
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = tokens.accent,
+                                            )
+                                        }
                                     }
                                 }
-                                Text(item.timeAgo, fontSize = 11.5.sp, color = tokens.textTertiary)
                             }
                         }
                     }
+                    }
+                }
+            }
 
-                    if (idx < filteredItems.lastIndex) {
-                        Box(
+            // SECTION B: Proactive Action Audit Log & Real One-Tap Undo ("小研做了什么")
+            if (showAuditSection) {
+                ContentSurfaceCard(tokens = tokens, cornerRadius = 20.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(TablerIcons.Clock, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(17.dp))
+                            Text(
+                                "小研做了什么 · 审计与撤销",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = tokens.textPrimary,
+                            )
+                        }
+                        Text(
+                            "${actionLogs.count { !it.undone }} 条生效",
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = tokens.textSecondary,
+                        )
+                    }
+
+                    if (actionLogs.isEmpty()) {
+                        Text(
+                            "暂无主动动作记录。当小研自动建待办、改课表或排复习队列时，这里会留痕并支持一键撤销。",
+                            fontSize = 12.5.sp,
+                            color = tokens.textSecondary,
+                        )
+                    } else {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            actionLogs.take(if (selectedFilter == 2) 20 else 5).forEach { log ->
+                                val statusColor = if (log.undone) tokens.textTertiary else tokens.success
+                                val canUndo = !log.undone
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(tokens.background.copy(alpha = 0.58f))
+                                        .border(0.6.dp, tokens.border, RoundedCornerShape(14.dp))
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(DesignRadii.tag))
+                                                    .background(statusColor.copy(alpha = 0.14f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                            ) {
+                                                Text(
+                                                    if (log.undone) "已撤销" else "已执行",
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = statusColor,
+                                                )
+                                            }
+                                            Text(
+                                                log.timestampLabel,
+                                                fontSize = 10.5.sp,
+                                                color = tokens.textTertiary,
+                                            )
+                                        }
+                                        Text(
+                                            log.title,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (log.undone) tokens.textTertiary else tokens.textPrimary,
+                                            textDecoration = if (log.undone) TextDecoration.LineThrough else TextDecoration.None,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            log.detail,
+                                            fontSize = 12.sp,
+                                            color = tokens.textSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            lineHeight = 16.sp,
+                                        )
+                                    }
+
+                                    if (canUndo) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                                .background(tokens.surface)
+                                                .border(0.8.dp, tokens.accent.copy(alpha = 0.45f), RoundedCornerShape(DesignRadii.pill))
+                                                .clickable { onUndoActionLog(log.id) }
+                                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                                        ) {
+                                            Text(
+                                                "撤销",
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = tokens.accent,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+
+            // Editorial Feed items (小研点子 / 学科前沿)
+            if (filteredItems.isNotEmpty()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    filteredItems.forEachIndexed { idx, item ->
+                        val isBookmarked = bookmarkedIds[item.id] == true
+                        val badgeColor = when (item.category) {
+                            FeedCategory.IDEA -> tokens.warning
+                            FeedCategory.REVIEW -> tokens.success
+                            FeedCategory.FRONTIER -> tokens.accent
+                        }
+                        val badgeIcon = when (item.category) {
+                            FeedCategory.IDEA -> TablerIcons.Sparkles
+                            FeedCategory.REVIEW -> TablerIcons.Brain
+                            FeedCategory.FRONTIER -> TablerIcons.ChartLine
+                        }
+
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(0.6.dp)
-                                .background(tokens.border),
-                        )
+                                .padding(vertical = 14.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 2.dp)
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(badgeColor.copy(alpha = 0.14f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(badgeIcon, contentDescription = null, tint = badgeColor, modifier = Modifier.size(19.dp))
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(DesignRadii.tag))
+                                            .background(badgeColor.copy(alpha = 0.14f))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp),
+                                    ) {
+                                        Text(
+                                            item.category.label,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = badgeColor,
+                                        )
+                                    }
+                                    item.courseId?.let { cid ->
+                                        Text(
+                                            "查看课程",
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = tokens.accent,
+                                            modifier = Modifier.clickable { onOpenCourse(cid) },
+                                        )
+                                    }
+                                }
+                                Text(
+                                    item.title,
+                                    fontSize = 15.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = tokens.textPrimary,
+                                    lineHeight = 22.sp,
+                                )
+                                Text(
+                                    item.body,
+                                    fontSize = 13.5.sp,
+                                    color = tokens.textSecondary,
+                                    lineHeight = 20.sp,
+                                )
+                                item.trustNote?.let { note ->
+                                    Text(
+                                        note,
+                                        fontSize = 12.sp,
+                                        color = tokens.textTertiary,
+                                        lineHeight = 17.sp,
+                                    )
+                                }
+
+                                Spacer(Modifier.height(2.dp))
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                                .clickable { bookmarkedIds[item.id] = !isBookmarked }
+                                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                TablerIcons.BookmarkPlus,
+                                                contentDescription = "收藏",
+                                                tint = if (isBookmarked) tokens.accent else tokens.textSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                if (isBookmarked) "已收藏" else "收藏",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = if (isBookmarked) FontWeight.SemiBold else FontWeight.Medium,
+                                                color = if (isBookmarked) tokens.accent else tokens.textSecondary,
+                                            )
+                                        }
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                                .clickable { onDiscussInChat(item.courseId, item.discussPrompt) }
+                                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Icon(
+                                                TablerIcons.MessageCircle,
+                                                contentDescription = "讨论",
+                                                tint = tokens.textSecondary,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Text(
+                                                "讨论",
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                color = tokens.textSecondary,
+                                            )
+                                        }
+                                    }
+                                    Text(item.timeAgo, fontSize = 11.5.sp, color = tokens.textTertiary)
+                                }
+                            }
+                        }
+
+                        if (idx < filteredItems.lastIndex) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(0.6.dp)
+                                    .background(tokens.border),
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RetentionMetricPill(
+    label: String,
+    value: String,
+    valueColor: androidx.compose.ui.graphics.Color,
+    tokens: DesignColorTokens,
+) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = valueColor)
+        Text(label, fontSize = 11.sp, color = tokens.textSecondary)
     }
 }

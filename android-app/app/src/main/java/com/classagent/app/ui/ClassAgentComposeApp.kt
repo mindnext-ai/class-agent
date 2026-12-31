@@ -211,12 +211,14 @@ fun ClassAgentComposeApp(
     }
     val archives = remember { mutableStateListOf<ClassArchiveItem>().apply { addAll(initialState.archives) } }
     val actionLogs = remember { mutableStateListOf<ActionLogItem>().apply { addAll(initialState.actionLogs) } }
+    val reviewQueue = remember { mutableStateListOf<ReviewQueueItem>().apply { addAll(initialState.reviewQueue) } }
     val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(initialState.memories) } }
     var soul by remember { mutableStateOf(initialState.soul) }
     var studyModeEnabled by remember { mutableStateOf(initialState.studyModeEnabled) }
     var feynmanModeEnabled by remember { mutableStateOf(false) }
     var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
     var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }
+    var activeAudioEvidence by remember { mutableStateOf<Pair<ClassArchiveItem, Int>?>(null) }
     var backendHealth by remember { mutableStateOf(BackendHealth(ok = false, modelSummary = "正在检测后端……")) }
     var acceptedCount by remember { mutableIntStateOf(initialState.acceptedCount) }
     var undoneCount by remember { mutableIntStateOf(initialState.undoneCount) }
@@ -366,6 +368,7 @@ fun ClassAgentComposeApp(
         courseHubs.toList(),
         wrongQuestions.toList(),
         actionLogs.toList(),
+        reviewQueue.toList(),
         acceptedCount,
         undoneCount,
         dismissedCount,
@@ -387,6 +390,7 @@ fun ClassAgentComposeApp(
                 courses = courses.toList(),
                 wrongQuestions = wrongQuestions.toList(),
                 courseHubs = courseHubs.toList(),
+                reviewQueue = reviewQueue.toList(),
             ),
         )
     }
@@ -479,41 +483,133 @@ fun ClassAgentComposeApp(
         }
     }
 
+    fun undoActionLog(logId: String) {
+        val i = actionLogs.indexOfFirst { it.id == logId }
+        if (i < 0) return
+        val log = actionLogs[i]
+        if (log.undone) return
+        var rollbackNote = ""
+        when (log.actionType) {
+            "add_todo" -> {
+                val targetId = log.targetItemId
+                if (!targetId.isNullOrBlank()) {
+                    val cIdx = courseHubs.indexOfFirst { it.id == log.targetCourseId }
+                        .takeIf { it >= 0 }
+                        ?: courseHubs.indexOfFirst { hub -> hub.todos.any { it.id == targetId } }
+                    if (cIdx >= 0) {
+                        val hub = courseHubs[cIdx]
+                        val nextTodos = hub.todos.filterNot { it.id == targetId }
+                        if (nextTodos.size != hub.todos.size) {
+                            courseHubs[cIdx] = hub.copy(todos = nextTodos)
+                            rollbackNote = "，已移除《${hub.name}》对应待办"
+                        }
+                    }
+                }
+            }
+            "add_schedule" -> {
+                val targetId = log.targetItemId
+                if (!targetId.isNullOrBlank()) {
+                    val removed = courseHubs.removeAll { it.id == targetId }
+                    if (removed) rollbackNote = "，已移除自动添加的课程"
+                }
+            }
+            "enqueue_review" -> {
+                val targetId = log.targetItemId
+                if (!targetId.isNullOrBlank()) {
+                    val removed = reviewQueue.removeAll { it.id == targetId }
+                    if (removed) rollbackNote = "，已移出遗忘曲线队列"
+                }
+            }
+            "generate_quiz" -> {
+                val targetId = log.targetItemId
+                if (!targetId.isNullOrBlank()) {
+                    val removed = feed.removeAll { it.id == targetId }
+                    if (removed) rollbackNote = "，已撤回课后巩固题卡片"
+                }
+            }
+        }
+        actionLogs[i] = log.copy(undone = true)
+        undoneCount += 1
+        topToastMessage = "已撤销「${log.title}」$rollbackNote"
+    }
+
+    fun openAudioEvidence(archiveId: String?, timestampSec: Int, fallbackCourseName: String? = null) {
+        val target = archives.firstOrNull { it.id == archiveId }
+            ?: fallbackCourseName?.let { name -> archives.firstOrNull { it.courseName.contains(name) || name.contains(it.courseName) } }
+            ?: archives.firstOrNull()
+        if (target != null) {
+            activeAudioEvidence = target to timestampSec.coerceIn(0, target.durationSeconds.coerceAtLeast(1))
+        } else {
+            topToastMessage = "暂无可回听的课堂录音档案"
+        }
+    }
+
     fun stopRecordingFlow() {
         val elapsed = formatDuration(recordingSeconds)
         val count = liveMarkers.size
         val now = java.util.Calendar.getInstance()
         val dateLabel = "${now.get(java.util.Calendar.MONTH) + 1}月${now.get(java.util.Calendar.DAY_OF_MONTH)}日"
+        val focusedHub = courseHubs.firstOrNull { it.id == selectedCourseHubId } ?: courseHubs.firstOrNull()
+        val activeCourseName = focusedHub?.name ?: "数据结构"
+        val archiveId = "rec-${System.currentTimeMillis()}"
+        val topicLabel = "现场录音 · $count 个标记（含课后小测）"
+        val sampleSegs = listOf(
+            AudioTranscriptSegment(0, "课堂开场", "本节《$activeCourseName》现场录音已开始，共捕获 $count 个重点标记。"),
+            AudioTranscriptSegment((recordingSeconds / 2).coerceAtLeast(1), "核心片段", "老师重点强调了本节核心推导步骤与易错边界条件。"),
+        )
         onStopRecording()
         isRecording = false
         showLiveSheet = false
         archives.add(
             0,
             ClassArchiveItem(
-                id = "rec-${System.currentTimeMillis()}",
-                courseName = "课堂记录",
-                topic = "现场录音 · $count 个标记（待精转）",
+                id = archiveId,
+                courseName = activeCourseName,
+                topic = topicLabel,
                 dateLabel = dateLabel,
                 durationLabel = elapsed,
                 markerCount = count,
                 hasPendingTodo = count > 0,
+                durationSeconds = recordingSeconds.coerceAtLeast(60),
+                transcriptSegments = sampleSegs,
             ),
         )
+        val quizId = "post-quiz-${System.currentTimeMillis()}"
         feed.add(
             ChatEntry.ProactiveCard(
                 id = "sum-${System.currentTimeMillis()}",
                 kind = AgentCardKind.CLASS_SUMMARY,
                 badge = "刚刚结束 · $elapsed",
-                title = "已收到本节课堂录音，正在整理重点与待办",
-                body = "共捕获 $count 个手动/快捷标记。精转完成后我会把知识点、作业截止和复习提醒直接发到这个对话里。",
-                timeHint = "待 Pass 2 精转",
+                title = "《$activeCourseName》录音已存档，并自动生成 3 道课后巩固题",
+                body = "共捕获 $count 个手动/快捷标记。完成下方 3 题检测，答错的知识点将自动按 1天 / 3天 / 7天 排入遗忘曲线复习队列。",
+                timeHint = "课后闭环已触发",
                 actions = listOf(
-                    AgentCardAction("open_archives", "查看课堂档案", isPrimary = true),
-                    AgentCardAction("dismiss", "好的"),
+                    AgentCardAction("open_archives", "查看课程资料", isPrimary = true),
+                    AgentCardAction("dismiss", "知道了"),
                 ),
             ),
         )
-        actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "结束课堂录音", "时长 $elapsed，标记 $count 条"))
+        feed.add(
+            ChatEntry.QuizCard(
+                id = quizId,
+                title = "《$activeCourseName》课后 3 题巩固",
+                subtitle = "答错的知识点将按 1天 → 3天 → 7天 自动排入遗忘曲线",
+                questions = LearningLoopEngine.buildPostClassQuizQuestions(activeCourseName, topicLabel),
+            ),
+        )
+        actionLogs.add(
+            0,
+            ActionLogItem(
+                id = "log-quiz-${System.currentTimeMillis()}",
+                title = "自动生成课后 3 道巩固题",
+                detail = "《$activeCourseName》· 答错自动排入 1/3/7 天遗忘曲线",
+                actionType = "generate_quiz",
+                targetCourseId = focusedHub?.id,
+                targetItemId = quizId,
+                timestampLabel = "刚刚",
+            ),
+        )
+        topToastMessage = "已结束录音并自动生成 3 道课后巩固题"
         scope.launch { listState.animateScrollToItem(feed.lastIndex) }
     }
 
@@ -699,6 +795,7 @@ fun ClassAgentComposeApp(
             displayText: String,
             label: String = timeLabel,
             citation: String? = citationLabel,
+            evidence: AudioEvidenceRef? = null,
             retryPrompt: String? = null,
         ) {
             val idx = feed.indexOfFirst { it.id == replyId }
@@ -708,6 +805,7 @@ fun ClassAgentComposeApp(
                     text = displayText,
                     timeLabel = label,
                     citationLabel = citation,
+                    audioEvidence = evidence,
                     suggestedMemory = candidateMem,
                     failedRetryPrompt = retryPrompt,
                 )
@@ -806,13 +904,16 @@ fun ClassAgentComposeApp(
                 if (!receivedAny && !receivedQuizCard) {
                     revealJob.cancel()
                     val (reply, citation) = AgentSoulEngine.craftReply(q, soul, memories)
+                    val ev = LearningLoopEngine.resolveAudioEvidence(reply, citation, q, archives)
                     timeLabel = "网络不太稳定 · 本地兜底"
                     citationLabel = citation
-                    updateReply(reply, retryPrompt = q)
+                    updateReply(reply, evidence = ev, retryPrompt = q)
                 } else if (rawBuffer.isNotEmpty()) {
                     // Let remaining buffered characters finish gliding smoothly before stripping cursor
                     revealJob.join()
-                    updateReply(rawBuffer.toString())
+                    val finalReply = rawBuffer.toString()
+                    val ev = LearningLoopEngine.resolveAudioEvidence(finalReply, citationLabel, q, archives)
+                    updateReply(finalReply, evidence = ev)
                 } else if (receivedQuizCard) {
                     revealJob.cancel()
                     feed.removeAll { it.id == replyId }
@@ -835,8 +936,36 @@ fun ClassAgentComposeApp(
             "open_archives" -> selectedTab = 2
             "add_calendar" -> {
                 acceptedCount += 1
-                feed[idx] = entry.copy(handledLabel = "已写入日历（可撤销）", canUndo = true)
-                actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "写入系统日历", entry.title))
+                feed[idx] = entry.copy(handledLabel = "已写入日历与待办（可撤销）", canUndo = true)
+                val targetHubIdx = courseHubs.indexOfFirst { entry.title.contains(it.name) }
+                var addedTodoId: String? = null
+                var addedCourseId: String? = null
+                if (targetHubIdx >= 0) {
+                    val hub = courseHubs[targetHubIdx]
+                    addedTodoId = "todo-auto-${System.currentTimeMillis()}"
+                    addedCourseId = hub.id
+                    val newTodo = CourseTodoItem(
+                        id = addedTodoId,
+                        title = entry.title.replace("还没完成", "").trim(),
+                        dueLabel = "明天 23:59",
+                        done = false,
+                        sourceHint = "小研自动创建",
+                    )
+                    courseHubs[targetHubIdx] = hub.copy(todos = listOf(newTodo) + hub.todos)
+                }
+                actionLogs.add(
+                    0,
+                    ActionLogItem(
+                        id = "log-${System.currentTimeMillis()}",
+                        title = "写入日历并创建待办",
+                        detail = entry.title,
+                        actionType = if (addedTodoId != null) "add_todo" else "add_calendar",
+                        targetCourseId = addedCourseId,
+                        targetItemId = addedTodoId,
+                        timestampLabel = "刚刚",
+                    ),
+                )
+                topToastMessage = "已写入待办，可在「动态」页一键撤销"
             }
             "mark_done" -> {
                 acceptedCount += 1
@@ -864,7 +993,7 @@ fun ClassAgentComposeApp(
                 actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "发起随堂复习小测", "拉格朗日中值定理（3 题）"))
                 scope.launch { listState.animateScrollToItem(feed.lastIndex) }
             }
-            "play_source" -> Toast.makeText(context, "将在接入精转音频后跳转 [42:18] 回听", Toast.LENGTH_SHORT).show()
+            "play_source" -> openAudioEvidence(archiveId = "a1", timestampSec = 2538, fallbackCourseName = "数据结构")
             "snooze" -> {
                 dismissedCount += 1
                 feed[idx] = entry.copy(handledLabel = "已延后至今晚 20:00 提醒", canUndo = true)
@@ -1125,6 +1254,9 @@ fun ClassAgentComposeApp(
                                         },
                                         onSaveToCourse = { saveToCourseEntry = entry },
                                         onRetry = { prompt -> sendUserMessage(prompt) },
+                                        onPlayAudioEvidence = { ev ->
+                                            openAudioEvidence(ev.archiveId, ev.timestampSec, ev.courseName)
+                                        },
                                     )
                                     entry.suggestedMemory?.let { memText ->
                                         AutoMemoryChip(
@@ -1228,9 +1360,45 @@ fun ClassAgentComposeApp(
                                                             ),
                                                         )
                                                     }
+                                                    if (reviewQueue.none { it.questionPrompt == qq.prompt }) {
+                                                        val matchedHub = courseHubs.firstOrNull { entry.title.contains(it.name) }
+                                                        val rqId = "rq-${System.currentTimeMillis()}-${qq.index}"
+                                                        val cName = matchedHub?.name ?: entry.title.take(6)
+                                                        reviewQueue.add(
+                                                            0,
+                                                            ReviewQueueItem(
+                                                                id = rqId,
+                                                                courseId = matchedHub?.id,
+                                                                courseName = cName,
+                                                                knowledgePointTitle = qq.prompt.take(18).trimEnd('？', '?'),
+                                                                questionPrompt = qq.prompt,
+                                                                options = qq.options,
+                                                                correctKey = qq.correctKey,
+                                                                explanation = qq.explanation,
+                                                                stageIndex = 0,
+                                                                dueLabel = "1天轮 · 明天到期",
+                                                                completedCount = 0,
+                                                            ),
+                                                        )
+                                                        actionLogs.add(
+                                                            0,
+                                                            ActionLogItem(
+                                                                id = "log-rq-${System.currentTimeMillis()}-${qq.index}",
+                                                                title = "错题排入遗忘曲线",
+                                                                detail = "《$cName》${qq.prompt.take(16)}… → 1天轮",
+                                                                actionType = "enqueue_review",
+                                                                targetCourseId = matchedHub?.id,
+                                                                targetItemId = rqId,
+                                                                timestampLabel = "刚刚",
+                                                            ),
+                                                        )
+                                                    }
                                                     val correctLabel = qq.options.firstOrNull { it.key == qq.correctKey }?.label ?: ""
                                                     QuizExplanation(qq.index, qq.prompt, userKey, qq.correctKey, correctLabel, qq.explanation)
                                                 }
+                                            }
+                                            if (wrongExplanations.isNotEmpty()) {
+                                                topToastMessage = "已将 ${wrongExplanations.size} 道错题按 1/3/7 天排入遗忘曲线复习队列"
                                             }
                                             val correctCount = rows.count { it.isCorrect }
                                             feed.add(
@@ -1316,6 +1484,18 @@ fun ClassAgentComposeApp(
                             topToastMessage = "已更新课程《${saved.name}》"
                         } else {
                             courseHubs.add(0, saved)
+                            actionLogs.add(
+                                0,
+                                ActionLogItem(
+                                    id = "log-sched-${System.currentTimeMillis()}",
+                                    title = "新增课程表日程",
+                                    detail = "《${saved.name}》${saved.timeRange}",
+                                    actionType = "add_schedule",
+                                    targetCourseId = saved.id,
+                                    targetItemId = saved.id,
+                                    timestampLabel = "刚刚",
+                                ),
+                            )
                             topToastMessage = "已添加课程《${saved.name}》"
                         }
                     },
@@ -1445,6 +1625,44 @@ fun ClassAgentComposeApp(
                 else -> FeedTabView(
                     courseHubs = courseHubs,
                     wrongQuestionCount = wrongQuestions.size,
+                    reviewQueue = reviewQueue,
+                    actionLogs = actionLogs,
+                    onCompleteReviewRound = { reviewId ->
+                        val rIdx = reviewQueue.indexOfFirst { it.id == reviewId }
+                        if (rIdx >= 0) {
+                            val updated = LearningLoopEngine.advanceReviewStage(reviewQueue[rIdx])
+                            reviewQueue[rIdx] = updated
+                            acceptedCount += 1
+                            topToastMessage = if (updated.stageIndex >= 3) {
+                                "已巩固「${updated.knowledgePointTitle}」，7天留存达标！"
+                            } else {
+                                "已完成本轮复习，已推进至「${LearningLoopEngine.reviewStageLabel(updated.stageIndex)}」"
+                            }
+                        }
+                    },
+                    onPracticeReviewItem = { item ->
+                        item.courseId?.let { selectedCourseHubId = it }
+                        feed.add(
+                            ChatEntry.QuizCard(
+                                id = "rq-quiz-${System.currentTimeMillis()}",
+                                title = "遗忘曲线重练 · ${item.knowledgePointTitle}",
+                                subtitle = "当前阶段：${LearningLoopEngine.reviewStageLabel(item.stageIndex)} · 《${item.courseName}》",
+                                questions = listOf(
+                                    QuizQuestion(
+                                        id = "q-${item.id}",
+                                        index = 1,
+                                        prompt = item.questionPrompt,
+                                        options = item.options,
+                                        correctKey = item.correctKey,
+                                        explanation = item.explanation,
+                                    ),
+                                ),
+                            ),
+                        )
+                        selectedTab = 0
+                        scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                    },
+                    onUndoActionLog = { logId -> undoActionLog(logId) },
                     onDiscussInChat = { courseId, prompt ->
                         if (courseId != null) selectedCourseHubId = courseId
                         selectedTab = 0
@@ -1771,7 +1989,7 @@ fun ClassAgentComposeApp(
 
         // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
         // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing (Muse style)
-        if (!hideTabBarForModal && !showSettingsOverlay) {
+        if (!hideTabBarForModal && !showSettingsOverlay && activeAudioEvidence == null) {
             EdgeProgressiveBlur(
                 backdrop = contentBackdrop,
                 height = imeBottomAnimated + (if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp) + (if (selectedTab == 0) focusPillExtra + attachmentExtra else 0.dp),
@@ -1959,7 +2177,7 @@ fun ClassAgentComposeApp(
             val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Clock, TablerIcons.Book, TablerIcons.Folder, TablerIcons.Sparkles)
             val tabLabels = remember { listOf("对话", "课程表", "课程", "资料", "动态") }
 
-            if (!imeVisible && !hideTabBarForModal && !showSettingsOverlay) {
+            if (!imeVisible && !hideTabBarForModal && !showSettingsOverlay && activeAudioEvidence == null) {
                 val baseDensity = LocalDensity.current
                 val tabChromeDensity = remember(baseDensity) {
                     Density(baseDensity.density, baseDensity.fontScale.coerceAtMost(1.20f))
@@ -2070,13 +2288,7 @@ fun ClassAgentComposeApp(
                     onToggleClassReminder = { enableClassReminder = it },
                     onToggleDailyBrief = { enableDailyBrief = it },
                     onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
-                    onUndoLog = { logId ->
-                        val i = actionLogs.indexOfFirst { it.id == logId }
-                        if (i >= 0) {
-                            actionLogs[i] = actionLogs[i].copy(undone = true)
-                            undoneCount += 1
-                        }
-                    },
+                    onUndoLog = { logId -> undoActionLog(logId) },
                     topPadding = statusTop + 60.dp,
                     bottomPadding = navBottom + 32.dp,
                 )
@@ -2407,6 +2619,23 @@ fun ClassAgentComposeApp(
                     ),
             )
         }
+
+        activeAudioEvidence?.let { (arch, tsSec) ->
+            AudioEvidencePlayerSheet(
+                archive = arch,
+                initialTimestampSec = tsSec,
+                tokens = tokens,
+                darkTheme = darkTheme,
+                backdrop = contentBackdrop,
+                chromatic = chromatic,
+                onAskFollowUp = { prompt ->
+                    activeAudioEvidence = null
+                    selectedTab = 0
+                    sendUserMessage(prompt)
+                },
+                onDismiss = { activeAudioEvidence = null },
+            )
+        }
     }
     }
     }
@@ -2593,6 +2822,7 @@ private fun AgentBubble(
     onShare: (() -> Unit)? = null,
     onSaveToCourse: (() -> Unit)? = null,
     onRetry: ((String) -> Unit)? = null,
+    onPlayAudioEvidence: ((AudioEvidenceRef) -> Unit)? = null,
 ) {
     // Muse Screenshot 4 palette: soft neutral mist-gray AI bubble
     val bubbleBg = if (darkTheme) Color(0xFF242424) else Color(0xFFF3F4F6)
@@ -2623,6 +2853,39 @@ private fun AgentBubble(
                     onUiNodeClick = onUiNodeClick,
                 )
                 val isStreaming = entry.text.endsWith("▍")
+                val audioEv = if (!isStreaming) entry.audioEvidence else null
+                if (audioEv != null && onPlayAudioEvidence != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f))
+                            .border(0.9.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(DesignRadii.pill))
+                            .clickable { onPlayAudioEvidence(audioEv) }
+                            .padding(horizontal = 11.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            TablerIcons.PlayerPlay,
+                            contentDescription = "跳听原声",
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            "跳听录音 ${audioEv.timestampLabel}",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = accentColor,
+                        )
+                        Text(
+                            "· ${audioEv.courseName}",
+                            fontSize = 11.sp,
+                            color = subInkColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 if (isStreaming || entry.citationLabel != null || entry.failedRetryPrompt != null || (onShare != null && entry.text.length > 18)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),

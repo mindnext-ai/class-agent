@@ -42,6 +42,9 @@ data class PersistedAgentState(
     val reviewQueue: List<ReviewQueueItem> = AgentSampleData.initialReviewQueue(),
     val autonomyLevelKey: String = "standard",
     val agentPaused: Boolean = false,
+    val onboardingCompleted: Boolean = false,
+    val monthlyCloudCalls: Int = 0,
+    val cloudCallsMonthKey: String = "",
 )
 
 /**
@@ -275,6 +278,9 @@ object AgentLocalStore {
                 reviewQueue = if (json.has("reviewQueue")) reviewQueue else AgentSampleData.initialReviewQueue(),
                 autonomyLevelKey = json.optString("autonomyLevelKey", "standard").ifBlank { "standard" },
                 agentPaused = json.optBoolean("agentPaused", false),
+                onboardingCompleted = json.optBoolean("onboardingCompleted", false),
+                monthlyCloudCalls = json.optInt("monthlyCloudCalls", 0),
+                cloudCallsMonthKey = json.optString("cloudCallsMonthKey", ""),
             )
         }.getOrElse { defaults() }
     }
@@ -404,6 +410,9 @@ object AgentLocalStore {
                 put("backendBaseUrl", state.backendBaseUrl)
                 put("autonomyLevelKey", state.autonomyLevelKey)
                 put("agentPaused", state.agentPaused)
+                put("onboardingCompleted", state.onboardingCompleted)
+                put("monthlyCloudCalls", state.monthlyCloudCalls)
+                put("cloudCallsMonthKey", state.cloudCallsMonthKey)
                 put(
                     "courses",
                     JSONArray().apply {

@@ -9,12 +9,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.core.content.ContextCompat
+import com.classagent.app.agent.runtime.AgentNotificationDispatcher
 import com.classagent.app.ui.ClassAgentComposeApp
 
 class MainActivity : ComponentActivity() {
     private var onPermissionGranted: (() -> Unit)? = null
     private var onPermissionDenied: (() -> Unit)? = null
+    private var openTabRequest = mutableIntStateOf(-1)
+    private var openTabSeq = mutableIntStateOf(0)
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // Single-shot: never re-prompt automatically if user denies.
+        }
 
     private val permissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -29,6 +38,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        AgentNotificationDispatcher.registerClockBridge()
+        handleDeepLinkIntent(intent)
         enableEdgeToEdge()
         setContent {
             ClassAgentComposeApp(
@@ -41,7 +52,29 @@ class MainActivity : ComponentActivity() {
                     }
                     startService(intent)
                 },
+                openTabRequest = openTabRequest.intValue,
+                openTabSignal = openTabSeq.intValue,
+                onRequestNotificationPermission = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !AgentNotificationDispatcher.hasNotificationPermission(this)
+                    ) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                },
             )
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleDeepLinkIntent(intent)
+    }
+
+    private fun handleDeepLinkIntent(intent: Intent?) {
+        val target = intent?.getIntExtra(AgentNotificationDispatcher.EXTRA_OPEN_TAB, -1) ?: -1
+        if (target >= 0) {
+            openTabRequest.intValue = target
+            openTabSeq.intValue += 1
         }
     }
 

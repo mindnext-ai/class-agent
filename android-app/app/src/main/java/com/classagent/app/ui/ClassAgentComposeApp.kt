@@ -105,6 +105,9 @@ import com.classagent.app.agent.execution.AgentToolRegistry
 import com.classagent.app.agent.perception.AgentEventBus
 import com.classagent.app.agent.perception.SqlitePerceptionStore
 import com.classagent.app.agent.runtime.AgentClockScheduler
+import com.classagent.app.agent.runtime.AgentNotificationDispatcher
+import com.classagent.app.agent.runtime.AgentOnboardingOverlay
+import com.classagent.app.agent.runtime.AgentPrivacyAndUsageSection
 import com.classagent.app.agent.runtime.AgentRecordingPipeline
 import com.classagent.app.agent.runtime.ComposeAgentWorkspaceGateway
 import com.classagent.app.agent.trust.AgentRuntimeCoordinator
@@ -152,12 +155,20 @@ private enum class AgentAvatarState {
 fun ClassAgentComposeApp(
     onRequestStartRecording: (onStarted: () -> Unit, onDenied: () -> Unit) -> Unit,
     onStopRecording: () -> Unit,
+    openTabRequest: Int = -1,
+    openTabSignal: Int = 0,
+    onRequestNotificationPermission: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=对话, 1=课程表, 2=课程, 3=我的
+    var selectedTab by remember { mutableIntStateOf(0) } // 0=对话, 1=课程表, 2=课程, 3=资料, 4=动态
+    LaunchedEffect(openTabSignal) {
+        if (openTabRequest in 0..4) {
+            selectedTab = openTabRequest
+        }
+    }
     var hideTabBarForModal by remember { mutableStateOf(false) }
     LaunchedEffect(selectedTab) {
         if (selectedTab != 1) hideTabBarForModal = false
@@ -230,6 +241,13 @@ fun ClassAgentComposeApp(
     var feynmanModeEnabled by remember { mutableStateOf(false) }
     var autonomyLevel by remember { mutableStateOf(AutonomyLevel.fromKey(initialState.autonomyLevelKey)) }
     var agentPaused by remember { mutableStateOf(initialState.agentPaused) }
+    var onboardingCompleted by remember { mutableStateOf(initialState.onboardingCompleted || initialState.courseHubs.isNotEmpty()) }
+    val currentMonthKey = remember {
+        java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
+    }
+    var monthlyCloudCalls by remember {
+        mutableIntStateOf(if (initialState.cloudCallsMonthKey == currentMonthKey) initialState.monthlyCloudCalls else 0)
+    }
     val agentPerceptionStore = remember { SqlitePerceptionStore(context) }
     val agentEventBus = remember { AgentEventBus(agentPerceptionStore) }
     val agentBudget = remember { AgentBudgetGovernor() }
@@ -238,8 +256,15 @@ fun ClassAgentComposeApp(
             courseHubs = courseHubs,
             reviewQueue = reviewQueue,
             feed = feed,
-            onNotify = { title, body, _ ->
+            onNotify = { title, body, reason ->
                 topToastMessage = "$title · $body"
+                AgentNotificationDispatcher.postProactiveNotification(
+                    context = context,
+                    title = title,
+                    body = body,
+                    reason = reason,
+                    paused = agentPaused,
+                )
             },
         )
     }
@@ -260,11 +285,21 @@ fun ClassAgentComposeApp(
         AgentRecordingPipeline(
             coordinator = agentCoordinator,
             onLogAction = { item -> actionLogs.add(0, item) },
-            onNotify = { title, body, _ -> topToastMessage = "$title · $body" },
+            onNotify = { title, body, reason ->
+                topToastMessage = "$title · $body"
+                AgentNotificationDispatcher.postProactiveNotification(
+                    context = context,
+                    title = title,
+                    body = body,
+                    reason = reason,
+                    paused = agentPaused,
+                )
+            },
         )
     }
     LaunchedEffect(autonomyLevel, agentPaused) {
         agentCoordinator.updateTrustConfig(AgentTrustConfig(autonomyLevel, agentPaused))
+        AgentNotificationDispatcher.syncPausedState(context, agentPaused)
     }
     LaunchedEffect(courseHubs.toList()) {
         AgentClockScheduler.rescheduleAll(context, courseHubs.toList())
@@ -446,6 +481,8 @@ fun ClassAgentComposeApp(
         backendBaseUrl,
         autonomyLevel,
         agentPaused,
+        onboardingCompleted,
+        monthlyCloudCalls,
     ) {
         AgentLocalStore.save(
             context,
@@ -465,6 +502,9 @@ fun ClassAgentComposeApp(
                 reviewQueue = reviewQueue.toList(),
                 autonomyLevelKey = autonomyLevel.key,
                 agentPaused = agentPaused,
+                onboardingCompleted = onboardingCompleted,
+                monthlyCloudCalls = monthlyCloudCalls,
+                cloudCallsMonthKey = currentMonthKey,
             ),
         )
     }
@@ -1004,6 +1044,7 @@ fun ClassAgentComposeApp(
                                 else -> "后端联调"
                             }
                             if (isCloud) {
+                                monthlyCloudCalls += 1
                                 backendHealth = BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${event.model}")
                             }
                             if (!receivedAny) updateReply("▍")
@@ -2614,6 +2655,29 @@ fun ClassAgentComposeApp(
                     onToggleDailyBrief = { enableDailyBrief = it },
                     onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
                     onUndoLog = { logId -> undoActionLog(logId) },
+                    monthlyCloudCalls = monthlyCloudCalls,
+                    onExportAllData = {
+                        val exportText = buildString {
+                            appendLine("Class Agent 数据导出")
+                            appendLine("课程数：${courseHubs.size}")
+                            appendLine("记忆条数：${memories.size}")
+                            appendLine("录音档案数：${archives.size}")
+                            appendLine("复习队列数：${reviewQueue.size}")
+                            appendLine("审计日志数：${actionLogs.size}")
+                            appendLine("本月云端调用次数：$monthlyCloudCalls")
+                        }
+                        AttachmentAndExportHelpers.shareMarkdown(context, "Class Agent 全部数据摘要", exportText)
+                    },
+                    onDeleteAllData = {
+                        courseHubs.clear()
+                        courses.clear()
+                        memories.clear()
+                        archives.clear()
+                        reviewQueue.clear()
+                        wrongQuestions.clear()
+                        actionLogs.clear()
+                        topToastMessage = "已清空全部本地学习数据"
+                    },
                     topPadding = statusTop + 60.dp,
                     bottomPadding = navBottom + 32.dp,
                 )
@@ -2930,6 +2994,38 @@ fun ClassAgentComposeApp(
             if (liveMarkers.isNotEmpty()) {
                 liveMarkers.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor) }
             }
+        }
+
+        if (!onboardingCompleted) {
+            AgentOnboardingOverlay(
+                tokens = tokens,
+                selectedAutonomy = autonomyLevel,
+                onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
+                onQuickAddCourse = { name, timeRange ->
+                    val isoDay = com.classagent.app.agent.runtime.ClockScheduleCalculator.calendarDayToIso(
+                        java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK),
+                    )
+                    courseHubs.add(
+                        0,
+                        CourseHub(
+                            id = "course-${System.currentTimeMillis()}",
+                            name = name,
+                            teacher = "待补充",
+                            room = "待补充",
+                            scheduleDay = isoDay,
+                            startSlot = 1,
+                            endSlot = 2,
+                            timeRange = timeRange,
+                            credit = "3.0 学分",
+                            mindMap = CourseMindMapNode("mm-${System.currentTimeMillis()}", "$name 知识框架"),
+                        ),
+                    )
+                    topToastMessage = "已添加课程《$name》"
+                },
+                onRequestNotificationPermission = onRequestNotificationPermission,
+                onSelectAutonomy = { autonomyLevel = it },
+                onFinish = { onboardingCompleted = true },
+            )
         }
 
         // Transparent tap-to-close catcher over the peeking rounded main screen while drawer is open
@@ -3612,6 +3708,9 @@ private fun ProfileTab(
     onToggleDailyBrief: (Boolean) -> Unit,
     onToggleHomeworkPrompt: (Boolean) -> Unit,
     onUndoLog: (String) -> Unit,
+    monthlyCloudCalls: Int = 0,
+    onExportAllData: () -> Unit = {},
+    onDeleteAllData: () -> Unit = {},
     topPadding: androidx.compose.ui.unit.Dp,
     bottomPadding: androidx.compose.ui.unit.Dp,
 ) {
@@ -3782,6 +3881,12 @@ private fun ProfileTab(
                 }
             }
         }
+        AgentPrivacyAndUsageSection(
+            tokens = tokens,
+            monthlyCloudCalls = monthlyCloudCalls,
+            onExportAllData = onExportAllData,
+            onDeleteAllData = onDeleteAllData,
+        )
     }
 }
 

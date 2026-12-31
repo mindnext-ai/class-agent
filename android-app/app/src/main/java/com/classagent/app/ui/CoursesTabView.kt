@@ -301,6 +301,25 @@ fun CoursesTabView(
                 modifier = Modifier.padding(top = 4.dp),
             )
 
+            if (courseHubs.isEmpty()) {
+                ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(TablerIcons.Book, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(30.dp))
+                        Text("还没有在修课程", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                        Text(
+                            "点击右上角「+ 新建课程」或在课程表页导入 .ics 课表，小研即可开始课前预习提醒与课后自动整理。",
+                            fontSize = 12.5.sp,
+                            color = tokens.textSecondary,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+            }
+
             courseHubs.forEach { course ->
                 val relatedArchives = archives.count {
                     it.courseName.contains(course.name) || course.name.contains(it.courseName)

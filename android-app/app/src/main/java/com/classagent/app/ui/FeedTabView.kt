@@ -294,6 +294,24 @@ fun FeedTabView(
                 }
             }
 
+            // Empty state guidance when user has no courses and no actions yet
+            if (courseHubs.isEmpty() && actionLogs.isEmpty() && reviewQueue.isEmpty()) {
+                ContentSurfaceCard(tokens = tokens, cornerRadius = 20.dp) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text("小研已就绪，等待你的第一条课程动态", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                        Text(
+                            "请先在「课程表」导入 .ics 或新建课程，或直接开始随堂录音。完成后这里会展示自动整理的笔记、待办、遗忘曲线复习队列和可撤销审计日志。",
+                            fontSize = 12.5.sp,
+                            color = tokens.textSecondary,
+                            lineHeight = 18.sp,
+                        )
+                    }
+                }
+            }
+
             // SECTION A: Ebbinghaus Spaced-Repetition Review Loop (1d → 3d → 7d)
             if (showReviewSection) {
                 ContentSurfaceCard(tokens = tokens, cornerRadius = 20.dp) {

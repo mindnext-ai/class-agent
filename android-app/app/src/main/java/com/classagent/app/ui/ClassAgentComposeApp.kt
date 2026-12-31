@@ -269,6 +269,23 @@ fun ClassAgentComposeApp(
     LaunchedEffect(courseHubs.toList()) {
         AgentClockScheduler.rescheduleAll(context, courseHubs.toList())
     }
+    DisposableEffect(context) {
+        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+        val callback = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: android.net.Network) {
+                scope.launch {
+                    val count = recordingPipeline.replayOfflineActions(isOnline = true)
+                    if (count > 0) {
+                        topToastMessage = "网络已恢复，已自动补执行 $count 项排队动作"
+                    }
+                }
+            }
+        }
+        runCatching { cm?.registerDefaultNetworkCallback(callback) }
+        onDispose {
+            runCatching { cm?.unregisterNetworkCallback(callback) }
+        }
+    }
     var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
     var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }
     var activeAudioEvidence by remember { mutableStateOf<Pair<ClassArchiveItem, Int>?>(null) }
@@ -1522,6 +1539,49 @@ fun ClassAgentComposeApp(
                                                 topToastMessage = "已将 ${wrongExplanations.size} 道错题按 1/3/7 天排入遗忘曲线复习队列"
                                             }
                                             val correctCount = rows.count { it.isCorrect }
+                                            val accuracy = if (entry.questions.isNotEmpty()) correctCount.toDouble() / entry.questions.size else 0.0
+                                            val matchedHub = courseHubs.firstOrNull { entry.title.contains(it.name) } ?: courseHubs.firstOrNull()
+                                            val qNowMs = System.currentTimeMillis()
+                                            val qHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                                            entry.questions.forEach { qq ->
+                                                val ok = (entry.selectedAnswers[qq.id] ?: "-") == qq.correctKey
+                                                val updatedMastery = agentEventBus.recordMasteryOutcome(
+                                                    courseId = matchedHub?.id ?: "general",
+                                                    courseName = matchedHub?.name ?: entry.title,
+                                                    topicId = qq.id,
+                                                    topicTitle = qq.prompt.take(16).trimEnd('？', '?'),
+                                                    isCorrect = ok,
+                                                    nowEpochMs = qNowMs,
+                                                    hourOfDay = qHour,
+                                                )
+                                                agentVerifier.recordReviewOutcome(entry.id, accuracy)
+                                                if (!ok) {
+                                                    actionLogs.add(
+                                                        0,
+                                                        ActionLogItem(
+                                                            id = "log-mastery-${qNowMs}-${qq.index}",
+                                                            title = "更新掌握度 · 排入薄弱复习",
+                                                            detail = "《${matchedHub?.name ?: "当前课程"}》${qq.prompt.take(14)}…",
+                                                            actionType = "info",
+                                                            targetCourseId = matchedHub?.id,
+                                                            timestampLabel = "刚刚",
+                                                            reason = "答题错误，掌握度调整至 ${"%.2f".format(updatedMastery.mastery)}（低于 0.50 进入薄弱复习）",
+                                                            resultSummary = "已更新端侧快照并排入 1 天轮",
+                                                        ),
+                                                    )
+                                                }
+                                            }
+                                            agentEventBus.publish(
+                                                com.classagent.app.agent.perception.AgentEvent(
+                                                    id = "evt-quiz-$qNowMs",
+                                                    type = com.classagent.app.agent.perception.AgentEventType.QUIZ_COMPLETED,
+                                                    courseId = matchedHub?.id ?: "",
+                                                    courseName = matchedHub?.name ?: entry.title,
+                                                    payload = mapOf("accuracy" to "%.2f".format(accuracy), "total" to entry.questions.size.toString()),
+                                                    timestampEpochMs = qNowMs,
+                                                ),
+                                                hourOfDay = qHour,
+                                            )
                                             feed.add(
                                                 ChatEntry.QuizResultCard(
                                                     id = "qr-${System.currentTimeMillis()}",
@@ -1532,7 +1592,7 @@ fun ClassAgentComposeApp(
                                                     wrongExplanations = wrongExplanations,
                                                 ),
                                             )
-                                            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "批改随堂小测", "${entry.title}：$correctCount/${entry.questions.size}"))
+                                            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "批改随堂小测", "${entry.title}：$correctCount/${entry.questions.size}", reason = "测验完成触发掌握度与复习闭环更新", resultSummary = "正确率 ${(accuracy * 100).toInt()}%"))
                                             scope.launch { listState.animateScrollToItem(feed.lastIndex) }
                                         }
                                     },
@@ -1596,7 +1656,54 @@ fun ClassAgentComposeApp(
                     },
                     onUpdateCourse = { updated ->
                         val idx = courseHubs.indexOfFirst { it.id == updated.id }
-                        if (idx >= 0) courseHubs[idx] = updated
+                        if (idx >= 0) {
+                            val prev = courseHubs[idx]
+                            courseHubs[idx] = updated
+                            val bNow = System.currentTimeMillis()
+                            val bHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                            val prevDone = prev.todos.associate { it.id to it.done }
+                            updated.todos.forEach { t ->
+                                val wasDone = prevDone[t.id]
+                                if (wasDone == false && t.done) {
+                                    agentEventBus.publish(
+                                        com.classagent.app.agent.perception.AgentEvent(
+                                            id = "evt-todo-done-${t.id}-$bNow",
+                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_COMPLETED,
+                                            courseId = updated.id,
+                                            courseName = updated.name,
+                                            payload = mapOf("todoId" to t.id, "title" to t.title),
+                                            timestampEpochMs = bNow,
+                                        ),
+                                        hourOfDay = bHour,
+                                    )
+                                } else if (!t.done && t.dueLabel.contains("逾期")) {
+                                    agentEventBus.publish(
+                                        com.classagent.app.agent.perception.AgentEvent(
+                                            id = "evt-todo-overdue-${t.id}-$bNow",
+                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_OVERDUE,
+                                            courseId = updated.id,
+                                            courseName = updated.name,
+                                            payload = mapOf("todoId" to t.id, "title" to t.title, "dueLabel" to t.dueLabel),
+                                            timestampEpochMs = bNow,
+                                        ),
+                                        hourOfDay = bHour,
+                                    )
+                                }
+                            }
+                            if (updated.notes.size > prev.notes.size) {
+                                agentEventBus.publish(
+                                    com.classagent.app.agent.perception.AgentEvent(
+                                        id = "evt-note-add-${updated.id}-$bNow",
+                                        type = com.classagent.app.agent.perception.AgentEventType.NOTE_ADDED,
+                                        courseId = updated.id,
+                                        courseName = updated.name,
+                                        payload = mapOf("noteTitle" to (updated.notes.firstOrNull()?.title ?: "")),
+                                        timestampEpochMs = bNow,
+                                    ),
+                                    hourOfDay = bHour,
+                                )
+                            }
+                        }
                     },
                     onSaveCourse = { saved ->
                         val idx = courseHubs.indexOfFirst { it.id == saved.id }
@@ -1635,7 +1742,54 @@ fun ClassAgentComposeApp(
                     onSelectCourse = { selectedCourseHubId = it },
                     onUpdateCourse = { updated ->
                         val idx = courseHubs.indexOfFirst { it.id == updated.id }
-                        if (idx >= 0) courseHubs[idx] = updated
+                        if (idx >= 0) {
+                            val prev = courseHubs[idx]
+                            courseHubs[idx] = updated
+                            val bNow = System.currentTimeMillis()
+                            val bHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+                            val prevDone = prev.todos.associate { it.id to it.done }
+                            updated.todos.forEach { t ->
+                                val wasDone = prevDone[t.id]
+                                if (wasDone == false && t.done) {
+                                    agentEventBus.publish(
+                                        com.classagent.app.agent.perception.AgentEvent(
+                                            id = "evt-todo-done-${t.id}-$bNow",
+                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_COMPLETED,
+                                            courseId = updated.id,
+                                            courseName = updated.name,
+                                            payload = mapOf("todoId" to t.id, "title" to t.title),
+                                            timestampEpochMs = bNow,
+                                        ),
+                                        hourOfDay = bHour,
+                                    )
+                                } else if (!t.done && t.dueLabel.contains("逾期")) {
+                                    agentEventBus.publish(
+                                        com.classagent.app.agent.perception.AgentEvent(
+                                            id = "evt-todo-overdue-${t.id}-$bNow",
+                                            type = com.classagent.app.agent.perception.AgentEventType.TODO_OVERDUE,
+                                            courseId = updated.id,
+                                            courseName = updated.name,
+                                            payload = mapOf("todoId" to t.id, "title" to t.title, "dueLabel" to t.dueLabel),
+                                            timestampEpochMs = bNow,
+                                        ),
+                                        hourOfDay = bHour,
+                                    )
+                                }
+                            }
+                            if (updated.notes.size > prev.notes.size) {
+                                agentEventBus.publish(
+                                    com.classagent.app.agent.perception.AgentEvent(
+                                        id = "evt-note-add-${updated.id}-$bNow",
+                                        type = com.classagent.app.agent.perception.AgentEventType.NOTE_ADDED,
+                                        courseId = updated.id,
+                                        courseName = updated.name,
+                                        payload = mapOf("noteTitle" to (updated.notes.firstOrNull()?.title ?: "")),
+                                        timestampEpochMs = bNow,
+                                    ),
+                                    hourOfDay = bHour,
+                                )
+                            }
+                        }
                     },
                     onAddCourse = { name, teacher, room, day ->
                         val timeRange = when (day) {
@@ -1726,6 +1880,18 @@ fun ClassAgentComposeApp(
                                 dateLabel = "刚刚",
                             )
                             courseHubs[idx] = c.copy(notes = listOf(added) + c.notes)
+                            val nNow = System.currentTimeMillis()
+                            agentEventBus.publish(
+                                com.classagent.app.agent.perception.AgentEvent(
+                                    id = "evt-note-lib-${added.id}",
+                                    type = com.classagent.app.agent.perception.AgentEventType.NOTE_ADDED,
+                                    courseId = c.id,
+                                    courseName = c.name,
+                                    payload = mapOf("noteId" to added.id, "title" to title),
+                                    timestampEpochMs = nNow,
+                                ),
+                                hourOfDay = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY),
+                            )
                             topToastMessage = "已存入《${c.name}》资料库"
                         }
                     },

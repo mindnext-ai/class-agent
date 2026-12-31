@@ -141,6 +141,8 @@ data class ActionLogItem(
     val targetCourseId: String? = null,
     val targetItemId: String? = null,
     val timestampLabel: String = "刚刚",
+    val reason: String = "",
+    val resultSummary: String = "",
 )
 
 object LearningLoopEngine {

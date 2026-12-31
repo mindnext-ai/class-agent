@@ -40,6 +40,8 @@ data class PersistedAgentState(
     val wrongQuestions: List<WrongQuestionItem> = emptyList(),
     val courseHubs: List<CourseHub> = CourseSampleData.initialCourses(),
     val reviewQueue: List<ReviewQueueItem> = AgentSampleData.initialReviewQueue(),
+    val autonomyLevelKey: String = "standard",
+    val agentPaused: Boolean = false,
 )
 
 /**
@@ -136,6 +138,8 @@ object AgentLocalStore {
                             targetCourseId = o.optString("targetCourseId", "").ifBlank { null },
                             targetItemId = o.optString("targetItemId", "").ifBlank { null },
                             timestampLabel = o.optString("timestampLabel", "刚刚"),
+                            reason = o.optString("reason", ""),
+                            resultSummary = o.optString("resultSummary", ""),
                         ),
                     )
                 }
@@ -269,6 +273,8 @@ object AgentLocalStore {
                 wrongQuestions = wrongQuestions,
                 courseHubs = if (courseHubs.isEmpty()) CourseSampleData.initialCourses() else courseHubs,
                 reviewQueue = if (json.has("reviewQueue")) reviewQueue else AgentSampleData.initialReviewQueue(),
+                autonomyLevelKey = json.optString("autonomyLevelKey", "standard").ifBlank { "standard" },
+                agentPaused = json.optBoolean("agentPaused", false),
             )
         }.getOrElse { defaults() }
     }
@@ -349,6 +355,8 @@ object AgentLocalStore {
                                     if (!l.targetCourseId.isNullOrBlank()) put("targetCourseId", l.targetCourseId)
                                     if (!l.targetItemId.isNullOrBlank()) put("targetItemId", l.targetItemId)
                                     put("timestampLabel", l.timestampLabel)
+                                    if (l.reason.isNotBlank()) put("reason", l.reason)
+                                    if (l.resultSummary.isNotBlank()) put("resultSummary", l.resultSummary)
                                 },
                             )
                         }
@@ -394,6 +402,8 @@ object AgentLocalStore {
                 put("dismissedCount", state.dismissedCount)
                 put("studyModeEnabled", state.studyModeEnabled)
                 put("backendBaseUrl", state.backendBaseUrl)
+                put("autonomyLevelKey", state.autonomyLevelKey)
+                put("agentPaused", state.agentPaused)
                 put(
                     "courses",
                     JSONArray().apply {

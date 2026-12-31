@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.classagent.app.agent.trust.AutonomyLevel
 import com.styropyr0.prismal.PrismalBackdrop
 
 private enum class FeedCategory(val label: String) {
@@ -68,6 +69,10 @@ fun FeedTabView(
     wrongQuestionCount: Int,
     reviewQueue: List<ReviewQueueItem>,
     actionLogs: List<ActionLogItem>,
+    autonomyLevel: AutonomyLevel = AutonomyLevel.STANDARD,
+    agentPaused: Boolean = false,
+    onChangeAutonomyLevel: (AutonomyLevel) -> Unit = {},
+    onToggleAgentPaused: (Boolean) -> Unit = {},
     onCompleteReviewRound: (reviewId: String) -> Unit,
     onPracticeReviewItem: (ReviewQueueItem) -> Unit,
     onUndoActionLog: (logId: String) -> Unit,
@@ -173,14 +178,70 @@ fun FeedTabView(
                 .padding(top = topPadding, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Header
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("动态", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
-                Text(
-                    "遗忘曲线复习闭环 · 小研动作审计与一键撤销",
-                    fontSize = 12.5.sp,
-                    color = tokens.textSecondary,
-                )
+            // Header + Trust Control Strip (One-tap Pause + 3-level Autonomy selector)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("动态", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text(
+                        if (agentPaused) "已暂停自主行动 · 仅感知记录事件" else "自主模式：${autonomyLevel.shortLabel}",
+                        fontSize = 12.5.sp,
+                        color = if (agentPaused) tokens.warning else tokens.textSecondary,
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(DesignRadii.pill))
+                        .background(if (agentPaused) tokens.warning.copy(alpha = 0.16f) else tokens.surface)
+                        .border(
+                            0.8.dp,
+                            if (agentPaused) tokens.warning.copy(alpha = 0.55f) else tokens.border,
+                            RoundedCornerShape(DesignRadii.pill),
+                        )
+                        .clickable { onToggleAgentPaused(!agentPaused) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        if (agentPaused) "恢复行动" else "一键暂停",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (agentPaused) tokens.warning else tokens.textPrimary,
+                    )
+                }
+            }
+
+            // Three-tier Autonomy selector: 安静 / 标准 / 放手
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(DesignRadii.pill))
+                    .background(tokens.surface)
+                    .border(0.6.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AutonomyLevel.entries.forEach { level ->
+                    val active = autonomyLevel == level
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(if (active) tokens.accent else tokens.surface)
+                            .clickable { onChangeAutonomyLevel(level) }
+                            .padding(vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            level.shortLabel,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) tokens.onAccent else tokens.textSecondary,
+                        )
+                    }
+                }
             }
 
             // Customization prompt bar
@@ -518,6 +579,25 @@ fun FeedTabView(
                                             overflow = TextOverflow.Ellipsis,
                                             lineHeight = 16.sp,
                                         )
+                                        if (log.reason.isNotBlank()) {
+                                            Text(
+                                                "理由：${log.reason}",
+                                                fontSize = 11.sp,
+                                                color = tokens.accent,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis,
+                                                lineHeight = 15.sp,
+                                            )
+                                        }
+                                        if (log.resultSummary.isNotBlank()) {
+                                            Text(
+                                                "结果：${log.resultSummary}",
+                                                fontSize = 11.sp,
+                                                color = tokens.textTertiary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
                                     }
 
                                     if (canUndo) {

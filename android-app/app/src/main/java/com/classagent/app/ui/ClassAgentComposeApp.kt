@@ -99,6 +99,7 @@ import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.asr.OfflineZhAsrEngine
 import com.classagent.app.asr.QuickVoiceRecorder
+import com.classagent.app.agent.trust.AutonomyLevel
 import com.classagent.app.data.AgentLocalStore
 import com.classagent.app.data.BackendHealth
 import com.classagent.app.data.ChatHistoryItem
@@ -216,6 +217,8 @@ fun ClassAgentComposeApp(
     var soul by remember { mutableStateOf(initialState.soul) }
     var studyModeEnabled by remember { mutableStateOf(initialState.studyModeEnabled) }
     var feynmanModeEnabled by remember { mutableStateOf(false) }
+    var autonomyLevel by remember { mutableStateOf(AutonomyLevel.fromKey(initialState.autonomyLevelKey)) }
+    var agentPaused by remember { mutableStateOf(initialState.agentPaused) }
     var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
     var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }
     var activeAudioEvidence by remember { mutableStateOf<Pair<ClassArchiveItem, Int>?>(null) }
@@ -374,6 +377,8 @@ fun ClassAgentComposeApp(
         dismissedCount,
         studyModeEnabled,
         backendBaseUrl,
+        autonomyLevel,
+        agentPaused,
     ) {
         AgentLocalStore.save(
             context,
@@ -391,6 +396,8 @@ fun ClassAgentComposeApp(
                 wrongQuestions = wrongQuestions.toList(),
                 courseHubs = courseHubs.toList(),
                 reviewQueue = reviewQueue.toList(),
+                autonomyLevelKey = autonomyLevel.key,
+                agentPaused = agentPaused,
             ),
         )
     }
@@ -1627,6 +1634,16 @@ fun ClassAgentComposeApp(
                     wrongQuestionCount = wrongQuestions.size,
                     reviewQueue = reviewQueue,
                     actionLogs = actionLogs,
+                    autonomyLevel = autonomyLevel,
+                    agentPaused = agentPaused,
+                    onChangeAutonomyLevel = { level ->
+                        autonomyLevel = level
+                        topToastMessage = "已切换为「${level.label}」"
+                    },
+                    onToggleAgentPaused = { paused ->
+                        agentPaused = paused
+                        topToastMessage = if (paused) "已暂停自主行动（仅感知记录事件）" else "已恢复小研自主行动"
+                    },
                     onCompleteReviewRound = { reviewId ->
                         val rIdx = reviewQueue.indexOfFirst { it.id == reviewId }
                         if (rIdx >= 0) {

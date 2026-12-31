@@ -42,7 +42,12 @@ data class RapportMetrics(
 )
 
 object AgentSoulEngine {
-    fun initialMemories(): List<MemoryItem> = listOf(
+    const val DEMO_MODE_ENABLED = false
+
+    fun initialMemories(): List<MemoryItem> =
+        if (DEMO_MODE_ENABLED) demoMemories() else emptyList()
+
+    fun demoMemories(): List<MemoryItem> = listOf(
         MemoryItem("m1", MemoryType.PROFILE, "晚上 20:00 后专注度最高", "你设定", pinned = true),
         MemoryItem("m2", MemoryType.EPISODIC, "《高等数学 A》拉格朗日中值定理点了没听懂", "课堂沉淀", pinned = true),
         MemoryItem("m3", MemoryType.HABIT, "连续 2 次推迟早间复习，偏好改到晚间", "互动学习"),
@@ -78,38 +83,13 @@ object AgentSoulEngine {
         )
     }
 
-    /** Generates a reply reflecting the user's cultivated Soul preset and active memories. */
+    /** Returns an honest degraded message when cloud LLM service is unreachable. */
     fun craftReply(
-        question: String,
+        @Suppress("UNUSED_PARAMETER") question: String,
         soul: AgentSoulConfig,
-        memories: List<MemoryItem>,
+        @Suppress("UNUSED_PARAMETER") memories: List<MemoryItem>,
     ): Pair<String, String?> {
         val call = soul.userCallName.ifBlank { "你" }
-        val topMemory = memories.firstOrNull { it.pinned } ?: memories.firstOrNull()
-        val memHint = topMemory?.let { "（我记得「${it.content}」）" }.orEmpty()
-
-        val coreBody = when {
-            question.contains("作业") || question.contains("ddl", ignoreCase = true) ->
-                "最急的是《数据结构》实验报告二（明天 23:59 截止，需附时间复杂度分析）。"
-            question.contains("复习") || question.contains("没听懂") ->
-                "优先复习「拉格朗日中值定理」，上次你点了没听懂，花 5 分钟过一遍原句和例题推导。"
-            question.contains("今晚") || question.contains("安排") || question.contains("干嘛") ->
-                "建议顺序：\n1. 19:30–20:30《数据结构》实验报告二\n2. 20:35–20:45 回顾「拉格朗日中值定理」"
-            else ->
-                "收到！接入后端 LLM 与 RAG 后，我会结合全部课堂原文与长期记忆来陪${call}拆解。"
-        }
-
-        val styled = when (soul.preset) {
-            SoulPreset.WARM_BUDDY ->
-                "${call}别慌，${coreBody}$memHint 一步一步来，我陪着${call}。"
-            SoulPreset.STRICT_SENIOR ->
-                "${call}，直接干重点：${coreBody}$memHint 现在就开始，别再往后拖。"
-            SoulPreset.CALM_MENTOR ->
-                "${call}，按优先级来看：${coreBody}$memHint 建议先定一个完成标准再动手。"
-            SoulPreset.SHARP_COACH ->
-                "${call}，再刷手机 DDL 可不会等你～${coreBody}$memHint 搞定它今晚就能安心摸鱼。"
-        }
-        val citation = if (question.contains("作业") || question.contains("高数")) "42:18" else null
-        return styled to citation
+        return "${call}，当前无法连接云端智能体服务，暂时无法结合真实课堂记录回答。请检查网络或服务状态后点击「重试」。" to null
     }
 }

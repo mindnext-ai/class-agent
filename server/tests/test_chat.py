@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 
 
-def test_agent_chat_fallback_uses_soul_and_memory() -> None:
+def test_agent_chat_fallback_returns_honest_degraded_response() -> None:
     client = TestClient(app)
     resp = client.post(
         "/api/v1/agent/chat",
@@ -23,8 +23,9 @@ def test_agent_chat_fallback_uses_soul_and_memory() -> None:
     )
     assert resp.status_code == 200
     body = resp.json()
-    assert "阿远" in body["answer"]
-    assert "20:00" in body["answer"]
-    assert body["provider"] in ("local_fallback", "llm_fast", "llm_strong")
-    if body["provider"] == "local_fallback":
-        assert body["citation_label"] == "42:18"
+    assert body["provider"] in ("degraded", "llm_fast", "llm_strong")
+    if body["provider"] == "degraded":
+        assert "阿远" in body["answer"]
+        assert body["citation_label"] is None
+        assert "实验报告二" not in body["answer"]
+        assert "拉格朗日" not in body["answer"]

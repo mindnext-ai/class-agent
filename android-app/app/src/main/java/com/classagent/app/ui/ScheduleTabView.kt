@@ -53,6 +53,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.classagent.app.data.CourseScheduleItem
+import com.styropyr0.prismal.PrismalBackdrop
+import com.styropyr0.prismal.PrismalGlassSurface
+import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import java.util.Calendar
 
 private val WEEKDAYS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
@@ -97,16 +100,16 @@ private data class PastelCourseStyle(
     val dot: Color,
 )
 
-// 8 high-contrast pastel palettes (foregrounds calibrated for >=4.5:1 on pastel backgrounds)
+// Exact 8 soft pastel palettes sampled directly from the user's reference timetable screenshot
 private val COURSE_PASTELS = listOf(
-    PastelCourseStyle(Color(0xFFF6E9E4), Color(0xFF9A3E22), Color(0xFF3A2721), Color(0xFFF7B59E), Color(0xFFC25B3A)), // Coral
-    PastelCourseStyle(Color(0xFFECEAF6), Color(0xFF453F8E), Color(0xFF25233B), Color(0xFFC4C0F6), Color(0xFF5D57A8)), // Indigo
-    PastelCourseStyle(Color(0xFFF6ECE0), Color(0xFF8C4E19), Color(0xFF3A2B1D), Color(0xFFF4C592), Color(0xFFB96D33)), // Amber
-    PastelCourseStyle(Color(0xFFE5F0F7), Color(0xFF1F5D85), Color(0xFF1C2F3C), Color(0xFF9BD0F2), Color(0xFF2C78A6)), // Sky Blue
-    PastelCourseStyle(Color(0xFFE6F1E9), Color(0xFF27663A), Color(0xFF1E3224), Color(0xFF9BDCA9), Color(0xFF3B8550)), // Mint Green
-    PastelCourseStyle(Color(0xFFE2F0EF), Color(0xFF1D6260), Color(0xFF1B3131), Color(0xFF92D8D6), Color(0xFF2C7D7B)), // Teal
-    PastelCourseStyle(Color(0xFFF2E7F2), Color(0xFF6F3673), Color(0xFF332133), Color(0xFFE2B0E6), Color(0xFF8A4F8E)), // Plum
-    PastelCourseStyle(Color(0xFFF5E5E9), Color(0xFF8F314A), Color(0xFF372027), Color(0xFFF1A8BC), Color(0xFFAF4C65)), // Rose
+    PastelCourseStyle(Color(0xFFFDF5F3), Color(0xFF965249), Color(0xFF332320), Color(0xFFF5B7AD), Color(0xFFC86454)), // Coral
+    PastelCourseStyle(Color(0xFFF7F6FC), Color(0xFF635E94), Color(0xFF232238), Color(0xFFC8C5F5), Color(0xFF6B65A8)), // Indigo
+    PastelCourseStyle(Color(0xFFFBF3E9), Color(0xFFAB6331), Color(0xFF36281B), Color(0xFFF3C699), Color(0xFFC4753B)), // Amber
+    PastelCourseStyle(Color(0xFFEEF7FD), Color(0xFF2C6C90), Color(0xFF1A2D39), Color(0xFF9AD0F0), Color(0xFF3583B0)), // Sky Blue
+    PastelCourseStyle(Color(0xFFEDF7EA), Color(0xFF466D3E), Color(0xFF1D301D), Color(0xFFA2D89A), Color(0xFF4E8A44)), // Mint
+    PastelCourseStyle(Color(0xFFF5F9FA), Color(0xFF5A918E), Color(0xFF1B2E2F), Color(0xFF9CD6D3), Color(0xFF5A918E)), // Slate Teal
+    PastelCourseStyle(Color(0xFFF5FAF6), Color(0xFF567A52), Color(0xFF1F2E21), Color(0xFFA8D2A4), Color(0xFF688F63)), // Sage
+    PastelCourseStyle(Color(0xFFFCF2F3), Color(0xFF8B1128), Color(0xFF341C22), Color(0xFFF2A6B5), Color(0xFFB82942)), // Rose
 )
 
 private fun pastelFor(index: Int): PastelCourseStyle =
@@ -185,6 +188,8 @@ private fun weekDatesForOffset(weekOffset: Int): List<String> {
 fun ScheduleTabView(
     courseHubs: List<CourseHub>,
     importedCourses: List<CourseScheduleItem>,
+    backdrop: PrismalBackdrop,
+    chromatic: Float,
     tokens: DesignColorTokens,
     darkTheme: Boolean,
     topPadding: Dp,
@@ -269,14 +274,17 @@ fun ScheduleTabView(
         detailCourseId = null
     }
 
+    val outerBg = if (darkTheme) tokens.pageBackdrop else Color(0xFFF2F3F5)
     val sheetBg = if (darkTheme) tokens.surface else tokens.background
-    val controlBg = if (darkTheme) tokens.surfaceElevated else tokens.background
+    val gridLine = if (darkTheme) Color.White.copy(alpha = 0.045f) else Color(0xFFF6F6F6)
+    val glassTint = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val glassAlpha = if (darkTheme) 0.72f else 0.74f
     val rowHeight = 64.dp
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(tokens.pageBackdrop),
+            .background(outerBg),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -324,117 +332,126 @@ fun ScheduleTabView(
                     }
                 }
 
-                // Compact 5/7 column toggle pill
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(if (showWeekend) tokens.accent else controlBg)
-                        .border(0.6.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
-                        .clickable { showWeekend = !showWeekend }
-                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                ) {
-                    Text(
-                        text = if (showWeekend) "7天" else "5天",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (showWeekend) tokens.onAccent else tokens.textSecondary,
-                    )
-                }
-
-                // 44dp touch target '+' button (visual circle 36dp)
-                Box(
-                    modifier = Modifier
-                        .size(DesignTouchTargets.minTouch)
-                        .clickable {
-                            editingCourse = null
-                            prefillDay = 5
-                            prefillSlotPair = 1 to 2
-                            showAddSheet = true
-                        },
-                    contentAlignment = Alignment.Center,
+                // Compact 5/7 column toggle pill (Liquid Glass)
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = { showWeekend = !showWeekend },
+                    modifier = Modifier.height(40.dp),
+                    shape = { PrismalRoundedRectangle(20.dp) },
+                    blurRadius = 10.dp,
+                    tint = if (showWeekend) tokens.accent else glassTint,
+                    tintAlpha = if (showWeekend) 0.90f else glassAlpha,
+                    chromaticAberration = chromatic,
                 ) {
                     Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(controlBg)
-                            .border(0.6.dp, tokens.border, CircleShape),
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(TablerIcons.Plus, contentDescription = "添加课程", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = if (showWeekend) "7天" else "5天",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (showWeekend) tokens.onAccent else tokens.textPrimary,
+                        )
                     }
                 }
 
-                // 44dp touch target '.ics' import button (visual circle 36dp)
-                Box(
-                    modifier = Modifier
-                        .size(DesignTouchTargets.minTouch)
-                        .clickable { onImportIcs() },
-                    contentAlignment = Alignment.Center,
+                // 44dp Liquid Glass '+' button (unified with Tab 0 search button)
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = {
+                        editingCourse = null
+                        prefillDay = 5
+                        prefillSlotPair = 1 to 2
+                        showAddSheet = true
+                    },
+                    modifier = Modifier.size(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
+                    blurRadius = 10.dp,
+                    tint = glassTint,
+                    tintAlpha = glassAlpha,
+                    chromaticAberration = chromatic,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(controlBg)
-                            .border(0.6.dp, tokens.border, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(TablerIcons.Paperclip, contentDescription = "导入课表", tint = tokens.textPrimary, modifier = Modifier.size(16.dp))
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(TablerIcons.Plus, contentDescription = "添加课程", tint = tokens.textPrimary, modifier = Modifier.size(19.dp))
+                    }
+                }
+
+                // 44dp Liquid Glass '.ics' import button (unified with Tab 0 search button)
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = { onImportIcs() },
+                    modifier = Modifier.size(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
+                    blurRadius = 10.dp,
+                    tint = glassTint,
+                    tintAlpha = glassAlpha,
+                    chromaticAberration = chromatic,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Icon(TablerIcons.Paperclip, contentDescription = "导入课表", tint = tokens.textPrimary, modifier = Modifier.size(17.dp))
                     }
                 }
             }
 
-            // Compact 1-line "正在上课 / 下节课程" status strip
+            // Compact 1-line "正在上课 / 下节课程" Liquid Glass status strip
             val bannerBlock = ongoingBlock ?: nextBlock
             if (bannerBlock != null) {
                 val isLive = ongoingBlock != null
-                Row(
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = { detailCourseId = bannerBlock.course.id },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
-                        .padding(bottom = 8.dp)
-                        .clip(RoundedCornerShape(DesignRadii.control))
-                        .background(sheetBg)
-                        .border(0.6.dp, if (isLive) tokens.success.copy(alpha = 0.5f) else tokens.border, RoundedCornerShape(DesignRadii.control))
-                        .clickable { detailCourseId = bannerBlock.course.id }
-                        .padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(bottom = 8.dp),
+                    shape = { PrismalRoundedRectangle(20.dp) },
+                    blurRadius = 10.dp,
+                    tint = if (isLive) tokens.success else glassTint,
+                    tintAlpha = if (isLive) 0.14f else glassAlpha,
+                    chromaticAberration = chromatic,
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (isLive) tokens.success else pastelFor(bannerBlock.course.colorIndex).dot),
-                    )
-                    Text(
-                        text = buildString {
-                            append(if (isLive) "上课中 · " else "下节 · ")
-                            append("《${bannerBlock.course.name}》 ")
-                            append("${WEEKDAYS.getOrElse(bannerBlock.day - 1) { "周一" }} ${bannerBlock.timeRange}")
-                            if (bannerBlock.room.isNotBlank()) append(" · ${bannerBlock.room}")
-                        },
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = tokens.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(if (isLive) tokens.success else tokens.accent)
-                            .clickable { onStartCourseRecording(bannerBlock.course) }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                            .fillMaxWidth()
+                            .padding(start = 12.dp, end = 6.dp, top = 7.dp, bottom = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            if (isLive) "本课录音" else "录音",
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isLive) Color.White else tokens.onAccent,
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (isLive) tokens.success else pastelFor(bannerBlock.course.colorIndex).dot),
                         )
+                        Text(
+                            text = buildString {
+                                append(if (isLive) "上课中 · " else "下节 · ")
+                                append("《${bannerBlock.course.name}》 ")
+                                append("${WEEKDAYS.getOrElse(bannerBlock.day - 1) { "周一" }} ${bannerBlock.timeRange}")
+                                if (bannerBlock.room.isNotBlank()) append(" · ${bannerBlock.room}")
+                            },
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = tokens.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                .background(if (isLive) tokens.success else tokens.accent)
+                                .clickable { onStartCourseRecording(bannerBlock.course) }
+                                .padding(horizontal = 11.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                if (isLive) "本课录音" else "录音",
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isLive) Color.White else tokens.onAccent,
+                            )
+                        }
                     }
                 }
             }
@@ -480,7 +497,7 @@ fun ScheduleTabView(
                     }
                 }
 
-                Box(modifier = Modifier.fillMaxWidth().height(0.6.dp).background(tokens.border))
+                Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(gridLine))
 
                 // Scrollable 10-period grid with clickable empty cells + merged blocks
                 val totalGridHeight = rowHeight * PERIOD_SLOTS.size
@@ -541,7 +558,7 @@ fun ScheduleTabView(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
-                                                .border(0.4.dp, tokens.border.copy(alpha = 0.7f))
+                                                .border(0.5.dp, gridLine)
                                                 .clickable {
                                                     editingCourse = null
                                                     prefillDay = dayNum
@@ -674,6 +691,8 @@ fun ScheduleTabView(
             detailCourse?.let { course ->
                 CourseDetailBottomSheet(
                     course = course,
+                    backdrop = backdrop,
+                    chromatic = chromatic,
                     tokens = tokens,
                     darkTheme = darkTheme,
                     bottomPadding = bottomPadding,
@@ -708,6 +727,8 @@ fun ScheduleTabView(
                 existing = editingCourse,
                 initialDay = prefillDay,
                 initialSlotPair = prefillSlotPair,
+                backdrop = backdrop,
+                chromatic = chromatic,
                 tokens = tokens,
                 darkTheme = darkTheme,
                 topPadding = topPadding,
@@ -733,6 +754,8 @@ fun ScheduleTabView(
 @Composable
 private fun CourseDetailBottomSheet(
     course: CourseHub,
+    backdrop: PrismalBackdrop,
+    chromatic: Float,
     tokens: DesignColorTokens,
     darkTheme: Boolean,
     bottomPadding: Dp,
@@ -745,6 +768,8 @@ private fun CourseDetailBottomSheet(
     val style = pastelFor(course.colorIndex)
     val sheetBg = tokens.pageBackdrop
     val cardBg = if (darkTheme) tokens.surfaceElevated else tokens.background
+    val glassTint = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val glassAlpha = if (darkTheme) 0.72f else 0.76f
     var freq by remember(course.id) { mutableStateOf("每次") }
 
     Column(
@@ -767,21 +792,19 @@ private fun CourseDetailBottomSheet(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("课程详情", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
-            // 44dp touch target close button
-            Box(
-                modifier = Modifier
-                    .size(DesignTouchTargets.minTouch)
-                    .clickable { onClose() },
-                contentAlignment = Alignment.Center,
+            // 44dp Liquid Glass close button
+            PrismalGlassSurface(
+                backdrop = backdrop,
+                onClick = onClose,
+                modifier = Modifier.size(DesignTouchTargets.minTouch),
+                shape = { PrismalRoundedRectangle(22.dp) },
+                blurRadius = 10.dp,
+                tint = glassTint,
+                tintAlpha = glassAlpha,
+                chromaticAberration = chromatic,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(cardBg),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(TablerIcons.X, contentDescription = "关闭", tint = tokens.textPrimary, modifier = Modifier.size(16.dp))
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Icon(TablerIcons.X, contentDescription = "关闭", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -920,6 +943,8 @@ private fun AddOrEditCourseSheet(
     existing: CourseHub?,
     initialDay: Int,
     initialSlotPair: Pair<Int, Int>,
+    backdrop: PrismalBackdrop,
+    chromatic: Float,
     tokens: DesignColorTokens,
     darkTheme: Boolean,
     topPadding: Dp,
@@ -929,6 +954,8 @@ private fun AddOrEditCourseSheet(
 ) {
     val sheetBg = tokens.pageBackdrop
     val cardBg = if (darkTheme) tokens.surfaceElevated else tokens.background
+    val glassTint = if (darkTheme) Color(0xFF1E293B) else Color.White
+    val glassAlpha = if (darkTheme) 0.72f else 0.76f
 
     var name by remember(existing) { mutableStateOf(existing?.name ?: "") }
     var colorIndex by remember(existing) { mutableIntStateOf(existing?.colorIndex ?: 0) }
@@ -961,7 +988,7 @@ private fun AddOrEditCourseSheet(
                 .widthIn(max = 720.dp)
                 .padding(top = topPadding),
         ) {
-            // Header: 44dp X  添加课程/编辑课程  44dp ✓
+            // Header: 44dp Liquid Glass X  添加课程/编辑课程  44dp Liquid Glass ✓
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -969,19 +996,17 @@ private fun AddOrEditCourseSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(DesignTouchTargets.minTouch)
-                        .clickable { onCancel() },
-                    contentAlignment = Alignment.Center,
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = onCancel,
+                    modifier = Modifier.size(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
+                    blurRadius = 10.dp,
+                    tint = glassTint,
+                    tintAlpha = glassAlpha,
+                    chromaticAberration = chromatic,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(cardBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(TablerIcons.X, contentDescription = "取消", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
                     }
                 }
@@ -992,10 +1017,10 @@ private fun AddOrEditCourseSheet(
                     color = tokens.textPrimary,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    modifier = Modifier
-                        .size(DesignTouchTargets.minTouch)
-                        .clickable(enabled = canSave) {
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = {
+                        if (canSave) {
                             val tRange = timeRangeForSlots(slotPair.first, slotPair.second)
                             val notesUpdated = if (remark.isNotBlank()) {
                                 listOf(
@@ -1048,16 +1073,16 @@ private fun AddOrEditCourseSheet(
                                 )
                             }
                             onConfirm(result)
-                        },
-                    contentAlignment = Alignment.Center,
+                        }
+                    },
+                    modifier = Modifier.size(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
+                    blurRadius = 10.dp,
+                    tint = if (canSave) pastelFor(colorIndex).dot else glassTint,
+                    tintAlpha = if (canSave) 0.90f else glassAlpha,
+                    chromaticAberration = chromatic,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(if (canSave) pastelFor(colorIndex).dot else cardBg),
-                        contentAlignment = Alignment.Center,
-                    ) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Icon(
                             TablerIcons.Check,
                             contentDescription = "保存课程",

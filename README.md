@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续七）· 课表精确取色、极浅网格线与功能层液态玻璃 (`PrismalGlassSurface`) 视觉统一
+
+- **100% 参考图采样色板与极浅网格线 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt))**：
+  - 直接从参考课表截图采样 8 套粉彩背景/前景 HEX 色值（珊瑚 `#FDF5F3/#965249`、靛紫 `#F7F6FC/#635E94`、琥珀 `#FBF3E9/#AB6331`、天蓝 `#EEF7FD/#2C6C90`、薄荷 `#EDF7EA/#466D3E`、青灰 `#F5F9FA/#5A918E`、鼠尾草 `#F5FAF6/#567A52`、玫粉 `#FCF2F3/#8B1128`）与顶栏底色 `#F2F3F5`；
+  - 网格线与分隔线淡化至 **`#F6F6F6`**（深色模式 `White 4.5%`），清爽柔和无压迫感。
+- **功能层统一升级为液态玻璃 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 课表 `5天 / 7天`、`+`、`.ics`、`上课中/下节` 快捷条、弹层 `×` / `✓`，以及课程页 `+ 新建课程`、`← 返回课程`、`问小研` 统一使用 `PrismalGlassSurface`（与主对话页同参数，保留 `44dp` 热区与 `.fillMaxHeight()` 垂直居中对齐；内容卡片维持实色 `ContentSurfaceCard`）；
+  - **修复原生渲染递归风险**：为子树内的 `ScheduleTabView` / `CoursesTabView` 传入外层背景 `backdrop`（而非包含自身的 `contentBackdrop`），彻底消除 `libhwui.so` 自采样递归崩溃。
+- **构建与验证**：`assembleSlimDebug testSlimDebugUnitTest` 通过（29s）；模拟器截图实测浅/深色课表、极浅 `#F6F6F6` 网格线、`5天` 与 `+ 新建课程` 垂直居中均准确无误（`AndroidRuntime:E` 无崩溃）。
+
 ### 2026-12-31（续六）· 对照 `design-agent.md` 全面修复 2×P0 + 5×P1 + 2×P2（智能 5/7 列课表、多时段排课、消除空白死区、深浅色双验）
 
 - **P0 无障碍与返回路径修复 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：

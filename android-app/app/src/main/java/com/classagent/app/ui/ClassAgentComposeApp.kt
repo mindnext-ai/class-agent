@@ -1157,6 +1157,8 @@ fun ClassAgentComposeApp(
                 1 -> ScheduleTabView(
                     courseHubs = courseHubs,
                     importedCourses = courses,
+                    backdrop = backdrop,
+                    chromatic = chromatic,
                     tokens = tokens,
                     darkTheme = darkTheme,
                     topPadding = statusTop + 8.dp,
@@ -1270,6 +1272,8 @@ fun ClassAgentComposeApp(
                         selectedTab = 0
                         sendUserMessage(prompt)
                     },
+                    backdrop = backdrop,
+                    chromatic = chromatic,
                     tokens = tokens,
                     darkTheme = darkTheme,
                     topPadding = statusTop + 8.dp,

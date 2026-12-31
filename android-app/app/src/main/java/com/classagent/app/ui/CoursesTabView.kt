@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -56,6 +57,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.styropyr0.prismal.PrismalBackdrop
+import com.styropyr0.prismal.PrismalGlassSurface
+import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 
 private val COURSE_WEEKDAYS = listOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")
 
@@ -82,6 +86,8 @@ fun CoursesTabView(
     onRetryWrongQuestions: () -> Unit,
     onGenerateWeeklyReport: () -> Unit,
     onAskAi: (prompt: String, feynman: Boolean) -> Unit,
+    backdrop: PrismalBackdrop,
+    chromatic: Float,
     tokens: DesignColorTokens,
     darkTheme: Boolean,
     topPadding: Dp,
@@ -104,6 +110,8 @@ fun CoursesTabView(
             onUpdateCourse = onUpdateCourse,
             onOpenArchive = onOpenArchive,
             onAskAi = onAskAi,
+            backdrop = backdrop,
+            chromatic = chromatic,
             tokens = tokens,
             darkTheme = darkTheme,
             topPadding = topPadding,
@@ -145,25 +153,32 @@ fun CoursesTabView(
                         color = tokens.textSecondary,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(tokens.accent)
-                        .clickable { showAddForm = !showAddForm }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = { showAddForm = !showAddForm },
+                    modifier = Modifier.height(42.dp),
+                    shape = { PrismalRoundedRectangle(21.dp) },
+                    blurRadius = 10.dp,
+                    tint = if (showAddForm) (if (darkTheme) Color(0xFF1E293B) else Color.White) else tokens.accent,
+                    tintAlpha = if (showAddForm) 0.78f else 0.90f,
+                    chromaticAberration = chromatic,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
                         Icon(
                             if (showAddForm) TablerIcons.X else TablerIcons.Plus,
                             contentDescription = "新建课程",
-                            tint = tokens.onAccent,
+                            tint = if (showAddForm) tokens.textPrimary else tokens.onAccent,
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
                             if (showAddForm) "收起" else "新建课程",
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = tokens.onAccent,
+                            color = if (showAddForm) tokens.textPrimary else tokens.onAccent,
                         )
                     }
                 }
@@ -437,6 +452,8 @@ private fun CourseDetailView(
     onUpdateCourse: (CourseHub) -> Unit,
     onOpenArchive: (ClassArchiveItem) -> Unit,
     onAskAi: (prompt: String, feynman: Boolean) -> Unit,
+    backdrop: PrismalBackdrop,
+    chromatic: Float,
     tokens: DesignColorTokens,
     darkTheme: Boolean,
     topPadding: Dp,
@@ -466,35 +483,45 @@ private fun CourseDetailView(
                 .padding(top = topPadding, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Back bar + Ask AI
+            // Back bar + Ask AI (unified Liquid Glass chrome)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = DesignTouchTargets.minTouch)
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(tokens.surfaceElevated)
-                        .border(0.6.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
-                        .clickable { onBack() }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = onBack,
+                    modifier = Modifier.height(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
+                    blurRadius = 10.dp,
+                    tint = if (darkTheme) Color(0xFF1E293B) else Color.White,
+                    tintAlpha = if (darkTheme) 0.72f else 0.74f,
+                    chromaticAberration = chromatic,
                 ) {
-                    Text("← 返回课程", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                    Box(
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("← 返回课程", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                    }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .heightIn(min = DesignTouchTargets.minTouch)
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(tokens.accent)
-                        .clickable { onAskAi("帮我梳理《${course.name}》当前学到的「${course.currentChapterTitle}」核心重点和易错点", false) }
-                        .padding(horizontal = 14.dp),
-                    contentAlignment = Alignment.Center,
+                PrismalGlassSurface(
+                    backdrop = backdrop,
+                    onClick = { onAskAi("帮我梳理《${course.name}》当前学到的「${course.currentChapterTitle}」核心重点和易错点", false) },
+                    modifier = Modifier.height(DesignTouchTargets.minTouch),
+                    shape = { PrismalRoundedRectangle(22.dp) },
+                    blurRadius = 10.dp,
+                    tint = tokens.accent,
+                    tintAlpha = 0.90f,
+                    chromaticAberration = chromatic,
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
                         Icon(TablerIcons.Sparkles, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(15.dp))
                         Text("问小研", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
                     }

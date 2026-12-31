@@ -10,9 +10,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -43,13 +41,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
-import com.styropyr0.prismal.PrismalGlassSurface
-import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
+import com.styropyr0.prismal.components.PrismalGlassButton
+import com.styropyr0.prismal.components.PrismalGlassSlider
+import com.styropyr0.prismal.components.PrismalSegmentedControl
 import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
@@ -141,8 +141,8 @@ fun AudioEvidencePlayerSheet(
                 mediaPlayer?.release()
             }
             runCatching {
-                tts?.stop()
-                tts?.shutdown()
+                tts.stop()
+                tts.shutdown()
             }
         }
     }
@@ -161,7 +161,7 @@ fun AudioEvidencePlayerSheet(
                 else if (!isPlaying && mediaPlayer.isPlaying) mediaPlayer.pause()
             }
         } else if (!isPlaying) {
-            runCatching { tts?.stop() }
+            runCatching { tts.stop() }
         }
     }
 
@@ -170,8 +170,8 @@ fun AudioEvidencePlayerSheet(
         if (mediaPlayer == null && isPlaying && ttsReady && lastSpokenSegSec != activeSegment.timestampSec) {
             lastSpokenSegSec = activeSegment.timestampSec
             runCatching {
-                tts?.stop()
-                tts?.speak(activeSegment.text, TextToSpeech.QUEUE_FLUSH, null, "seg-${activeSegment.timestampSec}")
+                tts.stop()
+                tts.speak(activeSegment.text, TextToSpeech.QUEUE_FLUSH, null, "seg-${activeSegment.timestampSec}")
             }
         }
     }
@@ -280,19 +280,18 @@ fun AudioEvidencePlayerSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                PrismalGlassSurface(
-                    backdrop = backdrop,
+                PrismalGlassButton(
                     onClick = onDismiss,
-                    modifier = Modifier.size(36.dp),
-                    shape = { PrismalRoundedRectangle(18.dp) },
-                    blurRadius = 10.dp,
+                    backdrop = backdrop,
+                    modifier = Modifier.size(38.dp),
+                    height = 38.dp,
                     tint = glassTint,
                     tintAlpha = if (darkTheme) 0.72f else 0.78f,
+                    shape = { CircleShape },
+                    contentPadding = PaddingValues(0.dp),
                     chromaticAberration = chromatic * 0.25f,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(TablerIcons.X, contentDescription = "关闭", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
-                    }
+                    Icon(TablerIcons.X, contentDescription = "关闭", tint = tokens.textPrimary, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -329,76 +328,94 @@ fun AudioEvidencePlayerSheet(
                     )
                 }
 
-                Slider(
-                    value = currentSec.toFloat(),
+                val activeSegIdx = remember(activeSegment.timestampSec, segments) {
+                    segments.indexOfFirst { it.timestampSec == activeSegment.timestampSec }.coerceAtLeast(0)
+                }
+
+                // Native PrismalAGSL Liquid Glass Slider with refraction droplet thumb & haptics
+                PrismalGlassSlider(
+                    value = { currentSec.toFloat() },
                     onValueChange = { seekTo(it.toInt()) },
                     valueRange = 0f..totalSec.toFloat(),
-                    colors = SliderDefaults.colors(
-                        thumbColor = tokens.accent,
-                        activeTrackColor = tokens.accent,
-                        inactiveTrackColor = tokens.border,
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(28.dp),
+                    visibilityThreshold = 1f,
+                    backdrop = backdrop,
+                    modifier = Modifier.fillMaxWidth(),
+                    hapticFeedback = true,
+                    accentColor = tokens.accent,
                 )
 
-                // Quick marker dots row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    segments.forEach { seg ->
-                        val isActive = seg.timestampSec == activeSegment.timestampSec
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(DesignRadii.pill))
-                                .background(if (isActive) tokens.accent else tokens.surface)
-                                .border(
-                                    0.6.dp,
-                                    if (isActive) tokens.accent else tokens.border,
-                                    RoundedCornerShape(DesignRadii.pill),
-                                )
-                                .clickable {
-                                    seekTo(seg.timestampSec)
-                                    isPlaying = true
-                                }
-                                .padding(horizontal = 9.dp, vertical = 4.dp),
-                        ) {
-                            Text(
-                                LearningLoopEngine.formatTimestampSec(seg.timestampSec),
-                                fontSize = 11.sp,
-                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (isActive) tokens.onAccent else tokens.textSecondary,
-                            )
-                        }
+                // Native PrismalAGSL Liquid Glass Segmented Control for timestamp markers
+                if (segments.size >= 2) {
+                    PrismalSegmentedControl(
+                        labels = segments.map { LearningLoopEngine.formatTimestampSec(it.timestampSec) },
+                        selectedIndex = activeSegIdx,
+                        onSelected = { idx ->
+                            segments.getOrNull(idx)?.let { seg ->
+                                seekTo(seg.timestampSec)
+                                isPlaying = true
+                            }
+                        },
+                        backdrop = backdrop,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                        textColor = tokens.textPrimary,
+                        trackColor = if (darkTheme) Color(0xFF1A1A1C) else Color(0xFFEBEBF0),
+                        thumbColor = if (darkTheme) Color(0xFF363739) else Color.White,
+                        height = 36.dp,
+                        chromaticAberration = chromatic * 0.2f,
+                    )
+                } else {
+                    val onlySeg = segments.first()
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(tokens.accent)
+                            .clickable {
+                                seekTo(onlySeg.timestampSec)
+                                isPlaying = true
+                            }
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                    ) {
+                        Text(
+                            LearningLoopEngine.formatTimestampSec(onlySeg.timestampSec),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = tokens.onAccent,
+                        )
                     }
                 }
 
-                // Controls: -10s / Play-Pause / +10s
+                // Native PrismalAGSL Liquid Glass Controls: -10s / Play-Pause / +10s
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(tokens.surface)
-                            .clickable { seekTo(currentSec - 10) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    PrismalGlassButton(
+                        onClick = { seekTo(currentSec - 10) },
+                        backdrop = backdrop,
+                        height = 40.dp,
+                        tint = glassTint,
+                        tintAlpha = if (darkTheme) 0.68f else 0.78f,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        chromaticAberration = chromatic * 0.2f,
                     ) {
                         Text("-10s", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                     }
                     Spacer(Modifier.width(18.dp))
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .background(tokens.accent)
-                            .clickable {
-                                if (!isPlaying && currentSec >= totalSec) seekTo(0)
-                                isPlaying = !isPlaying
-                            },
-                        contentAlignment = Alignment.Center,
+                    PrismalGlassButton(
+                        onClick = {
+                            if (!isPlaying && currentSec >= totalSec) seekTo(0)
+                            isPlaying = !isPlaying
+                        },
+                        backdrop = backdrop,
+                        modifier = Modifier.size(54.dp),
+                        height = 54.dp,
+                        tint = tokens.accent,
+                        tintAlpha = 0.88f,
+                        shape = { CircleShape },
+                        contentPadding = PaddingValues(0.dp),
+                        chromaticAberration = 0f,
                     ) {
                         Icon(
                             if (isPlaying) TablerIcons.PlayerPause else TablerIcons.PlayerPlay,
@@ -408,12 +425,14 @@ fun AudioEvidencePlayerSheet(
                         )
                     }
                     Spacer(Modifier.width(18.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(tokens.surface)
-                            .clickable { seekTo(currentSec + 10) }
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                    PrismalGlassButton(
+                        onClick = { seekTo(currentSec + 10) },
+                        backdrop = backdrop,
+                        height = 40.dp,
+                        tint = glassTint,
+                        tintAlpha = if (darkTheme) 0.68f else 0.78f,
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        chromaticAberration = chromatic * 0.2f,
                     ) {
                         Text("+10s", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                     }
@@ -509,38 +528,27 @@ fun AudioEvidencePlayerSheet(
             }
 
             // Bottom action pill: ask follow-up about the active timestamp
-            PrismalGlassSurface(
-                backdrop = backdrop,
+            PrismalGlassButton(
                 onClick = {
                     val ts = LearningLoopEngine.formatTimestampSec(activeSegment.timestampSec)
                     onDismiss()
                     onAskFollowUp("结合《${archive.courseName}》录音 [$ts] 这段原文，给我举一个更直观的例子并出 1 道自测题：${activeSegment.text.take(60)}")
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp),
-                shape = { PrismalRoundedRectangle(22.dp) },
-                blurRadius = 10.dp,
+                backdrop = backdrop,
+                modifier = Modifier.fillMaxWidth(),
+                height = 46.dp,
                 tint = tokens.accent,
                 tintAlpha = 0.90f,
                 chromaticAberration = 0f,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    Icon(TablerIcons.Sparkles, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "围绕 [${LearningLoopEngine.formatTimestampSec(activeSegment.timestampSec)}] 追问小研",
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = tokens.onAccent,
-                    )
-                }
+                Icon(TablerIcons.Sparkles, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "围绕 [${LearningLoopEngine.formatTimestampSec(activeSegment.timestampSec)}] 追问小研",
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.onAccent,
+                )
             }
         }
     }

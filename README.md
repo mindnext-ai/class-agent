@@ -8,6 +8,14 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十八）· 原文溯源播放器全面升级为 PrismalAGSL 原生液态玻璃组件
+
+- **组件升级 ([AudioEvidencePlayerSheet.kt](android-app/app/src/main/java/com/classagent/app/ui/AudioEvidencePlayerSheet.kt))**：
+  - 将原原生 Material 3 `Slider` 替换为 **`PrismalGlassSlider`**（液态玻璃胶囊滑块 + 触感反馈）；
+  - 将静态时间点标签替换为 **`PrismalSegmentedControl`**（液态玻璃滑动分段胶囊切换 `12:08 / 23:41 / 33:30 / 42:18`）；
+  - 将关闭 `×`、`-10s`、`播放/暂停`、`+10s` 与底部「围绕 `[MM:SS]` 追问小研」全部升级为 **`PrismalGlassButton`**（带 Q 弹按压抬升与高光折射描边），并清理了 `TextToSpeech` 冗余安全调用编译警告。
+- **构建与实机复验**：`assembleSlimDebug testSlimDebugUnitTest` 零警告通过（20/20）；`emulator-5554` 浅/深色双模式截图实测确认液态玻璃滑块、分段胶囊与控制按钮折射清晰、零裁切、`logcat` 0 崩溃。
+
 ### 2026-12-31（续十七）· 落地三大核心 Personal Agent 闭环：原文溯源跳听录音、遗忘曲线 1/3/7 天复习队列、主动动作审计与一键撤销
 
 - **1. 原文溯源跳回录音时间点 ([AudioEvidencePlayerSheet.kt](android-app/app/src/main/java/com/classagent/app/ui/AudioEvidencePlayerSheet.kt)、[AgentModels.kt](android-app/app/src/main/java/com/classagent/app/ui/AgentModels.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：

@@ -170,6 +170,7 @@ fun ClassAgentComposeApp(
     var modeMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
     var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
     var showSearchDialog by remember { mutableStateOf(false) }
+    var showSettingsOverlay by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     var isMuted by remember { mutableStateOf(false) }
     var inputText by remember { mutableStateOf("") }
@@ -964,6 +965,9 @@ fun ClassAgentComposeApp(
     val focusPillExtra = if (hasFocusedCourse) 44.dp else 0.dp
     val attachmentExtra = if (pendingAttachment != null) 60.dp else 0.dp
 
+    BackHandler(enabled = showSettingsOverlay) {
+        showSettingsOverlay = false
+    }
     BackHandler(enabled = showSearchDialog) {
         showSearchDialog = false
     }
@@ -1041,6 +1045,7 @@ fun ClassAgentComposeApp(
                         }
                     }
                 },
+                onOpenSettings = { showSettingsOverlay = true },
                 onDismiss = { showSearchDialog = false },
             )
         }
@@ -1406,56 +1411,54 @@ fun ClassAgentComposeApp(
                     bottomPadding = navBottom + 104.dp,
                 )
 
-                else -> ProfileTab(
-                    soul = soul,
-                    backendHealth = backendHealth,
-                    backendBaseUrl = backendBaseUrl,
-                    onUpdateBackendUrl = { newUrl ->
-                        val cleaned = newUrl.trim().trimEnd('/')
-                        if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
-                            backendBaseUrl = cleaned
-                            scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
-                            Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
-                        } else {
-                            Toast.makeText(context, "地址需以 http:// 或 https:// 开头", Toast.LENGTH_SHORT).show()
+                3 -> LibraryTabView(
+                    courseHubs = courseHubs,
+                    archives = archives,
+                    onAddNoteToCourse = { courseId, title, content ->
+                        val idx = courseHubs.indexOfFirst { it.id == courseId }
+                        if (idx >= 0) {
+                            val c = courseHubs[idx]
+                            val added = CourseNoteItem(
+                                id = "note-${System.currentTimeMillis()}",
+                                title = title,
+                                content = content,
+                                dateLabel = "刚刚",
+                            )
+                            courseHubs[idx] = c.copy(notes = listOf(added) + c.notes)
+                            topToastMessage = "已存入《${c.name}》资料库"
                         }
                     },
-                    onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
-                    onSoulChange = { soul = it },
-                    memories = memories,
-                    onAddMemory = { type, content ->
-                        memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", type, content, "你设定", pinned = true))
+                    onOpenArchive = { selectedArchiveDetail = it },
+                    onAskAiAboutItem = { courseId, prompt ->
+                        if (courseId != null) selectedCourseHubId = courseId
+                        selectedTab = 0
+                        sendUserMessage(prompt)
                     },
-                    onTogglePin = { id ->
-                        val i = memories.indexOfFirst { it.id == id }
-                        if (i >= 0) memories[i] = memories[i].copy(pinned = !memories[i].pinned)
-                    },
-                    onForgetMemory = { id -> memories.removeAll { it.id == id } },
-                    rapport = rapport,
                     backdrop = backdrop,
+                    chromatic = chromatic,
                     tokens = tokens,
-                    inkColor = inkColor,
-                    subInkColor = subInkColor,
-                    accentColor = accentColor,
                     darkTheme = darkTheme,
-                    chromaticEnabled = chromaticEnabled,
-                    enableClassReminder = enableClassReminder,
-                    enableDailyBrief = enableDailyBrief,
-                    enableHomeworkPrompt = enableHomeworkPrompt,
-                    actionLogs = actionLogs,
-                    onToggleDark = { darkThemeOverride = it },
-                    onToggleChromatic = { chromaticEnabled = it },
-                    onToggleClassReminder = { enableClassReminder = it },
-                    onToggleDailyBrief = { enableDailyBrief = it },
-                    onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
-                    onUndoLog = { logId ->
-                        val i = actionLogs.indexOfFirst { it.id == logId }
-                        if (i >= 0) {
-                            actionLogs[i] = actionLogs[i].copy(undone = true)
-                            undoneCount += 1
-                        }
+                    topPadding = statusTop + 12.dp,
+                    bottomPadding = navBottom + 104.dp,
+                )
+
+                else -> FeedTabView(
+                    courseHubs = courseHubs,
+                    wrongQuestionCount = wrongQuestions.size,
+                    onDiscussInChat = { courseId, prompt ->
+                        if (courseId != null) selectedCourseHubId = courseId
+                        selectedTab = 0
+                        sendUserMessage(prompt)
                     },
-                    topPadding = statusTop + 24.dp,
+                    onOpenCourse = { courseId ->
+                        selectedCourseHubId = courseId
+                        selectedTab = 2
+                    },
+                    backdrop = backdrop,
+                    chromatic = chromatic,
+                    tokens = tokens,
+                    darkTheme = darkTheme,
+                    topPadding = statusTop + 12.dp,
                     bottomPadding = navBottom + 104.dp,
                 )
             }
@@ -1761,14 +1764,14 @@ fun ClassAgentComposeApp(
                 selectedColor = accentColor,
                 onClick = {
                     showModeMenu = false
-                    selectedTab = 3
+                    showSettingsOverlay = true
                 },
             )
         }
 
         // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
         // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing (Muse style)
-        if (!hideTabBarForModal) {
+        if (!hideTabBarForModal && !showSettingsOverlay) {
             EdgeProgressiveBlur(
                 backdrop = contentBackdrop,
                 height = imeBottomAnimated + (if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp) + (if (selectedTab == 0) focusPillExtra + attachmentExtra else 0.dp),
@@ -1953,18 +1956,18 @@ fun ClassAgentComposeApp(
                 )
             }
 
-            val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Clock, TablerIcons.Book, TablerIcons.User)
-            val tabLabels = remember { listOf("对话", "课程表", "课程", "我的") }
+            val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Clock, TablerIcons.Book, TablerIcons.Folder, TablerIcons.Sparkles)
+            val tabLabels = remember { listOf("对话", "课程表", "课程", "资料", "动态") }
 
-            if (!imeVisible && !hideTabBarForModal) {
+            if (!imeVisible && !hideTabBarForModal && !showSettingsOverlay) {
                 val baseDensity = LocalDensity.current
                 val tabChromeDensity = remember(baseDensity) {
-                    Density(baseDensity.density, baseDensity.fontScale.coerceAtMost(1.25f))
+                    Density(baseDensity.density, baseDensity.fontScale.coerceAtMost(1.20f))
                 }
                 CompositionLocalProvider(LocalDensity provides tabChromeDensity) {
                 Box(
                     modifier = Modifier
-                        .padding(horizontal = 24.dp, vertical = 10.dp)
+                        .padding(horizontal = 14.dp, vertical = 10.dp)
                         .fillMaxWidth(),
                 ) {
                     PrismalGlassBottomTabs(
@@ -1989,12 +1992,12 @@ fun ClassAgentComposeApp(
                             Icon(
                                 imageVector = tabIcons[index],
                                 contentDescription = label,
-                                modifier = Modifier.size(20.dp),
+                                modifier = Modifier.size(19.dp),
                                 tint = itemColor,
                             )
                             Text(
                                 text = label,
-                                fontSize = 12.sp,
+                                fontSize = 11.sp,
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 color = itemColor,
                                 maxLines = 1,
@@ -2006,6 +2009,115 @@ fun ClassAgentComposeApp(
                 }
             } else {
                 Spacer(Modifier.height(6.dp))
+            }
+        }
+
+        // Full-screen Settings overlay (former "我的" tab, now inside SideDrawer ⚙ & Mode Popover)
+        AnimatedVisibility(
+            visible = showSettingsOverlay,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 8 },
+            exit = fadeOut(tween(150)) + slideOutVertically(tween(180)) { it / 8 },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(tokens.background)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) {},
+            ) {
+                ProfileTab(
+                    soul = soul,
+                    backendHealth = backendHealth,
+                    backendBaseUrl = backendBaseUrl,
+                    onUpdateBackendUrl = { newUrl ->
+                        val cleaned = newUrl.trim().trimEnd('/')
+                        if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+                            backendBaseUrl = cleaned
+                            scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
+                            Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "地址需以 http:// 或 https:// 开头", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
+                    onSoulChange = { soul = it },
+                    memories = memories,
+                    onAddMemory = { type, content ->
+                        memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", type, content, "你设定", pinned = true))
+                    },
+                    onTogglePin = { id ->
+                        val i = memories.indexOfFirst { it.id == id }
+                        if (i >= 0) memories[i] = memories[i].copy(pinned = !memories[i].pinned)
+                    },
+                    onForgetMemory = { id -> memories.removeAll { it.id == id } },
+                    rapport = rapport,
+                    backdrop = backdrop,
+                    tokens = tokens,
+                    inkColor = inkColor,
+                    subInkColor = subInkColor,
+                    accentColor = accentColor,
+                    darkTheme = darkTheme,
+                    chromaticEnabled = chromaticEnabled,
+                    enableClassReminder = enableClassReminder,
+                    enableDailyBrief = enableDailyBrief,
+                    enableHomeworkPrompt = enableHomeworkPrompt,
+                    actionLogs = actionLogs,
+                    onToggleDark = { darkThemeOverride = it },
+                    onToggleChromatic = { chromaticEnabled = it },
+                    onToggleClassReminder = { enableClassReminder = it },
+                    onToggleDailyBrief = { enableDailyBrief = it },
+                    onToggleHomeworkPrompt = { enableHomeworkPrompt = it },
+                    onUndoLog = { logId ->
+                        val i = actionLogs.indexOfFirst { it.id == logId }
+                        if (i >= 0) {
+                            actionLogs[i] = actionLogs[i].copy(undone = true)
+                            undoneCount += 1
+                        }
+                    },
+                    topPadding = statusTop + 60.dp,
+                    bottomPadding = navBottom + 32.dp,
+                )
+
+                // Top bar inside Settings overlay: 44dp Liquid Glass back pill + title
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .background(tokens.background.copy(alpha = 0.92f))
+                        .statusBarsPadding()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PrismalGlassSurface(
+                        backdrop = backdrop,
+                        onClick = { showSettingsOverlay = false },
+                        modifier = Modifier.height(DesignTouchTargets.minTouch),
+                        shape = { PrismalRoundedRectangle(22.dp) },
+                        blurRadius = 10.dp,
+                        tint = if (darkTheme) Color(0xFF363739) else Color.White,
+                        tintAlpha = if (darkTheme) 0.72f else 0.78f,
+                        chromaticAberration = chromatic,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("← 返回", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        }
+                    }
+                    Text(
+                        "设置 · 灵魂与记忆",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = inkColor,
+                    )
+                }
             }
         }
 

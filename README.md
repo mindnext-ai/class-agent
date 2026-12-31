@@ -8,6 +8,17 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十六）· 升级 5-Tab 底栏（对话 / 课程表 / 课程 / 资料 / 动态），原「我的」收归侧边栏全屏设置页
+
+- **底栏与导航重构 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt))**：
+  - 底栏升级为 5 个高频 Tab：**对话 · 课程表 · 课程 · 资料 · 动态**（`horizontal = 14dp`，`19dp` 图标，`11sp` 标签，浅/深色液态玻璃折射均零换行零截断）；
+  - 原「我的」隐藏出底栏，收归侧边栏左下角 `⚙` 设置按钮、「更多 → 灵魂与记忆设置」及顶部模式弹层，作为带 `← 返回` 液态玻璃按钮与 `BackHandler` 的全屏设置覆盖页打开（自动隐藏底栏与底模糊）。
+- **新增 Tab 3「资料」([LibraryTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/LibraryTabView.kt))**：
+  - 对齐 Muse `文件 | 影音内容` 双段胶囊，跨课程聚合全部笔记文档（`MD` 角标 + 一键「问小研」）与课堂录音档案（麦克风角标 + 待办联动），支持按课程筛选与右上角 `+ 新增` 录入资料（自动同步云端 RAG）。
+- **新增 Tab 4「动态」([FeedTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/FeedTabView.kt))**：
+  - 融合 Muse `动态` 与 `小研点子` 样式，包含顶部定制提示条、分类筛选（全部 / 小研点子 / 复习提醒 / 学科前沿），自动联动在修课程薄弱知识点与错题本，每条支持「收藏」与一键「讨论」（带课程上下文直跳主对话），并含“确认前不会改动”信任提示；修复薄弱点摘要末尾重复句号 `。。`。
+- **构建与实机双模式复验**：`assembleSlimDebug testSlimDebugUnitTest` 通过，`logcat` 应用层 0 崩溃；逐张实测 `v14_drawer_5tabs.png`、`v14_settings_overlay_light.png`、`v14_tab3_library_light.png`、`v14_tab4_feed_light.png` 与 `v14_tab4_feed_dark.png`。
+
 ### 2026-12-31（续十五）· 全面迁移 Muse 像素采样深/浅色系，并按参考图重构「待办」与「笔记」样式
 
 - **全局 Token 与 OLED 深色配色 ([DesignTokens.kt](android-app/app/src/main/java/com/classagent/app/ui/DesignTokens.kt)、[AmbientBackdrop.kt](android-app/app/src/main/java/com/classagent/app/ui/AmbientBackdrop.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt)、[ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[SideDrawerOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/SideDrawerOverlay.kt) 及 Markdown/OpenUI/Quiz 组件)**：

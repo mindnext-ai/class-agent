@@ -71,6 +71,7 @@ fun GlassSideDrawerContent(
     subInkColor: Color,
     accentColor: Color,
     onSelectTab: (Int) -> Unit,
+    onOpenSettings: () -> Unit,
     onQuickAction: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -200,12 +201,19 @@ fun GlassSideDrawerContent(
                         inkColor = inkColor,
                     ) { onSelectTab(2); onDismiss() }
                     DrawerNavRow(
-                        icon = if (selectedTab == 3) TablerIcons.UserFilled else TablerIcons.User,
-                        label = "灵魂与记忆",
+                        icon = if (selectedTab == 3) TablerIcons.FolderFilled else TablerIcons.Folder,
+                        label = "资料",
                         active = selectedTab == 3,
                         activePill = activePill,
                         inkColor = inkColor,
                     ) { onSelectTab(3); onDismiss() }
+                    DrawerNavRow(
+                        icon = TablerIcons.Sparkles,
+                        label = "动态",
+                        active = selectedTab == 4,
+                        activePill = activePill,
+                        inkColor = inkColor,
+                    ) { onSelectTab(4); onDismiss() }
 
                     Spacer(Modifier.height(24.dp))
 
@@ -216,6 +224,9 @@ fun GlassSideDrawerContent(
                         color = subInkColor,
                         modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
                     )
+                    DrawerShortcutRow(TablerIcons.User, "灵魂与记忆设置", inkColor) {
+                        onOpenSettings(); onDismiss()
+                    }
                     DrawerShortcutRow(TablerIcons.Book, "错题本重练（$wrongCount）", inkColor) {
                         onQuickAction("retry_wrong"); onDismiss()
                     }
@@ -259,7 +270,7 @@ fun GlassSideDrawerContent(
                         .size(46.dp)
                         .clip(CircleShape)
                         .background(surfaceControl)
-                        .clickable { onSelectTab(3); onDismiss() },
+                        .clickable { onOpenSettings(); onDismiss() },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(TablerIcons.Settings, contentDescription = "设置", tint = inkColor, modifier = Modifier.size(22.dp))

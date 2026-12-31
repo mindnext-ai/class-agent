@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,8 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.classagent.app.data.CourseScheduleItem
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlassSurface
+import com.styropyr0.prismal.components.PrismalGlassToggle
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
 import java.util.Calendar
 
@@ -263,8 +263,8 @@ fun ScheduleTabView(
     var prefillDay by remember { mutableIntStateOf(5) }
     var prefillSlotPair by remember { mutableStateOf(1 to 2) }
 
-    LaunchedEffect(showAddSheet) {
-        onModalSheetVisibleChanged(showAddSheet)
+    LaunchedEffect(showAddSheet, detailCourseId) {
+        onModalSheetVisibleChanged(showAddSheet || detailCourseId != null)
     }
 
     BackHandler(enabled = showAddSheet) {
@@ -787,7 +787,8 @@ private fun CourseDetailBottomSheet(
                 indication = null,
             ) {}
             .padding(horizontal = 16.dp, vertical = 14.dp)
-            .padding(bottom = bottomPadding),
+            .navigationBarsPadding()
+            .padding(bottom = 20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(
@@ -813,130 +814,154 @@ private fun CourseDetailBottomSheet(
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(cardBg)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ContentSurfaceCard(
+            tokens = tokens,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(style.dot),
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f),
                     ) {
-                        Text(course.name.take(1), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(style.dot),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(course.name.take(1), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        }
+                        Text(
+                            course.name,
+                            fontSize = 16.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = tokens.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                    Text(
-                        course.name,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = tokens.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    PrismalGlassSurface(
+                        backdrop = backdrop,
+                        onClick = onEdit,
+                        modifier = Modifier.height(34.dp),
+                        shape = { PrismalRoundedRectangle(17.dp) },
+                        blurRadius = 10.dp,
+                        tint = glassTint,
+                        tintAlpha = glassAlpha,
+                        chromaticAberration = chromatic,
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.accent)
+                        }
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(tokens.pageBackdrop)
-                        .clickable { onEdit() }
-                        .padding(horizontal = 14.dp, vertical = 7.dp),
-                ) {
-                    Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = style.dot)
-                }
-            }
 
-            val dayLabel = WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }
-            val extraSummary = course.extraSlots.joinToString("；") {
-                "${WEEKDAYS.getOrElse(it.day - 1) { "周一" }} ${it.startSlot}-${it.endSlot}节"
-            }
-            Text(
-                "$dayLabel 第 ${course.startSlot}-${course.endSlot} 节 (${course.timeRange})" +
-                    if (extraSummary.isNotBlank()) " · 另：$extraSummary" else "",
-                fontSize = 13.sp,
-                color = tokens.textSecondary,
-            )
-            Text(course.weekRange, fontSize = 13.sp, color = tokens.textSecondary)
-            Text("教室：${course.room.ifBlank { "待定" }}", fontSize = 13.sp, color = tokens.textSecondary)
-            Text("教师：${course.teacher.ifBlank { "待定" }}", fontSize = 13.sp, color = tokens.textSecondary)
-
-            Spacer(Modifier.height(4.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(tokens.pageBackdrop)
-                        .clickable { onOpenCourse() }
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("进入课程主页", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                val dayLabel = WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }
+                val extraSummary = course.extraSlots.joinToString("；") {
+                    "${WEEKDAYS.getOrElse(it.day - 1) { "周一" }} ${it.startSlot}-${it.endSlot}节"
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(style.dot)
-                        .clickable { onRecord() }
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Icon(TablerIcons.Microphone, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
-                        Text("本课录音", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                Text(
+                    "$dayLabel 第 ${course.startSlot}-${course.endSlot} 节 (${course.timeRange})" +
+                        if (extraSummary.isNotBlank()) " · 另：$extraSummary" else "",
+                    fontSize = 13.sp,
+                    color = tokens.textSecondary,
+                )
+                Text(course.weekRange, fontSize = 13.sp, color = tokens.textSecondary)
+                Text("教室：${course.room.ifBlank { "待定" }}", fontSize = 13.sp, color = tokens.textSecondary)
+                Text("教师：${course.teacher.ifBlank { "待定" }}", fontSize = 13.sp, color = tokens.textSecondary)
+
+                Spacer(Modifier.height(4.dp))
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PrismalGlassSurface(
+                        backdrop = backdrop,
+                        onClick = onOpenCourse,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(DesignTouchTargets.minTouch),
+                        shape = { PrismalRoundedRectangle(22.dp) },
+                        blurRadius = 10.dp,
+                        tint = glassTint,
+                        tintAlpha = glassAlpha,
+                        chromaticAberration = chromatic,
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text("进入课程主页", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        }
+                    }
+                    PrismalGlassSurface(
+                        backdrop = backdrop,
+                        onClick = onRecord,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(DesignTouchTargets.minTouch),
+                        shape = { PrismalRoundedRectangle(22.dp) },
+                        blurRadius = 10.dp,
+                        tint = tokens.accent,
+                        tintAlpha = 0.90f,
+                        chromaticAberration = chromatic,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                        ) {
+                            Icon(TablerIcons.Microphone, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(14.dp))
+                            Text("本课录音", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                        }
                     }
                 }
             }
         }
 
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(cardBg)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ContentSurfaceCard(
+            tokens = tokens,
+            modifier = Modifier.fillMaxWidth(),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text("关联学习模式", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
-                Switch(
-                    checked = course.autoStudyMode,
-                    onCheckedChange = onToggleAutoStudy,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = style.dot,
-                    ),
-                )
-            }
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { freq = if (freq == "每次") "仅复习周" else if (freq == "仅复习周") "考前提醒" else "每次" }
-                    .padding(vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("关联频率", fontSize = 13.5.sp, color = tokens.textSecondary)
-                Text("$freq ▾", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("关联学习模式", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                    PrismalGlassToggle(
+                        selected = { course.autoStudyMode },
+                        onSelect = onToggleAutoStudy,
+                        backdrop = backdrop,
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { freq = if (freq == "每次") "仅复习周" else if (freq == "仅复习周") "考前提醒" else "每次" }
+                        .padding(horizontal = 4.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("关联频率", fontSize = 13.5.sp, color = tokens.textSecondary)
+                    Text("$freq ▾", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
+                }
             }
         }
     }
@@ -1082,7 +1107,7 @@ private fun AddOrEditCourseSheet(
                     modifier = Modifier.size(DesignTouchTargets.minTouch),
                     shape = { PrismalRoundedRectangle(22.dp) },
                     blurRadius = 10.dp,
-                    tint = if (canSave) pastelFor(colorIndex).dot else glassTint,
+                    tint = if (canSave) tokens.accent else glassTint,
                     tintAlpha = if (canSave) 0.90f else glassAlpha,
                     chromaticAberration = chromatic,
                 ) {
@@ -1090,7 +1115,7 @@ private fun AddOrEditCourseSheet(
                         Icon(
                             TablerIcons.Check,
                             contentDescription = "保存课程",
-                            tint = if (canSave) Color.White else tokens.textTertiary,
+                            tint = if (canSave) tokens.onAccent else tokens.textTertiary,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -1102,72 +1127,73 @@ private fun AddOrEditCourseSheet(
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp)
-                    .padding(bottom = 40.dp),
+                    .navigationBarsPadding()
+                    .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 // Card 1 with visible labels on every field
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(cardBg),
+                ContentSurfaceCard(
+                    tokens = tokens,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    SheetInputRow("课程名称", name, { name = it }, "请填写课程名称", tokens)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showColorPicker = !showColorPicker }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("课程颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .background(pastelFor(colorIndex).dot),
-                            )
-                            Text(if (showColorPicker) "收起" else "▾", fontSize = 12.sp, color = tokens.textSecondary)
-                        }
-                    }
-                    AnimatedVisibility(visible = showColorPicker) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SheetInputRow("课程名称", name, { name = it }, "请填写课程名称", tokens)
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
+                                .clickable { showColorPicker = !showColorPicker }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            COURSE_PASTELS.forEachIndexed { idx, p ->
-                                val selected = idx == colorIndex
-                                // 44dp touch target per swatch
+                            Text("课程颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(
                                     modifier = Modifier
-                                        .size(DesignTouchTargets.minTouch)
-                                        .clickable { colorIndex = idx },
-                                    contentAlignment = Alignment.Center,
-                                ) {
+                                        .size(18.dp)
+                                        .clip(CircleShape)
+                                        .background(pastelFor(colorIndex).dot),
+                                )
+                                Text(if (showColorPicker) "收起" else "▾", fontSize = 12.sp, color = tokens.textSecondary)
+                            }
+                        }
+                        AnimatedVisibility(visible = showColorPicker) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceEvenly,
+                            ) {
+                                COURSE_PASTELS.forEachIndexed { idx, p ->
+                                    val selected = idx == colorIndex
+                                    // 44dp touch target per swatch
                                     Box(
                                         modifier = Modifier
-                                            .size(28.dp)
-                                            .clip(CircleShape)
-                                            .background(p.dot)
-                                            .border(
-                                                width = if (selected) 2.5.dp else 0.dp,
-                                                color = if (selected) tokens.textPrimary else Color.Transparent,
-                                                shape = CircleShape,
-                                            ),
-                                    )
+                                            .size(DesignTouchTargets.minTouch)
+                                            .clickable { colorIndex = idx },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(p.dot)
+                                                .border(
+                                                    width = if (selected) 2.5.dp else 0.dp,
+                                                    color = if (selected) tokens.textPrimary else Color.Transparent,
+                                                    shape = CircleShape,
+                                                ),
+                                        )
+                                    }
                                 }
                             }
                         }
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                        SheetInputRow("学分", credit, { credit = it }, "如：3.0 学分", tokens)
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                        SheetInputRow("备注", remark, { remark = it }, "选填，将存为课程笔记", tokens)
                     }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
-                    SheetInputRow("学分", credit, { credit = it }, "如：3.0 学分", tokens)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
-                    SheetInputRow("备注", remark, { remark = it }, "选填，将存为课程笔记", tokens)
                 }
 
                 Text(
@@ -1178,101 +1204,105 @@ private fun AddOrEditCourseSheet(
                     modifier = Modifier.padding(horizontal = 6.dp),
                 )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(cardBg),
+                ContentSurfaceCard(
+                    tokens = tokens,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("课程时间", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
-                            Text(
-                                "${WEEKDAYS.getOrElse(day - 1) { "周一" }} 第 ${slotPair.first}-${slotPair.second} 节",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = tokens.textPrimary,
-                            )
-                        }
-                        Row(
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            WEEKDAYS.forEachIndexed { idx, label ->
-                                val d = idx + 1
-                                val active = day == d
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(DesignRadii.pill))
-                                        .background(if (active) pastelFor(colorIndex).dot else sheetBg)
-                                        .clickable { day = d }
-                                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                                ) {
-                                    Text(
-                                        label,
-                                        fontSize = 12.sp,
-                                        color = if (active) Color.White else tokens.textSecondary,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                    )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text("课程时间", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                                Text(
+                                    "${WEEKDAYS.getOrElse(day - 1) { "周一" }} 第 ${slotPair.first}-${slotPair.second} 节",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = tokens.textPrimary,
+                                )
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                WEEKDAYS.forEachIndexed { idx, label ->
+                                    val d = idx + 1
+                                    val active = day == d
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(DesignRadii.pill))
+                                            .background(if (active) tokens.accent else tokens.surfaceElevated)
+                                            .clickable { day = d }
+                                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                                    ) {
+                                        Text(
+                                            label,
+                                            fontSize = 12.sp,
+                                            color = if (active) tokens.onAccent else tokens.textSecondary,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        )
+                                    }
+                                }
+                            }
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                SLOT_PAIR_OPTIONS.forEach { pair ->
+                                    val active = slotPair == pair
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(DesignRadii.pill))
+                                            .background(if (active) tokens.accent else tokens.surfaceElevated)
+                                            .clickable { slotPair = pair }
+                                            .padding(horizontal = 11.dp, vertical = 7.dp),
+                                    ) {
+                                        Text(
+                                            "第${pair.first}-${pair.second}节",
+                                            fontSize = 12.sp,
+                                            color = if (active) tokens.onAccent else tokens.textSecondary,
+                                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                        )
+                                    }
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            SLOT_PAIR_OPTIONS.forEach { pair ->
-                                val active = slotPair == pair
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(DesignRadii.pill))
-                                        .background(if (active) pastelFor(colorIndex).dot else sheetBg)
-                                        .clickable { slotPair = pair }
-                                        .padding(horizontal = 11.dp, vertical = 7.dp),
-                                ) {
-                                    Text(
-                                        "第${pair.first}-${pair.second}节",
-                                        fontSize = 12.sp,
-                                        color = if (active) Color.White else tokens.textSecondary,
-                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                                    )
-                                }
-                            }
-                        }
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                        SheetInputRow("课程周数", weekRange, { weekRange = it }, "如：第 1 - 20 周", tokens)
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                        SheetInputRow("上课教室", room, { room = it }, "如：教二 304", tokens)
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
+                        SheetInputRow("任课教师", teacher, { teacher = it }, "如：李教授", tokens)
                     }
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
-                    SheetInputRow("课程周数", weekRange, { weekRange = it }, "如：第 1 - 20 周", tokens)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
-                    SheetInputRow("上课教室", room, { room = it }, "如：教二 304", tokens)
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(0.6.dp).background(tokens.border))
-                    SheetInputRow("任课教师", teacher, { teacher = it }, "如：李教授", tokens)
                 }
 
                 // Destructive delete action when editing existing course
                 if (existing != null) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(cardBg)
-                            .clickable { onDelete(existing.id) }
-                            .padding(vertical = 14.dp),
-                        contentAlignment = Alignment.Center,
+                    ContentSurfaceCard(
+                        tokens = tokens,
+                        modifier = Modifier.fillMaxWidth(),
+                        cornerRadius = 16.dp,
+                        onClick = { onDelete(existing.id) },
                     ) {
-                        Text("删除此课程", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.danger)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("删除此课程", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.danger)
+                        }
                     }
                 }
             }

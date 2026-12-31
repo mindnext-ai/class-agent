@@ -1,5 +1,6 @@
 package com.classagent.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -50,6 +51,9 @@ fun PrismalGlassModalDialog(
     buttons: @Composable () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    BackHandler(enabled = visible) {
+        onDismissRequest()
+    }
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(tween(180)),

@@ -57,10 +57,8 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -1657,14 +1655,16 @@ fun ClassAgentComposeApp(
 
         // Layer 3: Bottom progressive Gaussian blur + floating composer (Tab 0) & 3-Tab dock
         // Smoothly lifts linearly with the soft keyboard and hides TabBar while typing (Muse style)
-        EdgeProgressiveBlur(
-            backdrop = contentBackdrop,
-            height = imeBottomAnimated + (if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp) + (if (selectedTab == 0) focusPillExtra + attachmentExtra else 0.dp),
-            edgeColor = bgColor,
-            isTop = false,
-            blurRadiusDp = 22.dp,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        if (!hideTabBarForModal) {
+            EdgeProgressiveBlur(
+                backdrop = contentBackdrop,
+                height = imeBottomAnimated + (if (selectedTab == 0 && !imeVisible) 176.dp else if (selectedTab == 0) 92.dp else 118.dp) + (if (selectedTab == 0) focusPillExtra + attachmentExtra else 0.dp),
+                edgeColor = bgColor,
+                isTop = false,
+                blurRadiusDp = 22.dp,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -1971,67 +1971,75 @@ fun ClassAgentComposeApp(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
-                courseHubs.forEach { c ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
-                            .clickable {
-                                val cleanText = targetEntry.text.replace(Regex("[#*`]"), "").trim()
-                                val title = cleanText.lineSequence().firstOrNull()?.take(24)?.ifBlank { "AI 学习沉淀" } ?: "AI 学习沉淀"
-                                val idx = courseHubs.indexOfFirst { it.id == c.id }
-                                if (idx >= 0) {
-                                    val updated = when (saveTargetKind) {
-                                        "kp" -> c.copy(
-                                            knowledgePoints = listOf(
-                                                CourseKnowledgePoint(
-                                                    id = "kp-ai-${System.currentTimeMillis()}",
-                                                    title = title,
-                                                    summary = cleanText.take(180),
-                                                    mastery = KnowledgeMastery.LEARNING,
-                                                    importance = 2,
-                                                ),
-                                            ) + c.knowledgePoints,
-                                        )
-                                        "todo" -> c.copy(
-                                            todos = listOf(
-                                                CourseTodoItem(
-                                                    id = "todo-ai-${System.currentTimeMillis()}",
-                                                    title = title,
-                                                    dueLabel = "本周",
-                                                    done = false,
-                                                    sourceHint = "源自对话",
-                                                ),
-                                            ) + c.todos,
-                                        )
-                                        else -> c.copy(
-                                            notes = listOf(
-                                                CourseNoteItem(
-                                                    id = "note-ai-${System.currentTimeMillis()}",
-                                                    title = title,
-                                                    content = cleanText.take(600),
-                                                    dateLabel = "刚刚",
-                                                ),
-                                            ) + c.notes,
-                                        )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    courseHubs.forEach { c ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f))
+                                .clickable {
+                                    val cleanText = targetEntry.text.replace(Regex("[#*`]"), "").trim()
+                                    val title = cleanText.lineSequence().firstOrNull()?.take(24)?.ifBlank { "AI 学习沉淀" } ?: "AI 学习沉淀"
+                                    val idx = courseHubs.indexOfFirst { it.id == c.id }
+                                    if (idx >= 0) {
+                                        val updated = when (saveTargetKind) {
+                                            "kp" -> c.copy(
+                                                knowledgePoints = listOf(
+                                                    CourseKnowledgePoint(
+                                                        id = "kp-ai-${System.currentTimeMillis()}",
+                                                        title = title,
+                                                        summary = cleanText.take(180),
+                                                        mastery = KnowledgeMastery.LEARNING,
+                                                        importance = 2,
+                                                    ),
+                                                ) + c.knowledgePoints,
+                                            )
+                                            "todo" -> c.copy(
+                                                todos = listOf(
+                                                    CourseTodoItem(
+                                                        id = "todo-ai-${System.currentTimeMillis()}",
+                                                        title = title,
+                                                        dueLabel = "本周",
+                                                        done = false,
+                                                        sourceHint = "源自对话",
+                                                    ),
+                                                ) + c.todos,
+                                            )
+                                            else -> c.copy(
+                                                notes = listOf(
+                                                    CourseNoteItem(
+                                                        id = "note-ai-${System.currentTimeMillis()}",
+                                                        title = title,
+                                                        content = cleanText.take(600),
+                                                        dateLabel = "刚刚",
+                                                    ),
+                                                ) + c.notes,
+                                            )
+                                        }
+                                        courseHubs[idx] = updated
+                                        val kindLabel = when (saveTargetKind) {
+                                            "kp" -> "知识点"
+                                            "todo" -> "待办"
+                                            else -> "笔记"
+                                        }
+                                        topToastMessage = "已存入《${c.name}》· $kindLabel"
                                     }
-                                    courseHubs[idx] = updated
-                                    val kindLabel = when (saveTargetKind) {
-                                        "kp" -> "知识点"
-                                        "todo" -> "待办"
-                                        else -> "笔记"
-                                    }
-                                    topToastMessage = "已存入《${c.name}》· $kindLabel"
+                                    saveToCourseEntry = null
                                 }
-                                saveToCourseEntry = null
-                            }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("《${c.name}》", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = inkColor)
-                        Text("选择", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("《${c.name}》", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = inkColor)
+                            Text("选择", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                        }
                     }
                 }
             }

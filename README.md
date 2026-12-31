@@ -8,6 +8,16 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十一）· 全面统一二级弹层与模态窗视觉语言（`PrismalGlassToggle` / 液态玻璃按钮 / 隐藏底栏与底模糊）
+
+- **问题根因**：用户指出二级界面 `课程详情` 仍存在原生 Material 3 `Switch`、与 `我的` 页不统一的开关样式、悬浮 TabBar 未隐藏以及裸圆角矩形按钮/卡片。
+- **全面修复 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[GlassModalOverlay.kt](android-app/app/src/main/java/com/classagent/app/ui/GlassModalOverlay.kt)、[ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - `课程详情` 底部弹层：移除原生 Material 3 `Switch`，统一替换为与「我的」页同款的 **`PrismalGlassToggle`**；将 `编辑`、`进入课程主页`、`本课录音` 升级为 **`PrismalGlassSurface`** 胶囊（配色收口至 `tokens.accent` / `tokens.onAccent`），容器统一为 **`ContentSurfaceCard`**；`关联频率` 行增加圆角裁切避免水波纹溢出；
+  - `添加/编辑课程` 全高表单：两个分组卡片及 `删除此课程` 按钮统一替换为 **`ContentSurfaceCard`**（含圆角柔和按压反馈），右上角 `✓` 保存按钮与星期/节次选中胶囊统一为 `tokens.accent`；
+  - 打开 `课程详情` 或 `添加/编辑课程` 时同步隐藏底部悬浮 TabBar **及底部 `EdgeProgressiveBlur`**（修复 `关联频率 / 每次 ▾` 被底模糊发虚的问题）；
+  - `PrismalGlassModalDialog` 补齐 `BackHandler`；`存入课程` 课程列表改为 `heightIn(max = 260.dp)` 可滚动容器，防止多课程溢出；清理未使用的 `AlertDialog` / `TextButton` 导入。
+- **构建与实机双模式复验**：`assembleSlimDebug testSlimDebugUnitTest` 通过（39s），`logcat` 应用层 0 崩溃；逐张实测 `v8_schedule_detail_light_sharp.png`、`v8_schedule_detail_dark_sharp.png`、`v8_schedule_edit_light.png`、`v8_schedule_edit_dark.png` 与 `v8_save_to_course_modal.png`，全部锐利清晰、风格完全统一。
+
 ### 2026-12-31（续十）· 全自动化全流程真实用户 UI 审查与 3 项交互/排版修复
 
 - **审查覆盖（`Pixel_8_API_37` `1080×2400`，浅色 + 深色双模式）**：Tab 0（对话首页、侧边搜索抽屉、模式切换弹层、附件弹窗、课程聚焦问答流式状态）、Tab 1（5 日课表与课程详情弹层）、Tab 2（课程列表、详情 5 个子标签页、`问小研` 联动跳转）、Tab 3（我的顶部/底部及深色模式）。

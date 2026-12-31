@@ -104,6 +104,7 @@ import com.classagent.app.agent.decision.AgentPlanner
 import com.classagent.app.agent.execution.AgentToolRegistry
 import com.classagent.app.agent.perception.AgentEventBus
 import com.classagent.app.agent.perception.SqlitePerceptionStore
+import com.classagent.app.agent.runtime.AgentClockScheduler
 import com.classagent.app.agent.runtime.AgentRecordingPipeline
 import com.classagent.app.agent.runtime.ComposeAgentWorkspaceGateway
 import com.classagent.app.agent.trust.AgentRuntimeCoordinator
@@ -264,6 +265,9 @@ fun ClassAgentComposeApp(
     }
     LaunchedEffect(autonomyLevel, agentPaused) {
         agentCoordinator.updateTrustConfig(AgentTrustConfig(autonomyLevel, agentPaused))
+    }
+    LaunchedEffect(courseHubs.toList()) {
+        AgentClockScheduler.rescheduleAll(context, courseHubs.toList())
     }
     var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
     var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }

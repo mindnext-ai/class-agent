@@ -8,6 +8,14 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续九）· 修复卡片点击灰色直角水波纹溢出，升级圆角柔和按压反馈
+
+- **根因**：`CoursesTabView.kt` 中 5 处 `ContentSurfaceCard` 将 `.clickable { ... }` 挂在了外部 `modifier`（位于 `ContentSurfaceCard` 内部 `.clip(RoundedCornerShape)` 之前），导致 Material 默认深灰水波纹按未裁切矩形渲染并溢出圆角边界。
+- **修复 ([DesignTokens.kt](android-app/app/src/main/java/com/classagent/app/ui/DesignTokens.kt)、[CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：
+  - 为 `ContentSurfaceCard` 新增 `onClick: (() -> Unit)? = null` 参数，禁用默认深灰水波纹，改为圆角内裁切的柔和按压反馈（`0.985f` 弹性微缩 + `surfaceElevated` 轻微变色过渡）；
+  - 将 `CoursesTabView.kt` 内全部 5 处可点击卡片（错题本重练、学习周报、课程列表项、最近录音档案、课程详情录音档案）迁移至 `onClick`。
+- **构建与验证**：`assembleSlimDebug testSlimDebugUnitTest` 通过（38s）；`Pixel_8_API_37` 抓拍「数据结构」卡片按住中态 `v6_card_press.png` 确认零灰色直角溢出、微缩与底色过渡自然，点击正常进入详情页 `v6_course_detail.png`，应用层 0 崩溃。
+
 ### 2026-12-31（续八）· 统一液态玻璃胶囊高度至 `44dp` 并补齐深浅色复验截图
 
 - **液态玻璃按钮尺寸与居中对齐收口 ([ScheduleTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/ScheduleTabView.kt)、[CoursesTabView.kt](android-app/app/src/main/java/com/classagent/app/ui/CoursesTabView.kt))**：

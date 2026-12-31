@@ -258,9 +258,8 @@ fun CoursesTabView(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ContentSurfaceCard(
                     tokens = tokens,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onRetryWrongQuestions() },
+                    modifier = Modifier.weight(1f),
+                    onClick = { onRetryWrongQuestions() },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -276,9 +275,8 @@ fun CoursesTabView(
                 }
                 ContentSurfaceCard(
                     tokens = tokens,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable { onGenerateWeeklyReport() },
+                    modifier = Modifier.weight(1f),
+                    onClick = { onGenerateWeeklyReport() },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
@@ -309,9 +307,8 @@ fun CoursesTabView(
                 }
                 ContentSurfaceCard(
                     tokens = tokens,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onSelectCourse(course.id) },
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { onSelectCourse(course.id) },
                 ) {
                     Column(
                         modifier = Modifier
@@ -412,9 +409,8 @@ fun CoursesTabView(
                 archives.forEach { item ->
                     ContentSurfaceCard(
                         tokens = tokens,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onOpenArchive(item) },
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = { onOpenArchive(item) },
                     ) {
                         Row(
                             modifier = Modifier
@@ -1148,9 +1144,8 @@ private fun CourseDetailView(
                         archives.forEach { item ->
                             ContentSurfaceCard(
                                 tokens = tokens,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { onOpenArchive(item) },
+                                modifier = Modifier.fillMaxWidth(),
+                                onClick = { onOpenArchive(item) },
                             ) {
                                 Row(
                                     modifier = Modifier

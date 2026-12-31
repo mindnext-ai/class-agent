@@ -93,6 +93,10 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.runtime.*
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -172,13 +176,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-private enum class AgentAvatarState {
-    IDLE,
-    THINKING,
-    TYPING,
-    RECORDING,
-}
-
 @Composable
 fun ClassAgentComposeApp(
     onRequestStartRecording: (onStarted: () -> Unit, onDenied: () -> Unit) -> Unit,
@@ -190,42 +187,55 @@ fun ClassAgentComposeApp(
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
+    val initialState = remember { AgentLocalStore.load(context) }
+    val currentMonthKey = remember {
+        java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
+    }
+    val vm: ClassAgentViewModel = viewModel(
+        factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T =
+                ClassAgentViewModel(initialState, currentMonthKey) as T
+        },
+    )
+    val uiState by vm.uiState.collectAsState()
+    val trackedState = uiState
 
-    var selectedTab by remember { mutableIntStateOf(0) } // 0=对话, 1=课程表, 2=课程, 3=资料, 4=动态
+    var selectedTab by VmStateProp({ trackedState.selectedTab.let { vm.current.selectedTab } }, { vm.selectTab(it) }) // 0=对话, 1=课程表, 2=课程, 3=资料, 4=动态
     LaunchedEffect(openTabSignal) {
         if (openTabRequest in 0..4) {
             selectedTab = openTabRequest
         }
     }
-    var hideTabBarForModal by remember { mutableStateOf(false) }
+    var hideTabBarForModal by VmStateProp({ trackedState.hideTabBarForModal.let { vm.current.hideTabBarForModal } }, { vm.setHideTabBarForModal(it) })
     LaunchedEffect(selectedTab) {
         if (selectedTab != 1) hideTabBarForModal = false
     }
     val systemDark = isSystemInDarkTheme()
-    var darkThemeOverride by remember { mutableStateOf<Boolean?>(null) }
+    var darkThemeOverride by VmStateProp({ trackedState.darkThemeOverride.let { vm.current.darkThemeOverride } }, { vm.setDarkThemeOverride(it) })
     val darkTheme = darkThemeOverride ?: systemDark
-    var chromaticEnabled by remember { mutableStateOf(true) }
-    var enableClassReminder by remember { mutableStateOf(true) }
-    var enableDailyBrief by remember { mutableStateOf(true) }
-    var enableHomeworkPrompt by remember { mutableStateOf(true) }
+    var chromaticEnabled by VmStateProp({ trackedState.chromaticEnabled.let { vm.current.chromaticEnabled } }, { vm.setChromaticEnabled(it) })
+    var enableClassReminder by VmStateProp({ trackedState.enableClassReminder.let { vm.current.enableClassReminder } }, { vm.setEnableClassReminder(it) })
+    var enableDailyBrief by VmStateProp({ trackedState.enableDailyBrief.let { vm.current.enableDailyBrief } }, { vm.setEnableDailyBrief(it) })
+    var enableHomeworkPrompt by VmStateProp({ trackedState.enableHomeworkPrompt.let { vm.current.enableHomeworkPrompt } }, { vm.setEnableHomeworkPrompt(it) })
 
-    var isRecording by remember { mutableStateOf(false) }
-    var agentAvatarState by remember { mutableStateOf(AgentAvatarState.IDLE) }
-    var recordingSeconds by remember { mutableIntStateOf(0) }
-    var showLiveSheet by remember { mutableStateOf(false) }
-    var consentAccepted by remember { mutableStateOf(false) }
-    var showConsentDialog by remember { mutableStateOf(false) }
-    var showAttachMenu by remember { mutableStateOf(false) }
+    var isRecording by VmStateProp({ trackedState.isRecording.let { vm.current.isRecording } }, { vm.setRecording(it) })
+    var agentAvatarState by VmStateProp({ trackedState.agentAvatarState.let { vm.current.agentAvatarState } }, { vm.setAgentAvatarState(it) })
+    var recordingSeconds by VmStateProp({ trackedState.recordingSeconds.let { vm.current.recordingSeconds } }, { vm.setRecordingSeconds(it) })
+    var showLiveSheet by VmStateProp({ trackedState.showLiveSheet.let { vm.current.showLiveSheet } }, { vm.setShowLiveSheet(it) })
+    var consentAccepted by VmStateProp({ trackedState.consentAccepted.let { vm.current.consentAccepted } }, { vm.setConsentAccepted(it) })
+    var showConsentDialog by VmStateProp({ trackedState.showConsentDialog.let { vm.current.showConsentDialog } }, { vm.setShowConsentDialog(it) })
+    var showAttachMenu by VmStateProp({ trackedState.showAttachMenu.let { vm.current.showAttachMenu } }, { vm.setShowAttachMenu(it) })
     var attachMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
-    var showModeMenu by remember { mutableStateOf(false) }
+    var showModeMenu by VmStateProp({ trackedState.showModeMenu.let { vm.current.showModeMenu } }, { vm.setShowModeMenu(it) })
     var modeMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
-    var pendingAttachment by remember { mutableStateOf<PendingAttachment?>(null) }
-    var showSearchDialog by remember { mutableStateOf(false) }
-    var showSettingsOverlay by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
-    var isMuted by remember { mutableStateOf(false) }
-    var inputText by remember { mutableStateOf("") }
-    var topToastMessage by remember { mutableStateOf<String?>(null) }
+    var pendingAttachment by VmStateProp({ trackedState.pendingAttachment.let { vm.current.pendingAttachment } }, { vm.setPendingAttachment(it) })
+    var showSearchDialog by VmStateProp({ trackedState.showSearchDialog.let { vm.current.showSearchDialog } }, { vm.setShowSearchDialog(it) })
+    var showSettingsOverlay by VmStateProp({ trackedState.showSettingsOverlay.let { vm.current.showSettingsOverlay } }, { vm.setShowSettingsOverlay(it) })
+    var searchQuery by VmStateProp({ trackedState.searchQuery.let { vm.current.searchQuery } }, { vm.setSearchQuery(it) })
+    var isMuted by VmStateProp({ trackedState.isMuted.let { vm.current.isMuted } }, { vm.setMuted(it) })
+    var inputText by VmStateProp({ trackedState.inputText.let { vm.current.inputText } }, { vm.setInputText(it) })
+    var topToastMessage by VmStateProp({ trackedState.topToastMessage.let { vm.current.topToastMessage } }, { vm.showToast(it) })
     LaunchedEffect(topToastMessage) {
         if (topToastMessage != null) {
             kotlinx.coroutines.delay(1700L)
@@ -233,14 +243,13 @@ fun ClassAgentComposeApp(
         }
     }
 
-    val initialState = remember { AgentLocalStore.load(context) }
     val courses = remember { mutableStateListOf<CourseScheduleItem>().apply { addAll(initialState.courses) } }
     val courseHubs = remember { mutableStateListOf<CourseHub>().apply { addAll(initialState.courseHubs) } }
-    var selectedCourseHubId by remember { mutableStateOf<String?>(null) }
-    var saveToCourseEntry by remember { mutableStateOf<ChatEntry.AgentText?>(null) }
-    var saveTargetKind by remember { mutableStateOf("note") } // "note" | "kp" | "todo"
+    var selectedCourseHubId by VmStateProp({ trackedState.selectedCourseHubId.let { vm.current.selectedCourseHubId } }, { vm.setSelectedCourseHubId(it) })
+    var saveToCourseEntry by VmStateProp({ trackedState.saveToCourseEntry.let { vm.current.saveToCourseEntry } }, { vm.setSaveToCourseEntry(it) })
+    var saveTargetKind by VmStateProp({ trackedState.saveTargetKind.let { vm.current.saveTargetKind } }, { vm.setSaveTargetKind(it) }) // "note" | "kp" | "todo"
     val quickVoiceRecorder = remember { QuickVoiceRecorder(context) }
-    var isQuickVoiceRecording by remember { mutableStateOf(false) }
+    var isQuickVoiceRecording by VmStateProp({ trackedState.isQuickVoiceRecording.let { vm.current.isQuickVoiceRecording } }, { vm.setQuickVoiceRecording(it) })
     val micPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -264,18 +273,13 @@ fun ClassAgentComposeApp(
     val actionLogs = remember { mutableStateListOf<ActionLogItem>().apply { addAll(initialState.actionLogs) } }
     val reviewQueue = remember { mutableStateListOf<ReviewQueueItem>().apply { addAll(initialState.reviewQueue) } }
     val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(initialState.memories) } }
-    var soul by remember { mutableStateOf(initialState.soul) }
-    var studyModeEnabled by remember { mutableStateOf(initialState.studyModeEnabled) }
-    var feynmanModeEnabled by remember { mutableStateOf(false) }
-    var autonomyLevel by remember { mutableStateOf(AutonomyLevel.fromKey(initialState.autonomyLevelKey)) }
-    var agentPaused by remember { mutableStateOf(initialState.agentPaused) }
-    var onboardingCompleted by remember { mutableStateOf(initialState.onboardingCompleted || initialState.courseHubs.isNotEmpty()) }
-    val currentMonthKey = remember {
-        java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.US).format(java.util.Date())
-    }
-    var monthlyCloudCalls by remember {
-        mutableIntStateOf(if (initialState.cloudCallsMonthKey == currentMonthKey) initialState.monthlyCloudCalls else 0)
-    }
+    var soul by VmStateProp({ trackedState.soul.let { vm.current.soul } }, { vm.setSoul(it) })
+    var studyModeEnabled by VmStateProp({ trackedState.studyModeEnabled.let { vm.current.studyModeEnabled } }, { vm.setStudyModeEnabled(it) })
+    var feynmanModeEnabled by VmStateProp({ trackedState.feynmanModeEnabled.let { vm.current.feynmanModeEnabled } }, { vm.setFeynmanModeEnabled(it) })
+    var autonomyLevel by VmStateProp({ trackedState.autonomyLevel.let { vm.current.autonomyLevel } }, { vm.setAutonomyLevel(it) })
+    var agentPaused by VmStateProp({ trackedState.agentPaused.let { vm.current.agentPaused } }, { vm.setAgentPaused(it) })
+    var onboardingCompleted by VmStateProp({ trackedState.onboardingCompleted.let { vm.current.onboardingCompleted } }, { if (it) vm.completeOnboarding() })
+    var monthlyCloudCalls by VmStateProp({ trackedState.monthlyCloudCalls.let { vm.current.monthlyCloudCalls } }, { vm.incrementMonthlyCloudCalls() })
     val agentPerceptionStore = remember { SqlitePerceptionStore(context) }
     val agentEventBus = remember { AgentEventBus(agentPerceptionStore) }
     val agentBudget = remember { AgentBudgetGovernor() }
@@ -349,18 +353,18 @@ fun ClassAgentComposeApp(
             runCatching { cm?.unregisterNetworkCallback(callback) }
         }
     }
-    var backendBaseUrl by remember { mutableStateOf(initialState.backendBaseUrl) }
-    var selectedArchiveDetail by remember { mutableStateOf<ClassArchiveItem?>(null) }
-    var activeAudioEvidence by remember { mutableStateOf<Pair<ClassArchiveItem, Int>?>(null) }
-    var backendHealth by remember { mutableStateOf(BackendHealth(ok = false, modelSummary = "正在检测后端……")) }
-    var acceptedCount by remember { mutableIntStateOf(initialState.acceptedCount) }
-    var undoneCount by remember { mutableIntStateOf(initialState.undoneCount) }
-    var dismissedCount by remember { mutableIntStateOf(initialState.dismissedCount) }
+    var backendBaseUrl by VmStateProp({ trackedState.backendBaseUrl.let { vm.current.backendBaseUrl } }, { vm.updateBackendBaseUrl(it) })
+    var selectedArchiveDetail by VmStateProp({ trackedState.selectedArchiveDetail.let { vm.current.selectedArchiveDetail } }, { vm.setSelectedArchiveDetail(it) })
+    var activeAudioEvidence by VmStateProp({ trackedState.activeAudioEvidence.let { vm.current.activeAudioEvidence } }, { vm.setActiveAudioEvidence(it) })
+    var backendHealth by VmStateProp({ trackedState.backendHealth.let { vm.current.backendHealth } }, { vm.setBackendHealth(it) })
+    var acceptedCount by VmStateProp({ trackedState.acceptedCount.let { vm.current.acceptedCount } }, { vm.incrementAccepted() })
+    var undoneCount by VmStateProp({ trackedState.undoneCount.let { vm.current.undoneCount } }, { vm.incrementUndone() })
+    var dismissedCount by VmStateProp({ trackedState.dismissedCount.let { vm.current.dismissedCount } }, { vm.incrementDismissed() })
     val rapport = AgentSoulEngine.computeRapport(memories, acceptedCount, undoneCount, dismissedCount)
     val liveMarkers = remember { mutableStateListOf<String>() }
     val listState = rememberLazyListState()
-    var isAiStreaming by remember { mutableStateOf(false) }
-    var userScrolledUp by remember { mutableStateOf(false) }
+    var isAiStreaming by VmStateProp({ trackedState.isAiStreaming.let { vm.current.isAiStreaming } }, { vm.setAiStreaming(it) })
+    var userScrolledUp by VmStateProp({ trackedState.userScrolledUp.let { vm.current.userScrolledUp } }, { vm.setUserScrolledUp(it) })
     val canScrollForward by remember { derivedStateOf { listState.canScrollForward } }
     val showScrollToBottom by remember {
         derivedStateOf {

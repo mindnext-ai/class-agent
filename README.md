@@ -8,6 +8,13 @@
 
 > 本 README 遵循「只增不减，最新的在前，旧的在后」原则，所有后续更新均在最上方追加。
 
+### 2026-12-31（续十四）· 恢复对话页顶部渐进高斯模糊 (`EdgeProgressiveBlur`) 并保留头像不压字修复
+
+- **修复 ([ClassAgentComposeApp.kt](android-app/app/src/main/java/com/classagent/app/ui/ClassAgentComposeApp.kt))**：
+  - 保留「头像抬高至 `padding(bottom = 23.dp)`、名牌 `top = 10dp, bottom = 5dp` 不压字」修复；
+  - 将 `LazyColumn` 的 `top = chatTopPad` 放回 `contentPadding`（撤销生硬的水平硬裁切），并恢复 Tab 0 顶部 `EdgeProgressiveBlur`（高度 `statusTop + 120.dp`、录音态 `160.dp`，模糊半径 `20.dp`）。
+- **构建与实机复验**：`assembleSlimDebug testSlimDebugUnitTest` 通过（33s），`logcat` 应用层 0 崩溃；`v12_top_blur_restored.png` 实测顶部渐进模糊顺滑自然且「小研」文字间距清晰。
+
 ### 2026-12-31（续十三）· 抬高头像避开名牌文字，并将对话流裁切在顶栏下方零遮挡
 
 - **问题根因**：圆形头像下移过深压迫「小研 / 思考中…」名牌文字，且对话列表使用 `contentPadding.top` 而非布局 `modifier.padding(top)`，导致上滑时文字/卡片钻到顶部头像与功能按钮背后形成遮挡。

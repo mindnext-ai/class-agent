@@ -1093,12 +1093,11 @@ fun ClassAgentComposeApp(
                             .fillMaxHeight()
                             .fillMaxWidth()
                             .widthIn(max = 720.dp)
-                            .padding(top = chatTopPad)
                             .nestedScroll(chatNestedScroll),
                         contentPadding = PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
-                            top = 6.dp,
+                            top = chatTopPad,
                             bottom = chatBottomPad,
                         ),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -1462,17 +1461,15 @@ fun ClassAgentComposeApp(
             }
         }
 
-        // Layer 2: Top progressive Gaussian blur (non-Tab-0 only; Tab 0 clips chat below header so zero text hides behind avatar)
-        if (selectedTab != 0) {
-            EdgeProgressiveBlur(
-                backdrop = contentBackdrop,
-                height = statusTop + 22.dp,
-                edgeColor = bgColor,
-                isTop = true,
-                blurRadiusDp = 18.dp,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        }
+        // Layer 2: Top progressive Gaussian blur + floating 3-part Agent header (Tab 0)
+        EdgeProgressiveBlur(
+            backdrop = contentBackdrop,
+            height = statusTop + if (selectedTab == 0 && isRecording) 160.dp else if (selectedTab == 0) 120.dp else 22.dp,
+            edgeColor = bgColor,
+            isTop = true,
+            blurRadiusDp = 20.dp,
+            modifier = Modifier.align(Alignment.TopCenter),
+        )
 
         if (selectedTab == 0) {
             Column(

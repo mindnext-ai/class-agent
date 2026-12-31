@@ -10,7 +10,7 @@ class LearningLoopEngineTest {
 
     @Test
     fun resolveAudioEvidence_parsesExplicitTimestamp() {
-        val archives = AgentSampleData.initialArchives()
+        val archives = AgentSampleData.demoArchives()
         val ref = LearningLoopEngine.resolveAudioEvidence(
             replyText = "老师在 [23:41] 明确强调了递归边界条件与栈帧开销。",
             citationLabel = null,
@@ -25,7 +25,7 @@ class LearningLoopEngineTest {
 
     @Test
     fun resolveAudioEvidence_matchesRecursionKeywordTo2341() {
-        val archives = AgentSampleData.initialArchives()
+        val archives = AgentSampleData.demoArchives()
         val ref = LearningLoopEngine.resolveAudioEvidence(
             replyText = "递归调用会在调用栈上压入栈帧，必须先定义终止条件。",
             citationLabel = null,
@@ -40,7 +40,7 @@ class LearningLoopEngineTest {
 
     @Test
     fun resolveAudioEvidence_ignoresWallClockTimesInReply() {
-        val archives = AgentSampleData.initialArchives()
+        val archives = AgentSampleData.demoArchives()
         val ref = LearningLoopEngine.resolveAudioEvidence(
             replyText = "收到！（我记得「晚上 20:00 后专注度最高」）明天 23:59 前记得提交。",
             citationLabel = null,
@@ -55,7 +55,7 @@ class LearningLoopEngineTest {
 
     @Test
     fun resolveAudioEvidence_matchesLagrangeKeywordTo1820() {
-        val archives = AgentSampleData.initialArchives()
+        val archives = AgentSampleData.demoArchives()
         val ref = LearningLoopEngine.resolveAudioEvidence(
             replyText = "证明时先构造辅助函数再检查闭连续开可导。",
             citationLabel = null,
@@ -70,7 +70,7 @@ class LearningLoopEngineTest {
 
     @Test
     fun advanceReviewStage_progressesThrough1d3d7dToMastered() {
-        val initial = AgentSampleData.initialReviewQueue().first().copy(stageIndex = 0, completedCount = 0)
+        val initial = AgentSampleData.demoReviewQueue().first().copy(stageIndex = 0, completedCount = 0)
         val s1 = LearningLoopEngine.advanceReviewStage(initial)
         assertEquals(1, s1.stageIndex)
         assertEquals("3天轮", LearningLoopEngine.reviewStageLabel(s1.stageIndex))
@@ -90,7 +90,7 @@ class LearningLoopEngineTest {
 
     @Test
     fun computeRetentionStats_reflectsMasteryProgress() {
-        val base = AgentSampleData.initialReviewQueue()
+        val base = AgentSampleData.demoReviewQueue()
         val (pending0, mastered0, pct0) = LearningLoopEngine.computeRetentionStats(base)
         assertEquals(3, pending0)
         assertEquals(0, mastered0)

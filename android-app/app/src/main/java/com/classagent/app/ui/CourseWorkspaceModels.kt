@@ -111,7 +111,10 @@ data class CourseHub(
 }
 
 object CourseSampleData {
-    fun initialCourses(): List<CourseHub> = listOf(
+    fun initialCourses(): List<CourseHub> =
+        if (AgentSoulEngine.DEMO_MODE_ENABLED) demoCourses() else emptyList()
+
+    fun demoCourses(): List<CourseHub> = listOf(
         CourseHub(
             id = "course-ds",
             name = "数据结构",

@@ -420,51 +420,23 @@ object LearningLoopEngine {
 
 object AgentSampleData {
     fun initialFeed(): List<ChatEntry> = listOf(
-        ChatEntry.ProactiveCard(
-            id = "brief-1",
-            kind = AgentCardKind.DAILY_BRIEF,
-            badge = "今日简报 · 07:30",
-            title = "今天有 2 节课、1 项临近作业和 3 个待复习知识点",
-            body = "上午 10:00《高等数学 A》、下午 14:00《数据结构》。我已按优先级替你排好了今晚的学习顺序，点我或直接回复就能调整。",
-            timeHint = "刚刚",
-            actions = listOf(
-                AgentCardAction("plan_evening", "按建议安排今晚", isPrimary = true),
-                AgentCardAction("dismiss", "知道了"),
-            ),
-        ),
-        ChatEntry.ProactiveCard(
-            id = "hw-1",
-            kind = AgentCardKind.HOMEWORK_ALERT,
-            badge = "作业提醒 · 剩 1 天",
-            title = "《数据结构》实验报告二还没完成",
-            body = "老师在上节课 [42:18] 强调：明天 23:59 前提交，需要附时间复杂度分析。",
-            timeHint = "源自上节课录音",
-            actions = listOf(
-                AgentCardAction("add_calendar", "写入日历", isPrimary = true),
-                AgentCardAction("mark_done", "标记已完成"),
-                AgentCardAction("play_source", "回听原句"),
-            ),
-        ),
-        ChatEntry.ProactiveCard(
-            id = "rev-1",
-            kind = AgentCardKind.REVIEW_REMINDER,
-            badge = "复习提醒",
-            title = "「拉格朗日中值定理」你上节课点了没听懂",
-            body = "距离上课已过去 48 小时，建议趁现在花 5 分钟快速回顾原句与例题推导。",
-            timeHint = "间隔复习触发",
-            actions = listOf(
-                AgentCardAction("start_review", "带我回顾", isPrimary = true),
-                AgentCardAction("snooze", "今晚再提醒"),
-            ),
-        ),
         ChatEntry.AgentText(
             id = "welcome-1",
-            text = "你可以直接问我：「老师上节课怎么讲递归的？」「上节课高数留了什么作业？」，也可以点输入框右侧的「录音」把这节课交给我盯着。",
+            text = "你可以直接向我提问，或点击输入框右侧的「录音」记录本节课；开启主动服务后，课后会自动整理笔记、提取待办并生成复习题。",
             timeLabel = "现在",
         ),
     )
 
-    fun initialArchives(): List<ClassArchiveItem> = listOf(
+    fun initialArchives(): List<ClassArchiveItem> =
+        if (AgentSoulEngine.DEMO_MODE_ENABLED) demoArchives() else emptyList()
+
+    fun initialReviewQueue(): List<ReviewQueueItem> =
+        if (AgentSoulEngine.DEMO_MODE_ENABLED) demoReviewQueue() else emptyList()
+
+    fun initialLogs(): List<ActionLogItem> =
+        if (AgentSoulEngine.DEMO_MODE_ENABLED) demoLogs() else emptyList()
+
+    fun demoArchives(): List<ClassArchiveItem> = listOf(
         ClassArchiveItem(
             id = "a1",
             courseName = "数据结构",
@@ -543,7 +515,7 @@ object AgentSampleData {
         ),
     )
 
-    fun initialReviewQueue(): List<ReviewQueueItem> = listOf(
+    fun demoReviewQueue(): List<ReviewQueueItem> = listOf(
         ReviewQueueItem(
             id = "rq-1",
             courseId = "course-ds",
@@ -599,7 +571,7 @@ object AgentSampleData {
         ),
     )
 
-    fun initialLogs(): List<ActionLogItem> = listOf(
+    fun demoLogs(): List<ActionLogItem> = listOf(
         ActionLogItem(
             id = "l1",
             title = "自动排入遗忘曲线",

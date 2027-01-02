@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -34,7 +35,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import java.util.Locale
 
 object QuizSampleData {
@@ -122,13 +122,13 @@ fun InteractiveQuizCardView(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = entry.title,
-                    fontSize = 15.sp,
+                    fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = inkColor,
                 )
                 Text(
                     text = entry.subtitle,
-                    fontSize = 12.sp,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     color = subInkColor,
                 )
             }
@@ -141,7 +141,7 @@ fun InteractiveQuizCardView(
             ) {
                 Text(
                     text = if (entry.submitted) "已提交" else "$answeredCount/$totalCount 已作答",
-                    fontSize = 11.sp,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = accentColor,
                 )
@@ -159,8 +159,8 @@ fun InteractiveQuizCardView(
                     textColor = inkColor,
                     accentColor = accentColor,
                     darkTheme = darkTheme,
-                    fontSize = 14.sp,
-                    lineHeight = 20.sp,
+                    fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                 )
                 q.options.forEach { opt ->
                     val selected = picked == opt.key
@@ -197,10 +197,10 @@ fun InteractiveQuizCardView(
                         val optWeight = if (selected) FontWeight.Medium else FontWeight.Normal
                         Text(
                             text = formatMathText("${opt.key}. ${opt.label}", inkColor, optWeight, autoDetectMath = true),
-                            fontSize = 14.sp,
+                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                             color = inkColor,
                             fontWeight = optWeight,
-                            lineHeight = 20.sp,
+                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                         )
                     }
                 }
@@ -213,7 +213,7 @@ fun InteractiveQuizCardView(
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     text = entry.openPrompt,
-                    fontSize = 13.5.sp,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = inkColor,
                 )
@@ -228,7 +228,7 @@ fun InteractiveQuizCardView(
                     if (entry.openAnswer.isEmpty()) {
                         Text(
                             text = if (entry.submitted) "未填写思路说明" else "写下你的思路或判断依据（选填）……",
-                            fontSize = 13.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = subInkColor.copy(alpha = 0.72f),
                         )
                     }
@@ -236,7 +236,7 @@ fun InteractiveQuizCardView(
                         value = entry.openAnswer,
                         onValueChange = { if (!entry.submitted) onOpenAnswerChange(it) },
                         enabled = !entry.submitted,
-                        textStyle = TextStyle(color = inkColor, fontSize = 13.5.sp, lineHeight = 19.sp),
+                        textStyle = TextStyle(color = inkColor, fontSize = MaterialTheme.typography.bodySmall.fontSize, lineHeight = MaterialTheme.typography.bodySmall.lineHeight),
                         cursorBrush = SolidColor(accentColor),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -269,7 +269,7 @@ fun InteractiveQuizCardView(
                     allAnswered -> "提交答案"
                     else -> "请先完成全部题目（$answeredCount/$totalCount）"
                 },
-                fontSize = 14.sp,
+                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = if (submitEnabled) Color.White else subInkColor.copy(alpha = 0.72f),
             )
@@ -302,7 +302,7 @@ fun QuizGradingResultCardView(
     ) {
         Text(
             text = "${entry.title} · 批改结果",
-            fontSize = 15.sp,
+            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
             fontWeight = FontWeight.SemiBold,
             color = inkColor,
         )
@@ -314,7 +314,7 @@ fun QuizGradingResultCardView(
         ) {
             Text(
                 text = scoreText,
-                fontSize = 12.sp,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor,
             )
@@ -328,10 +328,10 @@ fun QuizGradingResultCardView(
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("题目", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f))
-                Text("你的答案", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                Text("正确答案", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                Text("结果", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
+                Text("题目", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f))
+                Text("你的答案", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                Text("正确答案", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                Text("结果", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = subInkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.End)
             }
             HorizontalDivider(thickness = 0.6.dp, color = border)
 
@@ -342,9 +342,9 @@ fun QuizGradingResultCardView(
                         .padding(vertical = 9.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("第 ${row.index} 题", fontSize = 13.sp, color = inkColor, modifier = Modifier.weight(1f))
-                    Text(row.userKey, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = inkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
-                    Text(row.correctKey, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Text("第 ${row.index} 题", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = inkColor, modifier = Modifier.weight(1f))
+                    Text(row.userKey, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium, color = inkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+                    Text(row.correctKey, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                         Box(
                             modifier = Modifier
@@ -357,7 +357,7 @@ fun QuizGradingResultCardView(
                         ) {
                             Text(
                                 text = if (row.isCorrect) "正确" else "错误",
-                                fontSize = 11.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (row.isCorrect) accentColor else inkColor,
                             )
@@ -370,7 +370,7 @@ fun QuizGradingResultCardView(
 
         if (entry.wrongExplanations.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("错题讲解", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("错题讲解", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                 entry.wrongExplanations.forEach { ex ->
                     Column(
                         modifier = Modifier
@@ -382,21 +382,21 @@ fun QuizGradingResultCardView(
                     ) {
                         Text(
                             text = formatMathText("第 ${ex.index} 题：${ex.prompt}", inkColor, FontWeight.Medium, autoDetectMath = true),
-                            fontSize = 13.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             fontWeight = FontWeight.Medium,
                             color = inkColor,
                         )
                         Text(
                             text = formatMathText("正确答案：${ex.correctKey}. ${ex.correctLabel}（你选了 ${ex.userKey}）", accentColor, FontWeight.SemiBold, autoDetectMath = true),
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = accentColor,
                         )
                         Text(
                             text = formatMathText(ex.detail, subInkColor, FontWeight.Normal, autoDetectMath = true),
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = subInkColor,
-                            lineHeight = 18.sp,
+                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                         )
                     }
                 }
@@ -412,7 +412,7 @@ fun QuizGradingResultCardView(
                 ) {
                     Text(
                         text = "让小研再讲讲错题",
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor,
                     )
@@ -421,7 +421,7 @@ fun QuizGradingResultCardView(
         } else {
             Text(
                 text = "全部答对！这个知识点已经稳了。",
-                fontSize = 13.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 fontWeight = FontWeight.Medium,
                 color = accentColor,
             )

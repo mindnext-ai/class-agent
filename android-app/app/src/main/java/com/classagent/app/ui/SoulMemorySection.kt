@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,7 +29,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.components.PrismalGlassButton
 import com.styropyr0.prismal.specular.PrismalSpecular
@@ -60,14 +60,14 @@ fun SoulAndMemoryCards(
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("与「${soul.agentName}」的默契", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("与「${soul.agentName}」的默契", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                 Spacer(Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .background(accentColor.copy(alpha = 0.16f), RoundedCornerShape(999.dp))
                         .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
-                    Text("${rapport.level} · ${rapport.score} 分", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                    Text("${rapport.level} · ${rapport.score} 分", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                 }
             }
             Box(
@@ -86,9 +86,9 @@ fun SoulAndMemoryCards(
                 )
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("已记住 ${rapport.totalMemories} 条", fontSize = 12.sp, color = subInkColor)
-                Text("已学习惯 ${rapport.habitCount} 条", fontSize = 12.sp, color = subInkColor)
-                Text("建议采纳率 ${rapport.acceptanceRatePercent}%", fontSize = 12.sp, color = subInkColor)
+                Text("已记住 ${rapport.totalMemories} 条", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
+                Text("已学习惯 ${rapport.habitCount} 条", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
+                Text("建议采纳率 ${rapport.acceptanceRatePercent}%", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
             }
         }
     }
@@ -100,7 +100,7 @@ fun SoulAndMemoryCards(
         cornerRadius = DesignRadii.card,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("培养它的灵魂", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+            Text("培养它的灵魂", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 InlineEditField(
@@ -147,14 +147,14 @@ fun SoulAndMemoryCards(
                     ) {
                         Text(
                             preset.label,
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) accentColor else inkColor,
                         )
                     }
                 }
             }
-            Text(soul.preset.description, fontSize = 12.sp, color = subInkColor)
+            Text(soul.preset.description, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
 
             InlineEditField(
                 label = "专属灵魂规则（可自由书写）",
@@ -175,7 +175,7 @@ fun SoulAndMemoryCards(
         cornerRadius = DesignRadii.card,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("长期记忆（可查看、置顶与忘记）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+            Text("长期记忆（可查看、置顶与忘记）", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip("全部", filterType == null, accentColor, subInkColor) { filterType = null }
@@ -195,7 +195,7 @@ fun SoulAndMemoryCards(
                 ) {
                     Text(
                         text = "暂无该分类记忆，可在下方添加一条让小研记住。",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = subInkColor,
                     )
                 }
@@ -210,8 +210,8 @@ fun SoulAndMemoryCards(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(item.content, fontSize = 13.sp, color = inkColor, fontWeight = FontWeight.Medium)
-                            Text("${item.type.label} · ${item.source}", fontSize = 12.sp, color = subInkColor)
+                            Text(item.content, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = inkColor, fontWeight = FontWeight.Medium)
+                            Text("${item.type.label} · ${item.source}", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
                         }
                         Box(
                             modifier = Modifier
@@ -258,13 +258,13 @@ fun SoulAndMemoryCards(
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     if (newMemoryText.isEmpty()) {
-                        Text("教它记住一件关于你的事……", fontSize = 13.sp, color = subInkColor)
+                        Text("教它记住一件关于你的事……", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInkColor)
                     }
                     BasicTextField(
                         value = newMemoryText,
                         onValueChange = { newMemoryText = it },
                         singleLine = true,
-                        textStyle = TextStyle(color = inkColor, fontSize = 13.sp),
+                        textStyle = TextStyle(color = inkColor, fontSize = MaterialTheme.typography.bodySmall.fontSize),
                         cursorBrush = SolidColor(accentColor),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -285,7 +285,7 @@ fun SoulAndMemoryCards(
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
                     Icon(TablerIcons.Plus, contentDescription = "添加记忆", tint = accentColor, modifier = Modifier.size(18.dp))
-                    Text("记住", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                    Text("记住", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                 }
             }
         }
@@ -304,7 +304,7 @@ private fun InlineEditField(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = subInkColor)
+        Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Medium, color = subInkColor)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -317,7 +317,7 @@ private fun InlineEditField(
                 onValueChange = onValueChange,
                 singleLine = singleLine,
                 maxLines = if (singleLine) 1 else Int.MAX_VALUE,
-                textStyle = TextStyle(color = inkColor, fontSize = 13.sp),
+                textStyle = TextStyle(color = inkColor, fontSize = MaterialTheme.typography.bodySmall.fontSize),
                 cursorBrush = SolidColor(accentColor),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -342,7 +342,7 @@ private fun FilterChip(
     ) {
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) accentColor else subInkColor,
         )

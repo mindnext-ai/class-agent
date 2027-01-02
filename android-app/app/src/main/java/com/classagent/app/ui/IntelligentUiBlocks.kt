@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Flip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -42,7 +43,6 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -80,7 +80,7 @@ fun IntelligentUiBlockView(
                     .clip(CircleShape)
                     .background(accentColor),
             )
-            Text("正在生成互动视图……", fontSize = 12.5.sp, color = subInk)
+            Text("正在生成互动视图……", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInk)
         }
         return
     }
@@ -92,7 +92,7 @@ fun IntelligentUiBlockView(
         // Fallback: keep calm and show raw JSON neatly instead of crashing
         Text(
             text = jsonText.trim(),
-            fontSize = 12.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             fontFamily = FontFamily.Monospace,
             color = subInk,
         )
@@ -111,7 +111,7 @@ fun IntelligentUiBlockView(
         "mindmap" -> MindmapBlock(obj, cardBg, border, textColor, subInk, accentColor, darkTheme, onNodeClick)
         else -> Text(
             text = obj.optString("title", jsonText.trim()),
-            fontSize = 13.sp,
+            fontSize = MaterialTheme.typography.bodySmall.fontSize,
             color = subInk,
         )
     }
@@ -179,7 +179,7 @@ private fun PillsBlock(
                 ) {
                     Text(
                         text = label,
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = when {
                             isPicked -> Color.White
@@ -209,14 +209,14 @@ private fun PillsBlock(
                 ) {
                     Text(
                         text = if (selected.size == 1) "确认选择：${selected.first()}" else "发送已选（${selected.size} 项）",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor,
                     )
                 }
                 Text(
                     text = "清空",
-                    fontSize = 11.5.sp,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     color = textColor.copy(alpha = 0.55f),
                     modifier = Modifier.clickable { selected.clear() },
                 )
@@ -254,12 +254,12 @@ private fun FlowDiagramBlock(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         if (root.isNotBlank()) {
             Text(
                 text = root,
-                fontSize = 13.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = textColor,
                 textAlign = TextAlign.Center,
@@ -287,7 +287,7 @@ private fun FlowDiagramBlock(
                             modifier = Modifier.size(14.dp),
                         )
                         if (bTitle.isNotBlank()) {
-                            Text(bTitle, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                            Text(bTitle, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
                         }
                         for (j in 0 until bItems.length()) {
                             val stepText = bItems.optString(j)
@@ -301,7 +301,7 @@ private fun FlowDiagramBlock(
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(stepText, fontSize = 12.sp, color = textColor, textAlign = TextAlign.Center)
+                                Text(stepText, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = textColor, textAlign = TextAlign.Center)
                             }
                         }
                     }
@@ -319,7 +319,7 @@ private fun FlowDiagramBlock(
                         Icon(TablerIcons.ArrowDown, contentDescription = null, tint = subInk, modifier = Modifier.size(14.dp))
                         if (arrowLabel.isNotBlank()) {
                             Spacer(Modifier.width(4.dp))
-                            Text(arrowLabel, fontSize = 11.sp, color = subInk)
+                            Text(arrowLabel, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk)
                         }
                     }
                 }
@@ -333,18 +333,18 @@ private fun FlowDiagramBlock(
                 ) {
                     val sTitle = s.optString("title")
                     if (sTitle.isNotBlank()) {
-                        Text(sTitle, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                        Text(sTitle, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
                     }
                     val sItems = s.optJSONArray("items") ?: JSONArray()
                     for (j in 0 until sItems.length()) {
-                        Text("• ${sItems.optString(j)}", fontSize = 12.sp, color = textColor.copy(alpha = 0.86f))
+                        Text("• ${sItems.optString(j)}", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = textColor.copy(alpha = 0.86f))
                     }
                 }
             }
         }
         if (footer.isNotBlank()) {
             HorizontalDivider(thickness = 0.5.dp, color = border)
-            Text(footer, fontSize = 12.sp, color = subInk, lineHeight = 17.sp)
+            Text(footer, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk, lineHeight = MaterialTheme.typography.labelSmall.lineHeight)
         }
     }
 }
@@ -372,7 +372,7 @@ private fun LayersBlock(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         for (i in 0 until items.length()) {
             val it = items.optJSONObject(i) ?: continue
@@ -387,7 +387,7 @@ private fun LayersBlock(
                     val itemTitle = it.optString("title")
                     Text(
                         text = listOf(label, itemTitle).filter { s -> s.isNotBlank() }.joinToString("："),
-                        fontSize = 13.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = if (isHighlighted) accentColor else textColor,
                         modifier = Modifier.weight(1f),
@@ -404,13 +404,13 @@ private fun LayersBlock(
                                 )
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                         ) {
-                            Text(badge, fontSize = 10.5.sp, fontWeight = FontWeight.Medium, color = if (isHighlighted) accentColor else subInk)
+                            Text(badge, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Medium, color = if (isHighlighted) accentColor else subInk)
                         }
                     }
                 }
                 val desc = it.optString("description")
                 if (desc.isNotBlank()) {
-                    Text(desc, fontSize = 12.5.sp, color = subInk, lineHeight = 18.sp)
+                    Text(desc, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInk, lineHeight = MaterialTheme.typography.bodySmall.lineHeight)
                 }
             }
         }
@@ -439,14 +439,14 @@ private fun TableBlock(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         if (headers.length() > 0) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 for (c in 0 until headers.length()) {
                     Text(
                         text = headers.optString(c),
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = subInk,
                         textAlign = if (c == 0) TextAlign.Start else if (c == headers.length() - 1) TextAlign.End else TextAlign.Center,
@@ -462,7 +462,7 @@ private fun TableBlock(
                 for (c in 0 until row.length()) {
                     Text(
                         text = row.optString(c),
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = textColor,
                         fontWeight = if (c == row.length() - 1) FontWeight.Medium else FontWeight.Normal,
                         textAlign = if (c == 0) TextAlign.Start else if (c == row.length() - 1) TextAlign.End else TextAlign.Center,
@@ -500,10 +500,10 @@ private fun FormulaBlock(
         DisplayMathBlockView(
             latex = expr,
             textColor = textColor,
-            fontSize = 16.sp,
+            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
         )
         if (caption.isNotBlank()) {
-            Text(caption, fontSize = 11.5.sp, color = subInk, textAlign = TextAlign.Center)
+            Text(caption, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk, textAlign = TextAlign.Center)
         }
     }
 }
@@ -539,8 +539,8 @@ private fun ChecklistBlock(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
-            Text("$doneCount/${labels.size}", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
+            Text("$doneCount/${labels.size}", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
         }
         LinearProgressIndicator(
             progress = { progress },
@@ -576,9 +576,9 @@ private fun ChecklistBlock(
                 }
                 Text(
                     text = label,
-                    fontSize = 13.sp,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     color = if (checked) subInk else textColor,
-                    lineHeight = 19.sp,
+                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -610,7 +610,7 @@ private fun ComparisonBlock(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(left, right).forEachIndexed { idx, side ->
@@ -626,10 +626,10 @@ private fun ComparisonBlock(
                             .padding(10.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
-                        Text(side.optString("title"), fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = if (idx == 0) accentColor else textColor)
+                        Text(side.optString("title"), fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = if (idx == 0) accentColor else textColor)
                         val pts = side.optJSONArray("items") ?: JSONArray()
                         for (j in 0 until pts.length()) {
-                            Text("• ${pts.optString(j)}", fontSize = 11.5.sp, color = textColor.copy(alpha = 0.88f), lineHeight = 16.sp)
+                            Text("• ${pts.optString(j)}", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = textColor.copy(alpha = 0.88f), lineHeight = MaterialTheme.typography.labelSmall.lineHeight)
                         }
                     }
                 }
@@ -672,8 +672,8 @@ private fun FlashcardBlock(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
-            Text("${index + 1}/${cards.size}", fontSize = 12.sp, color = subInk)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
+            Text("${index + 1}/${cards.size}", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk)
         }
         Box(
             modifier = Modifier
@@ -688,15 +688,15 @@ private fun FlashcardBlock(
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = if (isBack) cards[index].second else cards[index].first,
-                        fontSize = 14.sp,
+                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                         fontWeight = if (isBack) FontWeight.Normal else FontWeight.SemiBold,
                         color = textColor,
                         textAlign = TextAlign.Center,
-                        lineHeight = 20.sp,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Icon(TablerIcons.Refresh, contentDescription = null, tint = subInk, modifier = Modifier.size(13.dp))
-                        Text(if (isBack) "点击返回正面" else "点击翻看答案", fontSize = 11.sp, color = subInk)
+                        Text(if (isBack) "点击返回正面" else "点击翻看答案", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk)
                     }
                 }
             }
@@ -712,7 +712,7 @@ private fun FlashcardBlock(
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("上一张", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = textColor)
+                    Text("上一张", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Medium, color = textColor)
                 }
                 Box(
                     modifier = Modifier
@@ -723,7 +723,7 @@ private fun FlashcardBlock(
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("下一张", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                    Text("下一张", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                 }
             }
         }
@@ -756,7 +756,7 @@ private fun MindmapBlock(
             .padding(14.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+        Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         for (i in 0 until nodes.length()) {
             val node = nodes.optJSONObject(i) ?: continue
             val label = node.optString("label")
@@ -776,12 +776,12 @@ private fun MindmapBlock(
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (isOpen) "▾ $label" else "▸ $label",
-                        fontSize = 13.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor,
                         modifier = Modifier.weight(1f),
                     )
-                    Text("${children.length()} 项", fontSize = 11.sp, color = subInk)
+                    Text("${children.length()} 项", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk)
                 }
                 if (isOpen) {
                     for (j in 0 until children.length()) {
@@ -789,7 +789,7 @@ private fun MindmapBlock(
                         if (childText.isBlank()) continue
                         Text(
                             text = "• $childText",
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             color = textColor,
                             modifier = Modifier
                                 .fillMaxWidth()

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -23,7 +24,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.classagent.app.agent.perception.AgentEvent
 import com.classagent.app.agent.perception.AgentEventBus
 import com.classagent.app.agent.perception.AgentEventType
@@ -90,7 +90,7 @@ internal fun ChatTabView(
                 top = chatTopPad,
                 bottom = chatBottomPad,
             ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             items(feed, key = { it.id }) { entry ->
                 when (entry) {
@@ -134,8 +134,8 @@ internal fun ChatTabView(
                     is ChatEntry.ProactiveCard -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = entry.timeHint,
-                            fontSize = 11.sp,
-                            color = subInkColor.copy(alpha = 0.72f),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = subInkColor,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
                         )
                         ProactiveCardView(

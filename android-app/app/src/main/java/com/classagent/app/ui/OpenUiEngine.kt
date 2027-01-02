@@ -26,6 +26,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
@@ -341,7 +341,7 @@ fun OpenUiBlockView(
                     .clip(CircleShape)
                     .background(accentColor),
             )
-            Text("正在构建 OpenUI 互动视图……", fontSize = 12.5.sp, color = subInk)
+            Text("正在构建 OpenUI 互动视图……", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInk)
         }
         return
     }
@@ -349,7 +349,7 @@ fun OpenUiBlockView(
     if (rootExpr == null) {
         Text(
             text = source.trim(),
-            fontSize = 12.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             fontFamily = FontFamily.Monospace,
             color = subInk,
         )
@@ -386,10 +386,10 @@ private fun OpenUiNode(
     val subInk = if (darkTheme) Color(0xFF94A3B8) else Color(0xFF6B7280)
 
     when (resolved) {
-        is OpenUiExpr.Str -> Text(resolved.value, fontSize = 13.5.sp, color = textColor, lineHeight = 20.sp)
+        is OpenUiExpr.Str -> Text(resolved.value, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = textColor, lineHeight = MaterialTheme.typography.bodySmall.lineHeight)
         is OpenUiExpr.Num -> Text(
             if (resolved.value % 1.0 == 0.0) resolved.value.toInt().toString() else resolved.value.toString(),
-            fontSize = 13.5.sp,
+            fontSize = MaterialTheme.typography.bodySmall.fontSize,
             color = textColor,
         )
         is OpenUiExpr.Call -> {
@@ -433,7 +433,7 @@ private fun OpenUiNode(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         if (title.isNotBlank()) {
-                            Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                            Text(title, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
                         }
                         children.forEach { child ->
                             OpenUiNode(program, child, textColor, accentColor, darkTheme, onAction, depth + 1)
@@ -449,13 +449,13 @@ private fun OpenUiNode(
                     Text(
                         text = content,
                         fontSize = when {
-                            isTitle -> 15.sp
-                            isMuted -> 12.sp
-                            else -> 13.5.sp
+                            isTitle -> MaterialTheme.typography.titleMedium.fontSize
+                            isMuted -> MaterialTheme.typography.labelSmall.fontSize
+                            else -> MaterialTheme.typography.bodyLarge.fontSize
                         },
                         fontWeight = if (isTitle) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (isMuted) subInk else textColor,
-                        lineHeight = if (isMuted) 17.sp else 20.sp,
+                        lineHeight = if (isMuted) MaterialTheme.typography.labelSmall.lineHeight else MaterialTheme.typography.bodyLarge.lineHeight,
                     )
                 }
 
@@ -481,10 +481,10 @@ private fun OpenUiNode(
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
                             if (title.isNotBlank()) {
-                                Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                                Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
                             }
                             if (body.isNotBlank()) {
-                                Text(body, fontSize = 12.5.sp, color = subInk, lineHeight = 18.sp)
+                                Text(body, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInk, lineHeight = MaterialTheme.typography.bodySmall.lineHeight)
                             }
                         }
                     }
@@ -499,7 +499,7 @@ private fun OpenUiNode(
                             .background(if (highlight) accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f) else softBg)
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Text(label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = if (highlight) accentColor else textColor)
+                        Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = if (highlight) accentColor else textColor)
                     }
                 }
 
@@ -529,7 +529,7 @@ private fun OpenUiNode(
                     ) {
                         Text(
                             text = label,
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = if (primary) Color.White else textColor,
                         )
@@ -682,7 +682,7 @@ private fun OpenUiTabs(
                 ) {
                     Text(
                         text = label,
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) textColor else subInk,
                         maxLines = 1,
@@ -736,15 +736,15 @@ private fun OpenUiAccordion(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
-                    Text(if (isOpen) "收起" else "展开", fontSize = 11.5.sp, color = subInk)
+                    Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
+                    Text(if (isOpen) "收起" else "展开", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk)
                 }
                 AnimatedVisibility(visible = isOpen) {
                     Text(
                         text = body,
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = subInk,
-                        lineHeight = 18.sp,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                         modifier = Modifier.padding(top = 6.dp),
                     )
                 }
@@ -804,10 +804,10 @@ private fun OpenUiStatGrid(
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
-                        Text(label, fontSize = 11.5.sp, color = subInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(value, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = textColor)
+                        Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(value, fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = textColor)
                         if (delta.isNotBlank()) {
-                            Text(delta, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = accentColor)
+                            Text(delta, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Medium, color = accentColor)
                         }
                     }
                 }
@@ -857,12 +857,12 @@ private fun OpenUiProgressRing(
                     style = Stroke(width = stroke, cap = StrokeCap.Round),
                 )
             }
-            Text("${percent.roundToInt()}%", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = textColor)
+            Text("${percent.roundToInt()}%", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Bold, color = textColor)
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.weight(1f)) {
-            Text(label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(label, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
             if (subtitle.isNotBlank()) {
-                Text(subtitle, fontSize = 12.sp, color = subInk, lineHeight = 17.sp)
+                Text(subtitle, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk, lineHeight = MaterialTheme.typography.labelSmall.lineHeight)
             }
         }
     }
@@ -896,7 +896,7 @@ private fun OpenUiBarChart(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         Canvas(
             modifier = Modifier
@@ -922,13 +922,13 @@ private fun OpenUiBarChart(
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = "${if (v % 1f == 0f) v.toInt() else String.format("%.1f", v)}$unit",
-                        fontSize = 10.5.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = if (i == peakIdx) accentColor else textColor,
                     )
                     Text(
                         text = labels.getOrElse(i) { "" },
-                        fontSize = 10.5.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = subInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -967,8 +967,8 @@ private fun OpenUiLineChart(
     ) {
         if (title.isNotBlank()) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
-                Text("${values.last().roundToInt()}$unit", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor, modifier = Modifier.weight(1f))
+                Text("${values.last().roundToInt()}$unit", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
             }
         }
         Canvas(
@@ -1005,7 +1005,7 @@ private fun OpenUiLineChart(
         }
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             labels.forEach { label ->
-                Text(label, fontSize = 10.5.sp, color = subInk, maxLines = 1)
+                Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk, maxLines = 1)
             }
         }
     }
@@ -1043,7 +1043,7 @@ private fun OpenUiDonutChart(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1066,7 +1066,7 @@ private fun OpenUiDonutChart(
                         start += sweep
                     }
                 }
-                Text("${total.roundToInt()}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = textColor)
+                Text("${total.roundToInt()}", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = textColor)
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.weight(1f)) {
                 items.forEachIndexed { idx, (label, v) ->
@@ -1078,8 +1078,8 @@ private fun OpenUiDonutChart(
                                 .clip(CircleShape)
                                 .background(palette[idx % palette.size]),
                         )
-                        Text(label, fontSize = 12.sp, color = textColor, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text("$pct%", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = subInk)
+                        Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = textColor, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("$pct%", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = subInk)
                     }
                 }
             }
@@ -1112,7 +1112,7 @@ private fun OpenUiTimeline(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         entries.forEachIndexed { idx, (time, heading, detail) ->
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1136,12 +1136,12 @@ private fun OpenUiTimeline(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (time.isNotBlank()) {
-                            Text(time, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = if (idx == 0) accentColor else subInk)
+                            Text(time, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = if (idx == 0) accentColor else subInk)
                         }
-                        Text(heading, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+                        Text(heading, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
                     }
                     if (detail.isNotBlank()) {
-                        Text(detail, fontSize = 12.sp, color = subInk, lineHeight = 17.sp)
+                        Text(detail, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk, lineHeight = MaterialTheme.typography.labelSmall.lineHeight)
                     }
                 }
             }
@@ -1177,11 +1177,11 @@ private fun OpenUiSliderCalc(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = 12.5.sp, color = subInk, modifier = Modifier.weight(1f))
-            Text("${value.roundToInt()}$unit", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = accentColor)
+            Text(label, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInk, modifier = Modifier.weight(1f))
+            Text("${value.roundToInt()}$unit", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = accentColor)
         }
         Slider(
             value = value,
@@ -1194,7 +1194,7 @@ private fun OpenUiSliderCalc(
             ),
         )
         if (note.isNotBlank()) {
-            Text(note, fontSize = 11.5.sp, color = subInk, lineHeight = 16.sp)
+            Text(note, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInk, lineHeight = MaterialTheme.typography.labelSmall.lineHeight)
         }
     }
 }
@@ -1221,7 +1221,7 @@ private fun OpenUiSteps(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         items.forEachIndexed { idx, item ->
             Row(
@@ -1236,13 +1236,13 @@ private fun OpenUiSteps(
                         .background(if (idx == 0) accentColor else softBg),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("${idx + 1}", fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (idx == 0) Color.White else textColor)
+                    Text("${idx + 1}", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Bold, color = if (idx == 0) Color.White else textColor)
                 }
                 Text(
                     text = program.asStr(item),
-                    fontSize = 13.sp,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     color = textColor,
-                    lineHeight = 19.sp,
+                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -1270,14 +1270,14 @@ private fun OpenUiTable(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         if (headers.isNotEmpty()) {
             Row(modifier = Modifier.fillMaxWidth()) {
                 headers.forEachIndexed { c, h ->
                     Text(
                         text = h,
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = subInk,
                         textAlign = if (c == 0) TextAlign.Start else if (c == headers.lastIndex) TextAlign.End else TextAlign.Center,
@@ -1292,7 +1292,7 @@ private fun OpenUiTable(
                 row.forEachIndexed { c, cell ->
                     Text(
                         text = cell,
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = textColor,
                         textAlign = if (c == 0) TextAlign.Start else if (c == row.lastIndex) TextAlign.End else TextAlign.Center,
                         modifier = Modifier.weight(1f),
@@ -1328,7 +1328,7 @@ private fun OpenUiSegmentedCompare(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (title.isNotBlank()) {
-            Text(title, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = textColor)
+            Text(title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = textColor)
         }
         Row(
             modifier = Modifier
@@ -1348,16 +1348,16 @@ private fun OpenUiSegmentedCompare(
                         .padding(vertical = 6.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(label, fontSize = 12.sp, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) textColor else subInk)
+                    Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal, color = if (active) textColor else subInk)
                 }
             }
         }
         AnimatedContent(targetState = pick, label = "openui-seg") { idx ->
             Text(
                 text = if (idx == 0) leftBody else rightBody,
-                fontSize = 13.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 color = textColor,
-                lineHeight = 19.sp,
+                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
             )
         }
     }

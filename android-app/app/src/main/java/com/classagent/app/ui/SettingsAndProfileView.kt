@@ -92,6 +92,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.ViewModel
@@ -126,7 +127,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.asr.OfflineZhAsrEngine
@@ -204,8 +204,8 @@ internal fun ArchivesTab(
             .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("课堂档案", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = inkColor)
-        Text("按课程归档录音、时间轴标记与课表安排（点击卡片可查看详情或一键删除）", fontSize = 13.sp, color = subInkColor)
+        Text("课堂档案", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = inkColor)
+        Text("按课程归档录音、时间轴标记与课表安排（点击卡片可查看详情或一键删除）", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInkColor)
 
         // Calm dual-tone .ics timetable import card
         Box(
@@ -219,11 +219,11 @@ internal fun ArchivesTab(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text("课程表（.ics）", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text("课程表（.ics）", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                         Text(
                             if (courses.isEmpty()) "尚未导入，导入后首页将按真实课表推送简报"
                             else "已同步 ${courses.size} 节课 · 今日 ${todayCourses.size} 节",
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             color = subInkColor,
                         )
                     }
@@ -235,14 +235,14 @@ internal fun ArchivesTab(
                             .clickable { onImportIcs() }
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     ) {
-                        Text(if (courses.isEmpty()) "导入课表" else "重新导入", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                        Text(if (courses.isEmpty()) "导入课表" else "重新导入", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                     }
                 }
                 if (todayCourses.isNotEmpty()) {
                     todayCourses.take(3).forEach { c ->
                         Text(
                             text = "${c.startTime}  《${c.title}》${if (c.location.isNotBlank()) " · ${c.location}" else ""}",
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = inkColor.copy(alpha = 0.85f),
                         )
                     }
@@ -262,10 +262,10 @@ internal fun ArchivesTab(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text("错题本（${wrongQuestions.size}）", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("错题本（${wrongQuestions.size}）", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                 Text(
                     if (wrongQuestions.isEmpty()) "答错自动收录" else "点击重练薄弱题",
-                    fontSize = 12.sp,
+                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                     color = if (wrongQuestions.isEmpty()) subInkColor else accentColor,
                 )
             }
@@ -279,8 +279,8 @@ internal fun ArchivesTab(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text("本周学习周报", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                Text("一键生成成长卡片", fontSize = 12.sp, color = accentColor)
+                Text("本周学习周报", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("一键生成成长卡片", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = accentColor)
             }
         }
 
@@ -293,7 +293,7 @@ internal fun ArchivesTab(
                     .padding(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("暂无课堂记录，点击对话页底部「录音」开始记录", fontSize = 13.sp, color = subInkColor)
+                Text("暂无课堂记录，点击对话页底部「录音」开始记录", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInkColor)
             }
         } else {
             archives.forEach { item ->
@@ -308,7 +308,7 @@ internal fun ArchivesTab(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(item.courseName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                            Text(item.courseName, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                             Spacer(Modifier.weight(1f))
                             if (item.hasPendingTodo) {
                                 Box(
@@ -317,12 +317,12 @@ internal fun ArchivesTab(
                                         .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f))
                                         .padding(horizontal = 8.dp, vertical = 2.dp),
                                 ) {
-                                    Text("含待办", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                    Text("含待办", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                                 }
                             }
                         }
-                        Text(item.topic, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                        Text("${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记", fontSize = 12.sp, color = subInkColor)
+                        Text(item.topic, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text("${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
                     }
                 }
             }
@@ -373,7 +373,7 @@ internal fun ProfileTab(
             .padding(start = 16.dp, end = 16.dp, top = topPadding, bottom = bottomPadding),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text("我的", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = inkColor)
+        Text("我的", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = inkColor)
 
         var editingUrl by remember { mutableStateOf(false) }
         var draftUrl by remember(backendBaseUrl) { mutableStateOf(backendBaseUrl) }
@@ -400,12 +400,12 @@ internal fun ProfileTab(
                     )
                     Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(backendHealth.modelSummary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                        Text("点击重连 · $backendBaseUrl", fontSize = 12.sp, color = subInkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(backendHealth.modelSummary, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text("点击重连 · $backendBaseUrl", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Text(
                         text = if (editingUrl) "收起" else "地址",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = accentColor,
                         modifier = Modifier.clickable { editingUrl = !editingUrl },
@@ -429,7 +429,7 @@ internal fun ProfileTab(
                                 value = draftUrl,
                                 onValueChange = { draftUrl = it },
                                 singleLine = true,
-                                textStyle = TextStyle(color = inkColor, fontSize = 12.sp),
+                                textStyle = TextStyle(color = inkColor, fontSize = MaterialTheme.typography.labelSmall.fontSize),
                                 cursorBrush = SolidColor(accentColor),
                                 modifier = Modifier.fillMaxWidth(),
                             )
@@ -444,7 +444,7 @@ internal fun ProfileTab(
                                 }
                                 .padding(horizontal = 12.dp, vertical = 7.dp),
                         ) {
-                            Text("保存", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                            Text("保存", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                         }
                     }
                 }
@@ -472,7 +472,7 @@ internal fun ProfileTab(
             cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("主动服务授权", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("主动服务授权", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                 SettingToggleRow("课前课后、作业与复习提醒", enableClassReminder, onToggleClassReminder, backdrop, subInkColor)
                 SettingToggleRow("每日学习日结（约 21:00）", enableDailyBrief, onToggleDailyBrief, backdrop, subInkColor)
                 SettingToggleRow("下课自动提取待办确认", enableHomeworkPrompt, onToggleHomeworkPrompt, backdrop, subInkColor)
@@ -485,7 +485,7 @@ internal fun ProfileTab(
             cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("外观与渲染（PrismalAGSL ${PrismalGlass.pipeline}）", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("外观与渲染（PrismalAGSL ${PrismalGlass.pipeline}）", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                 SettingToggleRow("深色外观", darkTheme, onToggleDark, backdrop, subInkColor)
                 SettingToggleRow("RGB 棱镜色散", chromaticEnabled, onToggleChromatic, backdrop, subInkColor)
             }
@@ -497,19 +497,19 @@ internal fun ProfileTab(
             cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Agent 主动动作日志", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("Agent 主动动作日志", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                 if (actionLogs.isEmpty()) {
                     Text(
                         text = "暂无主动执行记录，触发日程或待办后会记录在这里，支持一键撤销。",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = subInkColor,
                     )
                 } else {
                     actionLogs.take(6).forEach { log ->
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(log.title, fontSize = 13.sp, fontWeight = FontWeight.Medium, color = inkColor)
-                                Text(if (log.undone) "已撤销" else log.detail, fontSize = 12.sp, color = subInkColor)
+                                Text(log.title, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium, color = inkColor)
+                                Text(if (log.undone) "已撤销" else log.detail, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
                             }
                             if (!log.undone) {
                                 Box(
@@ -522,7 +522,7 @@ internal fun ProfileTab(
                                 ) {
                                     Text(
                                         "撤销",
-                                        fontSize = 12.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = accentColor,
                                     )
@@ -551,7 +551,7 @@ internal fun SettingToggleRow(
     textColor: Color,
 ) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(label, fontSize = 14.sp, color = textColor, modifier = Modifier.weight(1f))
+        Text(label, fontSize = MaterialTheme.typography.bodyLarge.fontSize, color = textColor, modifier = Modifier.weight(1f))
         PrismalGlassToggle(selected = { checked }, onSelect = onCheckedChange, backdrop = backdrop)
     }
 }

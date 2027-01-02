@@ -13,6 +13,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -20,8 +21,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * Unified Semantic Design Tokens aligned with design-agent.md (§2.4, §2.7, §4.2, §5.1).
@@ -101,6 +105,55 @@ object DesignTouchTargets {
     val minTouch: Dp = 44.dp
     val recommendedTouch: Dp = 48.dp
 }
+
+private val TitleStyle = TextStyle(
+    fontSize = 17.sp,
+    fontWeight = FontWeight.Bold,
+    lineHeight = 24.sp,
+)
+
+private val BodyStyle = TextStyle(
+    fontSize = 16.sp,
+    fontWeight = FontWeight.Normal,
+    lineHeight = 24.sp,
+)
+
+private val SecondaryStyle = TextStyle(
+    fontSize = 13.sp,
+    fontWeight = FontWeight.Normal,
+    lineHeight = 19.sp,
+)
+
+private val TagStyle = TextStyle(
+    fontSize = 12.sp,
+    fontWeight = FontWeight.Normal,
+    lineHeight = 17.sp,
+)
+
+/**
+ * Strict 4-tier global typography scale:
+ * - Title: 17sp Bold
+ * - Body: 16sp Regular, 1.5x line height (24sp)
+ * - Secondary: 13sp
+ * - Citation / Tag: 12sp
+ */
+val ClassAgentTypography = Typography(
+    displayLarge = TitleStyle,
+    displayMedium = TitleStyle,
+    displaySmall = TitleStyle,
+    headlineLarge = TitleStyle,
+    headlineMedium = TitleStyle,
+    headlineSmall = TitleStyle,
+    titleLarge = TitleStyle,
+    titleMedium = TitleStyle,
+    titleSmall = TitleStyle,
+    bodyLarge = BodyStyle,
+    bodyMedium = BodyStyle,
+    bodySmall = SecondaryStyle,
+    labelLarge = SecondaryStyle,
+    labelMedium = SecondaryStyle,
+    labelSmall = TagStyle,
+)
 
 /**
  * Standard content-layer card using solid semantic tokens instead of persistent Liquid Glass.

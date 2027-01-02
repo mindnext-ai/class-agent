@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -30,7 +31,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
@@ -104,7 +104,7 @@ fun PrismalGlassModalDialog(
                 ) {
                     Text(
                         text = title,
-                        fontSize = 18.sp,
+                        fontSize = MaterialTheme.typography.titleMedium.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = inkColor,
                     )
@@ -147,7 +147,7 @@ fun GlassDialogButton(
     ) {
         Text(
             text = label,
-            fontSize = 13.5.sp,
+            fontSize = MaterialTheme.typography.bodySmall.fontSize,
             fontWeight = FontWeight.SemiBold,
             color = if (isPrimary) Color.White else inkColor,
         )

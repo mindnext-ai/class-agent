@@ -10,6 +10,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -42,8 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -54,7 +58,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.classagent.app.R
 import com.classagent.app.domain.model.AgentSoulConfig
@@ -110,10 +113,10 @@ internal fun BoxScope.ClassAgentTopHeader(
 ) {
     EdgeProgressiveBlur(
         backdrop = contentBackdrop,
-        height = statusTop + if (selectedTab == 0 && isRecording) 160.dp else if (selectedTab == 0) 120.dp else 22.dp,
+        height = statusTop + if (selectedTab == 0 && isRecording) 164.dp else if (selectedTab == 0) 128.dp else 22.dp,
         edgeColor = bgColor,
         isTop = true,
-        blurRadiusDp = 20.dp,
+        blurRadiusDp = 24.dp,
         modifier = Modifier.align(Alignment.TopCenter),
     )
 
@@ -136,18 +139,34 @@ internal fun BoxScope.ClassAgentTopHeader(
                         .align(Alignment.CenterStart)
                         .size(44.dp),
                     shape = { PrismalRoundedRectangle(22.dp) },
-                    blurRadius = 10.dp,
+                    blurRadius = 12.dp,
                     tint = if (darkTheme) Color(0xFF363739) else Color.White,
                     tintAlpha = if (darkTheme) 0.72f else 0.70f,
                     chromaticAberration = if (chromaticEnabled) 0.25f else 0f,
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = TablerIcons.Search,
-                            contentDescription = "搜索",
-                            tint = inkColor,
-                            modifier = Modifier.size(22.dp),
-                        )
+                        // Two stacked horizontal bars with rounded ends (preserves search action)
+                        Canvas(modifier = Modifier.size(18.dp)) {
+                            val strokeWidth = 2.2.dp.toPx()
+                            val startX = 1.dp.toPx()
+                            val endX = size.width - 1.dp.toPx()
+                            val topY = size.height * 0.34f
+                            val bottomY = size.height * 0.66f
+                            drawLine(
+                                color = inkColor,
+                                start = Offset(startX, topY),
+                                end = Offset(endX, topY),
+                                strokeWidth = strokeWidth,
+                                cap = StrokeCap.Round,
+                            )
+                            drawLine(
+                                color = inkColor,
+                                start = Offset(startX, bottomY),
+                                end = Offset(endX, bottomY),
+                                strokeWidth = strokeWidth,
+                                cap = StrokeCap.Round,
+                            )
+                        }
                     }
                 }
 
@@ -191,8 +210,7 @@ internal fun BoxScope.ClassAgentTopHeader(
                             ) {
                                 Text(
                                     text = pillText,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = if (effectiveAvatarState == AgentAvatarState.IDLE) inkColor else accentColor,
                                     maxLines = 1,
                                 )
@@ -478,8 +496,7 @@ internal fun BoxScope.ClassAgentBottomChrome(
                         Icon(TablerIcons.Book, contentDescription = null, tint = accentColor, modifier = Modifier.size(13.dp))
                         Text(
                             "聚焦：《${focusedCourseObj.name}》",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelSmall,
                             color = inkColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -529,7 +546,7 @@ internal fun BoxScope.ClassAgentBottomChrome(
                             modifier = Modifier.size(18.dp),
                         )
                     }
-                    Text(att.label, fontSize = 12.sp, color = inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    Text(att.label, style = MaterialTheme.typography.labelSmall, color = inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -609,8 +626,9 @@ internal fun BoxScope.ClassAgentBottomChrome(
                                 )
                                 Text(
                                     text = label,
-                                    fontSize = 11.sp,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    ),
                                     color = itemColor,
                                     maxLines = 1,
                                 )

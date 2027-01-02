@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,7 +38,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.classagent.app.agent.trust.AutonomyLevel
 import com.classagent.app.ui.ContentSurfaceCard
 import com.classagent.app.ui.DesignColorTokens
@@ -108,16 +108,16 @@ fun AgentOnboardingOverlay(
 
             when (step) {
                 0 -> {
-                    Text("第 1/3 步 · 添加你的课表", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text("第 1/3 步 · 添加你的课表", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                     Text(
                         "有课表后，小研才能在课前 30 分钟提醒预习、课后自动整理笔记与待办。",
-                        fontSize = 13.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = tokens.textSecondary,
-                        lineHeight = 20.sp,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                     )
                     ContentSurfaceCard(tokens = tokens, cornerRadius = 18.dp) {
                         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text("快速新建第一门课", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                            Text("快速新建第一门课", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -126,12 +126,12 @@ fun AgentOnboardingOverlay(
                                     .border(0.6.dp, tokens.border, RoundedCornerShape(12.dp))
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                             ) {
-                                if (courseName.isEmpty()) Text("课程名称，例如：数据结构", fontSize = 13.sp, color = tokens.textTertiary)
+                                if (courseName.isEmpty()) Text("课程名称，例如：数据结构", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textTertiary)
                                 BasicTextField(
                                     value = courseName,
                                     onValueChange = { courseName = it },
                                     singleLine = true,
-                                    textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.sp),
+                                    textStyle = TextStyle(color = tokens.textPrimary, fontSize = MaterialTheme.typography.bodySmall.fontSize),
                                     cursorBrush = SolidColor(tokens.accent),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -148,7 +148,7 @@ fun AgentOnboardingOverlay(
                                     value = courseTime,
                                     onValueChange = { courseTime = it },
                                     singleLine = true,
-                                    textStyle = TextStyle(color = tokens.textPrimary, fontSize = 13.sp),
+                                    textStyle = TextStyle(color = tokens.textPrimary, fontSize = MaterialTheme.typography.bodySmall.fontSize),
                                     cursorBrush = SolidColor(tokens.accent),
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -169,7 +169,7 @@ fun AgentOnboardingOverlay(
                                     ) {
                                         Text(
                                             text = label,
-                                            fontSize = 12.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (selected) tokens.onAccent else tokens.textSecondary,
                                         )
@@ -186,7 +186,7 @@ fun AgentOnboardingOverlay(
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("导入 .ics", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                                    Text("导入 .ics", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                                 }
                                 Box(
                                     modifier = Modifier
@@ -206,19 +206,19 @@ fun AgentOnboardingOverlay(
                                         .padding(vertical = 10.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(if (courseName.isNotBlank()) "添加并下一步" else "跳过先看", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                                    Text(if (courseName.isNotBlank()) "添加并下一步" else "跳过先看", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
                                 }
                             }
                         }
                     }
                 }
                 1 -> {
-                    Text("第 2/3 步 · 开启克制的提醒", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text("第 2/3 步 · 开启克制的提醒", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                     Text(
                         "每日主动推送严格不超过 3 条，且上课时段与深夜 23:00–07:00 自动静音。拒绝授权也不会反复弹窗，所有提醒仍可在「动态」页查看。",
-                        fontSize = 13.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = tokens.textSecondary,
-                        lineHeight = 20.sp,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         Box(
@@ -231,7 +231,7 @@ fun AgentOnboardingOverlay(
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("暂不开启", fontSize = 13.5.sp, color = tokens.textSecondary, fontWeight = FontWeight.Medium)
+                            Text("暂不开启", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary, fontWeight = FontWeight.Medium)
                         }
                         Box(
                             modifier = Modifier
@@ -245,17 +245,17 @@ fun AgentOnboardingOverlay(
                                 .padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("允许通知并继续", fontSize = 13.5.sp, color = tokens.onAccent, fontWeight = FontWeight.SemiBold)
+                            Text("允许通知并继续", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.onAccent, fontWeight = FontWeight.SemiBold)
                         }
                     }
                 }
                 else -> {
-                    Text("第 3/3 步 · 选择主动程度", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text("第 3/3 步 · 选择主动程度", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                     Text(
                         "随时可以在「动态」页顶部一键暂停或切换档位。无论哪一档，删除数据永远禁止自主执行。",
-                        fontSize = 13.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = tokens.textSecondary,
-                        lineHeight = 20.sp,
+                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         AutonomyLevel.entries.forEach { level ->
@@ -278,8 +278,8 @@ fun AgentOnboardingOverlay(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(level.shortLabel, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = if (active) tokens.accent else tokens.textPrimary)
-                                        Text(level.label, fontSize = 12.sp, color = tokens.textSecondary)
+                                        Text(level.shortLabel, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = if (active) tokens.accent else tokens.textPrimary)
+                                        Text(level.label, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textSecondary)
                                     }
                                     if (active) {
                                         Icon(TablerIcons.Check, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(18.dp))
@@ -298,7 +298,7 @@ fun AgentOnboardingOverlay(
                             .padding(vertical = 13.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("进入 Class Agent", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                        Text("进入 Class Agent", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
                     }
                 }
             }
@@ -325,27 +325,27 @@ fun AgentPrivacyAndUsageSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("隐私说明与云端用量", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                Text("隐私说明与云端用量", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(DesignRadii.tag))
                         .background(tokens.accent.copy(alpha = 0.14f))
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                 ) {
-                    Text("本月云端调用 $monthlyCloudCalls 次", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = tokens.accent)
+                    Text("本月云端调用 $monthlyCloudCalls 次", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.accent)
                 }
             }
             Text(
                 "仅存端侧（默认不出端）：学习状态快照、SQLite 事件总线、掌握度记录、审计与撤销日志、原始课堂录音。",
-                fontSize = 12.sp,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 color = tokens.textSecondary,
-                lineHeight = 17.sp,
+                lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
             )
             Text(
                 "按需上云（脱敏摘要）：仅在你主动提问或开启云端决策/转写时发送必要问题片段与课程摘要，不含无关历史与身份信息。",
-                fontSize = 12.sp,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 color = tokens.textSecondary,
-                lineHeight = 17.sp,
+                lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
             )
             if (confirmDeleteAll) {
                 Column(
@@ -359,9 +359,9 @@ fun AgentPrivacyAndUsageSection(
                 ) {
                     Text(
                         "确认清空全部本地课程、录音文件、感知事件、记忆与日志？此操作不可撤销。",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = tokens.danger,
-                        lineHeight = 17.sp,
+                        lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Box(
@@ -373,7 +373,7 @@ fun AgentPrivacyAndUsageSection(
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("取消", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
+                            Text("取消", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
                         }
                         Box(
                             modifier = Modifier
@@ -387,7 +387,7 @@ fun AgentPrivacyAndUsageSection(
                                 .padding(vertical = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("确认删除", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                            Text("确认删除", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
                         }
                     }
                 }
@@ -402,7 +402,7 @@ fun AgentPrivacyAndUsageSection(
                             .padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("导出数据摘要", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        Text("导出数据摘要", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                     }
                     Box(
                         modifier = Modifier
@@ -413,7 +413,7 @@ fun AgentPrivacyAndUsageSection(
                             .padding(vertical = 9.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("删除全部数据", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.danger)
+                        Text("删除全部数据", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.danger)
                     }
                 }
             }

@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,7 +65,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
@@ -151,10 +151,10 @@ fun CoursesTabView(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("课程", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text("课程", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                     Text(
                         "${courseHubs.size} 门在修 · $totalPendingTodos 项待办 · $totalWeakPoints 个待巩固知识点",
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = tokens.textSecondary,
                     )
                 }
@@ -181,7 +181,7 @@ fun CoursesTabView(
                         )
                         Text(
                             if (showAddForm) "收起" else "新建课程",
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = if (showAddForm) tokens.textPrimary else tokens.onAccent,
                         )
@@ -198,7 +198,7 @@ fun CoursesTabView(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("添加新课程", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        Text("添加新课程", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                         StyledInlineInput(newName, { newName = it }, "课程名称（如：概率论与数理统计）", tokens)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
@@ -226,7 +226,7 @@ fun CoursesTabView(
                                 ) {
                                     Text(
                                         label,
-                                        fontSize = 12.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         color = if (active) tokens.onAccent else tokens.textSecondary,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                     )
@@ -250,7 +250,7 @@ fun CoursesTabView(
                         ) {
                             Text(
                                 "创建并加入课程列表",
-                                fontSize = 13.sp,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (newName.isNotBlank()) tokens.onAccent else tokens.textTertiary,
                             )
@@ -273,8 +273,8 @@ fun CoursesTabView(
                     ) {
                         Icon(TablerIcons.Book, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(18.dp))
                         Column {
-                            Text("错题本重练", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
-                            Text("待重练 ${wrongQuestions.size} 道", fontSize = 11.5.sp, color = tokens.textSecondary)
+                            Text("错题本重练", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                            Text("待重练 ${wrongQuestions.size} 道", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textSecondary)
                         }
                     }
                 }
@@ -290,8 +290,8 @@ fun CoursesTabView(
                     ) {
                         Icon(TablerIcons.ChartLine, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(18.dp))
                         Column {
-                            Text("学习周报", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
-                            Text("一键生成复盘", fontSize = 11.5.sp, color = tokens.textSecondary)
+                            Text("学习周报", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                            Text("一键生成复盘", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textSecondary)
                         }
                     }
                 }
@@ -300,7 +300,7 @@ fun CoursesTabView(
             // Course Hub Cards
             Text(
                 "在修课程（点进查看待办 / 知识点 / 进度 / 思维导图）",
-                fontSize = 13.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = tokens.textSecondary,
                 modifier = Modifier.padding(top = 4.dp),
@@ -314,12 +314,12 @@ fun CoursesTabView(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(TablerIcons.Book, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(30.dp))
-                        Text("还没有在修课程", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                        Text("还没有在修课程", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                         Text(
                             "点击右上角「+ 新建课程」或在课程表页导入 .ics 课表，小研即可开始课前预习提醒与课后自动整理。",
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = tokens.textSecondary,
-                            lineHeight = 18.sp,
+                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                         )
                     }
                 }
@@ -348,14 +348,14 @@ fun CoursesTabView(
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     course.name,
-                                    fontSize = 16.5.sp,
+                                    fontSize = MaterialTheme.typography.titleMedium.fontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.textPrimary,
                                 )
                                 Text(
                                     if (course.scheduleEnabled) "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange}"
                                     else "${course.teacher} · 原课次已撤销",
-                                    fontSize = 12.sp,
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                     color = tokens.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -375,7 +375,7 @@ fun CoursesTabView(
                             ) {
                                 Text(
                                     "学到：${course.currentChapterTitle}",
-                                    fontSize = 12.5.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     color = tokens.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -384,7 +384,7 @@ fun CoursesTabView(
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "${course.progressPercent}%",
-                                    fontSize = 12.5.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.accent,
                                 )
@@ -414,7 +414,7 @@ fun CoursesTabView(
             // Recent Classroom Recording Archives (preserved from former ArchivesTab)
             Text(
                 "最近课堂录音档案",
-                fontSize = 13.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = tokens.textSecondary,
                 modifier = Modifier.padding(top = 6.dp),
@@ -427,7 +427,7 @@ fun CoursesTabView(
                             .padding(vertical = 22.dp, horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("暂无录音档案，回到「对话」页点「录音」开始记录。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                        Text("暂无录音档案，回到「对话」页点「录音」开始记录。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
                     }
                 }
             } else {
@@ -445,11 +445,11 @@ fun CoursesTabView(
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(item.courseName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.accent)
-                                Text(item.topic, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                                Text(item.courseName, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.accent)
+                                Text(item.topic, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                                 Text(
                                     "${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个时间轴标记",
-                                    fontSize = 12.sp,
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                     color = tokens.textSecondary,
                                 )
                             }
@@ -527,7 +527,7 @@ private fun CourseDetailView(
                         modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("← 返回课程", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        Text("← 返回课程", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                     }
                 }
 
@@ -547,7 +547,7 @@ private fun CourseDetailView(
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Icon(TablerIcons.Sparkles, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(15.dp))
-                        Text("问小研", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                        Text("问小研", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
                     }
                 }
             }
@@ -566,16 +566,16 @@ private fun CourseDetailView(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(course.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                            Text(course.name, fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                             Text(
                                 "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${course.credit}",
-                                fontSize = 12.5.sp,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                 color = tokens.textSecondary,
                             )
                             Text(
                                 if (course.scheduleEnabled) "${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange} · ${course.semester}"
                                 else "原课次已撤销 · ${course.semester}",
-                                fontSize = 12.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 color = tokens.textTertiary,
                             )
                         }
@@ -594,13 +594,13 @@ private fun CourseDetailView(
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text(
                                 "学到：${course.currentChapterTitle}",
-                                fontSize = 12.5.sp,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                 fontWeight = FontWeight.Medium,
                                 color = tokens.textPrimary,
                             )
                             Text(
                                 "${course.progressPercent}%（${course.chapters.count { it.completed }}/${course.chapters.size} 章）",
-                                fontSize = 12.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.accent,
                             )
@@ -653,7 +653,7 @@ private fun CourseDetailView(
                                 2 -> "$label (${course.knowledgePoints.size})"
                                 else -> label
                             },
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) tokens.onAccent else tokens.textPrimary,
                             maxLines = 1,
@@ -672,7 +672,7 @@ private fun CourseDetailView(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("章节进度（勾选即可自动更新「学到哪里」）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                            Text("章节进度（勾选即可自动更新「学到哪里」）", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
                             course.chapters.forEach { ch ->
                                 val isCurrent = !ch.completed && ch.id == course.chapters.firstOrNull { !it.completed }?.id
                                 Row(
@@ -709,14 +709,14 @@ private fun CourseDetailView(
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             ch.title,
-                                            fontSize = 14.sp,
+                                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                             fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
                                             color = if (ch.completed) tokens.textTertiary else tokens.textPrimary,
                                             textDecoration = if (ch.completed) TextDecoration.LineThrough else TextDecoration.None,
                                         )
                                         Text(
                                             if (isCurrent) "当前正在学习 · 约 ${ch.keyPointsCount} 个核心知识点" else "约 ${ch.keyPointsCount} 个知识点",
-                                            fontSize = 11.5.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             color = if (isCurrent) tokens.accent else tokens.textTertiary,
                                         )
                                     }
@@ -754,7 +754,7 @@ private fun CourseDetailView(
                             )
                             Text(
                                 "追踪中（${pendingTodos.size}）",
-                                fontSize = 14.sp,
+                                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.success,
                             )
@@ -783,7 +783,7 @@ private fun CourseDetailView(
                                     .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text("新增课程待办", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                                Text("新增课程待办", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
                                 StyledInlineInput(todoDraft, { todoDraft = it }, "例如：整理第三章习题证明过程", tokens)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Box(Modifier.weight(1f)) {
@@ -811,7 +811,7 @@ private fun CourseDetailView(
                                     ) {
                                         Text(
                                             "添加",
-                                            fontSize = 13.sp,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (todoDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
                                         )
@@ -828,7 +828,7 @@ private fun CourseDetailView(
                                 .padding(vertical = 22.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("当前没有待办，点右上角「+」添加。", fontSize = 13.sp, color = tokens.textSecondary)
+                            Text("当前没有待办，点右上角「+」添加。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
                         }
                     } else {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -857,15 +857,15 @@ private fun CourseDetailView(
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Text(
                                             todo.title,
-                                            fontSize = 15.sp,
+                                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = tokens.textPrimary,
                                         )
                                         Text(
                                             "${todo.dueLabel} · ${todo.sourceHint}",
-                                            fontSize = 13.sp,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                             color = tokens.textSecondary,
-                                            lineHeight = 18.sp,
+                                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                                         )
                                     }
                                     Box(
@@ -915,7 +915,7 @@ private fun CourseDetailView(
                             )
                             Text(
                                 "已完成（${completedTodos.size}）",
-                                fontSize = 14.sp,
+                                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.accent,
                             )
@@ -948,14 +948,14 @@ private fun CourseDetailView(
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                         Text(
                                             todo.title,
-                                            fontSize = 14.5.sp,
+                                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                             fontWeight = FontWeight.Medium,
                                             color = tokens.textTertiary,
                                             textDecoration = TextDecoration.LineThrough,
                                         )
                                         Text(
                                             "${todo.dueLabel} · ${todo.sourceHint}",
-                                            fontSize = 12.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             color = tokens.textTertiary,
                                         )
                                     }
@@ -1023,7 +1023,7 @@ private fun CourseDetailView(
                                 ) {
                                     Text(
                                         kp.title,
-                                        fontSize = 15.sp,
+                                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.textPrimary,
                                         modifier = Modifier.weight(1f),
@@ -1037,7 +1037,7 @@ private fun CourseDetailView(
                                     }
                                 }
                                 if (kp.summary.isNotBlank()) {
-                                    Text(kp.summary, fontSize = 13.sp, color = tokens.textSecondary, lineHeight = 19.sp)
+                                    Text(kp.summary, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary, lineHeight = MaterialTheme.typography.bodySmall.lineHeight)
                                 }
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -1050,12 +1050,12 @@ private fun CourseDetailView(
                                             2 -> "重点 · 点击右上标签切换掌握度"
                                             else -> "了解 · 点击右上标签切换掌握度"
                                         },
-                                        fontSize = 11.5.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         color = tokens.textTertiary,
                                     )
                                     Text(
                                         "AI 拆解 →",
-                                        fontSize = 12.5.sp,
+                                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.accent,
                                         modifier = Modifier
@@ -1078,7 +1078,7 @@ private fun CourseDetailView(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("添加知识点", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                            Text("添加知识点", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
                             StyledInlineInput(kpTitleDraft, { kpTitleDraft = it }, "知识点名称（如：B+ 树范围查询）", tokens)
                             StyledInlineInput(kpSummaryDraft, { kpSummaryDraft = it }, "一句话总结或公式（选填）", tokens)
                             Box(
@@ -1103,7 +1103,7 @@ private fun CourseDetailView(
                             ) {
                                 Text(
                                     "保存知识点",
-                                    fontSize = 13.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     fontWeight = FontWeight.SemiBold,
                                     color = if (kpTitleDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
                                 )
@@ -1135,10 +1135,10 @@ private fun CourseDetailView(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text("课程思维导图", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                                    Text("课程思维导图", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                                     Text(
                                         if (canvasMode) "双指缩放 / 拖拽画布 · 点节点提问" else "点分支展开/收起 · 点节点提问",
-                                        fontSize = 11.5.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         color = tokens.textSecondary,
                                         maxLines = 1,
                                     )
@@ -1146,7 +1146,7 @@ private fun CourseDetailView(
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(
                                         "导出",
-                                        fontSize = 12.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.textPrimary,
                                         modifier = Modifier
@@ -1166,7 +1166,7 @@ private fun CourseDetailView(
                                     )
                                     Text(
                                         "对话生成",
-                                        fontSize = 12.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.accent,
                                         modifier = Modifier
@@ -1280,7 +1280,7 @@ private fun CourseDetailView(
                             ) {
                                 Text(
                                     label,
-                                    fontSize = 13.5.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (active) tokens.textPrimary else tokens.textSecondary,
                                 )
@@ -1296,7 +1296,7 @@ private fun CourseDetailView(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("全部笔记", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                            Text("全部笔记", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(DesignRadii.pill))
@@ -1305,7 +1305,7 @@ private fun CourseDetailView(
                             ) {
                                 Text(
                                     if (showAddNote) "收起" else "+ 新增笔记",
-                                    fontSize = 12.5.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     fontWeight = FontWeight.SemiBold,
                                     color = tokens.accent,
                                 )
@@ -1344,7 +1344,7 @@ private fun CourseDetailView(
                                     ) {
                                         Text(
                                             "保存笔记",
-                                            fontSize = 13.sp,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (noteTitleDraft.isNotBlank()) tokens.onAccent else tokens.textTertiary,
                                         )
@@ -1355,7 +1355,7 @@ private fun CourseDetailView(
 
                         if (course.notes.isEmpty()) {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                Text("暂无课堂笔记，点右上角「+ 新增笔记」开始沉淀。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                                Text("暂无课堂笔记，点右上角「+ 新增笔记」开始沉淀。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
                             }
                         } else {
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1377,7 +1377,7 @@ private fun CourseDetailView(
                                         ) {
                                             Text(
                                                 "MD",
-                                                fontSize = 10.sp,
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 fontWeight = FontWeight.Bold,
                                                 color = tokens.textSecondary,
                                             )
@@ -1385,7 +1385,7 @@ private fun CourseDetailView(
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                             Text(
                                                 note.title,
-                                                fontSize = 15.sp,
+                                                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = tokens.textPrimary,
                                                 maxLines = 1,
@@ -1393,13 +1393,13 @@ private fun CourseDetailView(
                                             )
                                             Text(
                                                 note.content,
-                                                fontSize = 13.sp,
+                                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                                 color = tokens.textSecondary,
-                                                lineHeight = 18.sp,
+                                                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            Text(note.dateLabel, fontSize = 11.5.sp, color = tokens.textTertiary)
+                                            Text(note.dateLabel, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textTertiary)
                                         }
                                     }
                                     if (idx < course.notes.lastIndex) {
@@ -1417,7 +1417,7 @@ private fun CourseDetailView(
                     } else {
                         if (archives.isEmpty()) {
                             Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                Text("暂无关联该课程的录音档案。", fontSize = 12.5.sp, color = tokens.textSecondary)
+                                Text("暂无关联该课程的录音档案。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
                             }
                         } else {
                             Column(modifier = Modifier.fillMaxWidth()) {
@@ -1446,10 +1446,10 @@ private fun CourseDetailView(
                                             )
                                         }
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(item.topic, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                                            Text(item.topic, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                                             Text(
                                                 "${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记",
-                                                fontSize = 12.5.sp,
+                                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                                 color = tokens.textSecondary,
                                             )
                                         }
@@ -1526,7 +1526,7 @@ private fun MindMapTreeNodeView(
                 )
                 Text(
                     text = node.title,
-                    fontSize = if (depth == 0) 14.sp else 13.sp,
+                    fontSize = if (depth == 0) MaterialTheme.typography.bodyLarge.fontSize else MaterialTheme.typography.bodySmall.fontSize,
                     fontWeight = if (depth <= 1) FontWeight.SemiBold else FontWeight.Medium,
                     color = tokens.textPrimary,
                     modifier = Modifier.weight(1f),
@@ -1534,14 +1534,14 @@ private fun MindMapTreeNodeView(
                 if (hasChildren) {
                     Text(
                         text = if (isCollapsed) "+${node.children.size}" else "−",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.Bold,
                         color = tokens.textSecondary,
                     )
                 } else {
                     Text(
                         text = "问",
-                        fontSize = 11.5.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = tokens.accent,
                         modifier = Modifier.clickable { onAskNode(node.title) },
@@ -1596,7 +1596,7 @@ private fun MetaPill(text: String, tokens: DesignColorTokens, highlight: Boolean
     ) {
         Text(
             text = text,
-            fontSize = 11.5.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             fontWeight = FontWeight.Medium,
             color = if (highlight) tokens.accent else tokens.textSecondary,
             maxLines = 1,
@@ -1615,7 +1615,7 @@ private fun FilterChipPill(label: String, selected: Boolean, tokens: DesignColor
     ) {
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) tokens.onAccent else tokens.textSecondary,
             maxLines = 1,
@@ -1633,7 +1633,7 @@ private fun QuickAiChip(label: String, tokens: DesignColorTokens, onClick: () ->
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+        Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
     }
 }
 
@@ -1647,7 +1647,7 @@ private fun MasteryBadge(mastery: KnowledgeMastery, tokens: DesignColorTokens, o
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
-        Text(mastery.label, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(mastery.label, fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = color)
     }
 }
 
@@ -1667,13 +1667,13 @@ private fun StyledInlineInput(
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
         if (value.isEmpty()) {
-            Text(placeholder, fontSize = 13.sp, color = tokens.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(placeholder, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
             singleLine = true,
-            textStyle = TextStyle(fontSize = 13.5.sp, color = tokens.textPrimary),
+            textStyle = TextStyle(fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textPrimary),
             cursorBrush = SolidColor(tokens.accent),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -1716,7 +1716,7 @@ private fun HorizontalMindMapNodeView(
             )
             Text(
                 node.title,
-                fontSize = 12.5.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = tokens.textPrimary,
                 maxLines = 1,

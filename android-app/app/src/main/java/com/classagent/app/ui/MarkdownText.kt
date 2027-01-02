@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,7 +42,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 private sealed interface MdBlock {
     data class Heading(val level: Int, val text: String) : MdBlock
@@ -109,11 +109,9 @@ private fun StyledMarkdownTableCard(
                             .padding(horizontal = 10.dp),
                     ) {
                         Text(
-                            text = formatMathText(cellText.replace("**", ""), textColor, FontWeight.SemiBold, autoDetectMath = true),
+                            text = formatMathText(cellText.replace("**", ""), textColor, FontWeight.Bold, autoDetectMath = true),
                             color = textColor,
-                            fontSize = fontSize,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = (fontSize.value + 5f).sp,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = fontSize, fontWeight = FontWeight.Bold),
                         )
                     }
                 }
@@ -144,7 +142,7 @@ private fun StyledMarkdownTableCard(
                                 ),
                                 textColor = textColor,
                                 fontSize = fontSize,
-                                lineHeight = (fontSize.value + 5f).sp,
+                                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                             )
                         }
                     }
@@ -176,8 +174,8 @@ fun MarkdownText(
     accentColor: Color,
     darkTheme: Boolean,
     modifier: Modifier = Modifier,
-    fontSize: TextUnit = 14.sp,
-    lineHeight: TextUnit = 22.sp,
+    fontSize: TextUnit = MaterialTheme.typography.bodyLarge.fontSize,
+    lineHeight: TextUnit = MaterialTheme.typography.bodyLarge.lineHeight,
     onUiNodeClick: ((String) -> Unit)? = null,
 ) {
     val hasCursor = markdown.endsWith("▍")
@@ -187,23 +185,16 @@ fun MarkdownText(
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         blocks.forEachIndexed { index, block ->
             val appendCursor = hasCursor && index == blocks.lastIndex
             when (block) {
                 is MdBlock.Heading -> {
-                    val hSize = when (block.level) {
-                        1 -> 16.sp
-                        2 -> 15.sp
-                        else -> 14.5.sp
-                    }
                     Text(
-                        text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg, FontWeight.SemiBold),
+                        text = buildInlineAnnotated(block.text, appendCursor, textColor, accentColor, inlineCodeBg, FontWeight.Bold),
                         color = textColor,
-                        fontSize = hSize,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = lineHeight,
+                        style = MaterialTheme.typography.titleMedium,
                     )
                 }
 
@@ -292,7 +283,7 @@ fun MarkdownText(
                     DisplayMathBlockView(
                         latex = block.latex,
                         textColor = textColor,
-                        fontSize = (fontSize.value + 1.5f).sp,
+                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                     )
                 }
 
@@ -311,7 +302,7 @@ fun MarkdownText(
                         darkTheme = darkTheme,
                         textColor = textColor,
                         accentColor = accentColor,
-                        fontSize = (fontSize.value - 1f).sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     )
                 }
 
@@ -350,7 +341,7 @@ fun MarkdownText(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("快选：", fontSize = 12.sp, color = textColor.copy(alpha = 0.6f))
+                    Text("快选：", style = MaterialTheme.typography.labelSmall, color = textColor.copy(alpha = 0.6f))
                     listOf("A", "B", "C", "D").forEach { key ->
                         val active = pickedOpt == key
                         Box(
@@ -368,8 +359,7 @@ fun MarkdownText(
                         ) {
                             Text(
                                 text = key,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (active) Color.White else textColor,
                             )
                         }
@@ -394,8 +384,7 @@ fun MarkdownText(
                 ) {
                     Text(
                         text = "作答 / 证明输入框",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelSmall,
                         color = subInk,
                     )
                     Box(
@@ -406,14 +395,14 @@ fun MarkdownText(
                         if (draftAnswer.isEmpty()) {
                             Text(
                                 text = "写下计算步骤、答案或证明思路……",
-                                fontSize = 13.sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 color = subInk.copy(alpha = 0.72f),
                             )
                         }
                         BasicTextField(
                             value = draftAnswer,
                             onValueChange = { draftAnswer = it },
-                            textStyle = TextStyle(color = textColor, fontSize = 13.5.sp, lineHeight = 19.sp),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = textColor),
                             cursorBrush = SolidColor(accentColor),
                             modifier = Modifier.fillMaxWidth().height(64.dp),
                         )
@@ -438,8 +427,7 @@ fun MarkdownText(
                         ) {
                             Text(
                                 text = "提交给小研批改",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (ready) Color.White else subInk,
                             )
                         }
@@ -497,8 +485,7 @@ private fun StyledCodeBlockCard(
             Spacer(Modifier.width(6.dp))
             Text(
                 text = displayLang,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
+                style = MaterialTheme.typography.labelSmall,
                 color = headerInk,
             )
             Spacer(Modifier.weight(1f))
@@ -522,7 +509,7 @@ private fun StyledCodeBlockCard(
                 )
                 Text(
                     text = "复制",
-                    fontSize = 11.5.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     color = headerInk,
                 )
             }
@@ -538,9 +525,7 @@ private fun StyledCodeBlockCard(
             ) {
                 Text(
                     text = highlightCode(code, textColor, accentColor, darkTheme),
-                    fontSize = 12.5.sp,
-                    fontFamily = FontFamily.Monospace,
-                    lineHeight = 19.sp,
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                 )
             }
             if (codeScrollState.canScrollForward) {
@@ -788,14 +773,14 @@ private fun buildInlineAnnotated(
             val end = text.indexOf("**", startIndex = i + 2)
             if (end != -1) {
                 val content = text.substring(i + 2, end)
-                pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
-                append(formatMathText(content, textColor, FontWeight.SemiBold, autoDetectMath = true))
+                pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor))
+                append(formatMathText(content, textColor, FontWeight.Bold, autoDetectMath = true))
                 pop()
                 i = end + 2
                 continue
             } else {
-                pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
-                append(formatMathText(text.substring(i + 2), textColor, FontWeight.SemiBold, autoDetectMath = true))
+                pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor))
+                append(formatMathText(text.substring(i + 2), textColor, FontWeight.Bold, autoDetectMath = true))
                 pop()
                 break
             }
@@ -810,7 +795,6 @@ private fun buildInlineAnnotated(
                     SpanStyle(
                         fontFamily = FontFamily.Monospace,
                         background = inlineCodeBg,
-                        fontSize = 13.sp,
                         color = accentColor,
                     ),
                 )

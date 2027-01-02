@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +43,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.classagent.app.agent.trust.AutonomyLevel
 import com.styropyr0.prismal.PrismalBackdrop
 
@@ -209,10 +209,10 @@ fun FeedTabView(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("动态", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text("动态", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                     Text(
                         if (agentPaused) "已暂停自主行动 · 仅感知记录事件" else "自主模式：${autonomyLevel.shortLabel}",
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = if (agentPaused) tokens.warning else tokens.textSecondary,
                     )
                 }
@@ -230,7 +230,7 @@ fun FeedTabView(
                 ) {
                     Text(
                         if (agentPaused) "恢复行动" else "一键暂停",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = if (agentPaused) tokens.warning else tokens.textPrimary,
                     )
@@ -254,7 +254,7 @@ fun FeedTabView(
                 ) {
                     Text(
                         "来自提醒 · 打开《${deepLinkCourse.name}》",
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = tokens.accent,
                         maxLines = 1,
@@ -263,7 +263,7 @@ fun FeedTabView(
                     )
                     Text(
                         "关闭",
-                        fontSize = 11.5.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = tokens.textSecondary,
                         modifier = Modifier
                             .clickable { dismissedDeepLinkSignal = deepLinkSignal }
@@ -295,7 +295,7 @@ fun FeedTabView(
                     ) {
                         Text(
                             level.shortLabel,
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) tokens.onAccent else tokens.textSecondary,
                         )
@@ -320,7 +320,7 @@ fun FeedTabView(
                 Icon(TablerIcons.Sparkles, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(16.dp))
                 Text(
                     "为我打造一个关于专业与兴趣的动态板块…",
-                    fontSize = 13.5.sp,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     color = tokens.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -345,7 +345,7 @@ fun FeedTabView(
                     ) {
                         Text(
                             label,
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) tokens.onAccent else tokens.textSecondary,
                         )
@@ -360,7 +360,7 @@ fun FeedTabView(
                         Text("云端索引与规划", color = tokens.textPrimary, fontWeight = FontWeight.SemiBold)
                         Text(
                             "开启后将课程笔记、转写原文、知识点和待办同步到 $backendUrl，向规划服务提供学习统计。关闭后停止后续同步。原音另行授权。",
-                            fontSize = 12.sp, color = tokens.textSecondary,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textSecondary,
                         )
                         androidx.compose.material3.TextButton(onClick = { onCloudChange(!enabled) }) {
                             Text(if (enabled) "停止后续同步" else "同意并开启")
@@ -373,9 +373,9 @@ fun FeedTabView(
                     ContentSurfaceCard(tokens = tokens, cornerRadius = 18.dp) {
                         Column(Modifier.padding(14.dp)) {
                             Text("需要确认 · ${course?.name.orEmpty()}", color = tokens.textPrimary)
-                            Text(call.reason, color = tokens.textSecondary, fontSize = 13.sp)
+                            Text(call.reason, color = tokens.textSecondary, fontSize = MaterialTheme.typography.bodySmall.fontSize)
                             val details = listOf("title", "dueLabel", "topicTitle", "content").mapNotNull { call.params[it] }
-                            Text(details.joinToString(" · ").take(240), color = tokens.textPrimary, fontSize = 13.sp)
+                            Text(details.joinToString(" · ").take(240), color = tokens.textPrimary, fontSize = MaterialTheme.typography.bodySmall.fontSize)
                             Row {
                                 androidx.compose.material3.TextButton(
                                     enabled = !agentPaused && course != null,
@@ -396,12 +396,12 @@ fun FeedTabView(
                         modifier = Modifier.fillMaxWidth().padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Text("小研已就绪，等待你的第一条课程动态", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                        Text("小研已就绪，等待你的第一条课程动态", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                         Text(
                             "请先在「课程表」导入 .ics 或新建课程，或直接开始随堂录音。完成后这里会展示自动整理的笔记、待办、遗忘曲线复习队列和可撤销审计日志。",
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = tokens.textSecondary,
-                            lineHeight = 18.sp,
+                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                         )
                     }
                 }
@@ -426,7 +426,7 @@ fun FeedTabView(
                             Icon(TablerIcons.Brain, contentDescription = null, tint = tokens.success, modifier = Modifier.size(17.dp))
                             Text(
                                 "遗忘曲线复习队列",
-                                fontSize = 15.sp,
+                                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.textPrimary,
                             )
@@ -439,7 +439,7 @@ fun FeedTabView(
                         ) {
                             Text(
                                 "1天 → 3天 → 7天",
-                                fontSize = 10.5.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.success,
                             )
@@ -482,9 +482,9 @@ fun FeedTabView(
                     if (reviewQueue.isEmpty()) {
                         Text(
                             "暂无待复习知识点。每次结束录音或做错随堂题后，错题会自动排入 1/3/7 天复习队列。",
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = tokens.textSecondary,
-                            lineHeight = 18.sp,
+                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                         )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -543,14 +543,14 @@ fun FeedTabView(
                                             ) {
                                                 Text(
                                                     LearningLoopEngine.reviewStageLabel(item.stageIndex),
-                                                    fontSize = 10.sp,
+                                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = stageColor,
                                                 )
                                             }
                                             Text(
                                                 item.courseName,
-                                                fontSize = 11.sp,
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 color = tokens.textSecondary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -558,7 +558,7 @@ fun FeedTabView(
                                         }
                                         Text(
                                             item.knowledgePointTitle,
-                                            fontSize = 13.5.sp,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (isMastered) tokens.textTertiary else tokens.textPrimary,
                                             textDecoration = if (isMastered) TextDecoration.LineThrough else TextDecoration.None,
@@ -567,7 +567,7 @@ fun FeedTabView(
                                         )
                                         Text(
                                             item.dueLabel + (item.lastReviewedLabel?.let { " · $it" } ?: ""),
-                                            fontSize = 11.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             color = tokens.textTertiary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -584,7 +584,7 @@ fun FeedTabView(
                                         ) {
                                             Text(
                                                 "重练",
-                                                fontSize = 11.5.sp,
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = tokens.accent,
                                             )
@@ -617,14 +617,14 @@ fun FeedTabView(
                             Icon(TablerIcons.Clock, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(17.dp))
                             Text(
                                 "小研做了什么 · 审计与撤销",
-                                fontSize = 15.sp,
+                                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.textPrimary,
                             )
                         }
                         Text(
                             "${actionLogs.size} 条记录",
-                            fontSize = 11.5.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.Medium,
                             color = tokens.textSecondary,
                         )
@@ -633,7 +633,7 @@ fun FeedTabView(
                     if (actionLogs.isEmpty()) {
                         Text(
                             "暂无主动动作记录。当小研自动建待办、改课表或排复习队列时，这里会留痕并支持一键撤销。",
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             color = tokens.textSecondary,
                         )
                     } else {
@@ -672,7 +672,7 @@ fun FeedTabView(
                                             ) {
                                                 Text(
                                                     if (log.undone) "已撤销" else if (log.actionType == "info") "记录" else "已执行",
-                                                    fontSize = 10.sp,
+                                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = statusColor,
                                                 )
@@ -686,7 +686,7 @@ fun FeedTabView(
                                                 ) {
                                                     Text(
                                                         "来自提醒",
-                                                        fontSize = 10.sp,
+                                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                         fontWeight = FontWeight.SemiBold,
                                                         color = tokens.accent,
                                                     )
@@ -694,13 +694,13 @@ fun FeedTabView(
                                             }
                                             Text(
                                                 log.timestampLabel,
-                                                fontSize = 10.5.sp,
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 color = tokens.textTertiary,
                                             )
                                         }
                                         Text(
                                             log.title,
-                                            fontSize = 13.5.sp,
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = if (log.undone) tokens.textTertiary else tokens.textPrimary,
                                             textDecoration = if (log.undone) TextDecoration.LineThrough else TextDecoration.None,
@@ -709,26 +709,26 @@ fun FeedTabView(
                                         )
                                         Text(
                                             log.detail,
-                                            fontSize = 12.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             color = tokens.textSecondary,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
-                                            lineHeight = 16.sp,
+                                            lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                         )
                                         if (log.reason.isNotBlank()) {
                                             Text(
                                                 "理由：${log.reason}",
-                                                fontSize = 11.sp,
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 color = tokens.accent,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis,
-                                                lineHeight = 15.sp,
+                                                lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                             )
                                         }
                                         if (log.resultSummary.isNotBlank()) {
                                             Text(
                                                 "结果：${log.resultSummary}",
-                                                fontSize = 11.sp,
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 color = tokens.textTertiary,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
@@ -747,7 +747,7 @@ fun FeedTabView(
                                         ) {
                                             Text(
                                                 "撤销",
-                                                fontSize = 12.sp,
+                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = tokens.accent,
                                             )
@@ -807,7 +807,7 @@ fun FeedTabView(
                                     ) {
                                         Text(
                                             item.category.label,
-                                            fontSize = 10.5.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             fontWeight = FontWeight.SemiBold,
                                             color = badgeColor,
                                         )
@@ -815,7 +815,7 @@ fun FeedTabView(
                                     item.courseId?.let { cid ->
                                         Text(
                                             "查看课程",
-                                            fontSize = 11.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             fontWeight = FontWeight.Medium,
                                             color = tokens.accent,
                                             modifier = Modifier.clickable { onOpenCourse(cid) },
@@ -824,23 +824,23 @@ fun FeedTabView(
                                 }
                                 Text(
                                     item.title,
-                                    fontSize = 15.5.sp,
+                                    fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.textPrimary,
-                                    lineHeight = 22.sp,
+                                    lineHeight = MaterialTheme.typography.bodyLarge.lineHeight,
                                 )
                                 Text(
                                     item.body,
-                                    fontSize = 13.5.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     color = tokens.textSecondary,
-                                    lineHeight = 20.sp,
+                                    lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                                 )
                                 item.trustNote?.let { note ->
                                     Text(
                                         note,
-                                        fontSize = 12.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         color = tokens.textTertiary,
-                                        lineHeight = 17.sp,
+                                        lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                     )
                                 }
 
@@ -871,7 +871,7 @@ fun FeedTabView(
                                             )
                                             Text(
                                                 if (isBookmarked) "已收藏" else "收藏",
-                                                fontSize = 12.5.sp,
+                                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                                 fontWeight = if (isBookmarked) FontWeight.SemiBold else FontWeight.Medium,
                                                 color = if (isBookmarked) tokens.accent else tokens.textSecondary,
                                             )
@@ -892,13 +892,13 @@ fun FeedTabView(
                                             )
                                             Text(
                                                 "讨论",
-                                                fontSize = 12.5.sp,
+                                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                                 fontWeight = FontWeight.Medium,
                                                 color = tokens.textSecondary,
                                             )
                                         }
                                     }
-                                    Text(item.timeAgo, fontSize = 11.5.sp, color = tokens.textTertiary)
+                                    Text(item.timeAgo, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textTertiary)
                                 }
                             }
                         }
@@ -926,7 +926,7 @@ private fun RetentionMetricPill(
     tokens: DesignColorTokens,
 ) {
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = valueColor)
-        Text(label, fontSize = 11.sp, color = tokens.textSecondary)
+        Text(value, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = valueColor)
+        Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textSecondary)
     }
 }

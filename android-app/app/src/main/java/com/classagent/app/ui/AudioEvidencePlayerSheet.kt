@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -46,7 +47,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.components.PrismalGlassButton
 import com.styropyr0.prismal.components.PrismalGlassSlider
@@ -216,7 +216,7 @@ fun AudioEvidencePlayerSheet(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(
                             archive.courseName,
-                            fontSize = 15.sp,
+                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                             fontWeight = FontWeight.Bold,
                             color = tokens.textPrimary,
                             maxLines = 1,
@@ -230,7 +230,7 @@ fun AudioEvidencePlayerSheet(
                         ) {
                             Text(
                                 "原文溯源",
-                                fontSize = 10.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.accent,
                             )
@@ -238,7 +238,7 @@ fun AudioEvidencePlayerSheet(
                     }
                     Text(
                         "${archive.topic} · ${archive.dateLabel}",
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = tokens.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -276,18 +276,18 @@ fun AudioEvidencePlayerSheet(
                 ) {
                     Text(
                         LearningLoopEngine.formatTimestampSec(currentSec),
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.SemiBold,
                         color = tokens.accent,
                     )
                     Text(
                         if (mediaPlayer != null) "原始课堂音频回放" else "原音不可用",
-                        fontSize = 11.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = tokens.textTertiary,
                     )
                     Text(
                         LearningLoopEngine.formatTimestampSec(totalSec),
-                        fontSize = 12.sp,
+                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                         color = tokens.textSecondary,
                     )
                 }
@@ -321,7 +321,7 @@ fun AudioEvidencePlayerSheet(
                         },
                         backdrop = backdrop,
                         modifier = Modifier.fillMaxWidth(),
-                        textStyle = TextStyle(fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold),
+                        textStyle = TextStyle(fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold),
                         textColor = tokens.textPrimary,
                         trackColor = if (darkTheme) Color(0xFF1A1A1C) else Color(0xFFEBEBF0),
                         thumbColor = if (darkTheme) Color(0xFF363739) else Color.White,
@@ -342,7 +342,7 @@ fun AudioEvidencePlayerSheet(
                     ) {
                         Text(
                             LearningLoopEngine.formatTimestampSec(onlySeg.timestampSec),
-                            fontSize = 11.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = tokens.onAccent,
                         )
@@ -364,7 +364,7 @@ fun AudioEvidencePlayerSheet(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         chromaticAberration = chromatic * 0.2f,
                     ) {
-                        Text("-10s", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        Text("-10s", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                     }
                     Spacer(Modifier.width(18.dp))
                     PrismalGlassButton(
@@ -398,7 +398,7 @@ fun AudioEvidencePlayerSheet(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         chromaticAberration = chromatic * 0.2f,
                     ) {
-                        Text("+10s", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        Text("+10s", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                     }
                 }
             }
@@ -406,7 +406,7 @@ fun AudioEvidencePlayerSheet(
             // Synchronized transcript list
             Text(
                 if (archive.transcriptSegments.isEmpty()) "暂无逐字稿" else "课堂转写（点击片段跳转）",
-                fontSize = 12.sp,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = tokens.textSecondary,
             )
@@ -452,13 +452,13 @@ fun AudioEvidencePlayerSheet(
                         ) {
                             Text(
                                 LearningLoopEngine.formatTimestampSec(seg.timestampSec),
-                                fontSize = 11.5.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.Bold,
                                 color = if (isActive) tokens.accent else tokens.textSecondary,
                             )
                             Text(
                                 seg.label,
-                                fontSize = 12.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.textPrimary,
                                 modifier = Modifier.weight(1f),
@@ -474,7 +474,7 @@ fun AudioEvidencePlayerSheet(
                                 ) {
                                     Text(
                                         if (isPlaying) "播放中" else "已定位",
-                                        fontSize = 9.5.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.onAccent,
                                     )
@@ -483,8 +483,8 @@ fun AudioEvidencePlayerSheet(
                         }
                         Text(
                             seg.text,
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                             color = if (isActive) tokens.textPrimary else tokens.textSecondary,
                         )
                     }
@@ -509,7 +509,7 @@ fun AudioEvidencePlayerSheet(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     "围绕 [${LearningLoopEngine.formatTimestampSec(activeSegment.timestampSec)}] 追问小研",
-                    fontSize = 13.5.sp,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = tokens.onAccent,
                 )

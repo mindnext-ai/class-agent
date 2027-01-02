@@ -92,6 +92,7 @@ import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.ViewModel
@@ -126,7 +127,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.classagent.app.R
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.asr.OfflineZhAsrEngine
@@ -213,7 +213,7 @@ internal fun LiveRecordingBar(
                     .clip(CircleShape)
                     .background(Color(0xFFDC2626)),
             )
-            Text(durationLabel, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = inkColor)
+            Text(durationLabel, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), color = inkColor)
             Spacer(Modifier.weight(1f))
             MiniActionChip("没听懂", Color(0xFFD97706), onMarkConfused)
             MiniActionChip("重要", Color(0xFF2563EB), onMarkImportant)
@@ -256,23 +256,21 @@ internal fun ProactiveCardView(
                 )
                 Text(
                     text = "主动推送 · ${entry.badge}",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = subInkColor,
                 )
             }
-            Text(entry.title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor, lineHeight = 22.sp)
-            Text(entry.body, fontSize = 14.sp, color = inkColor.copy(alpha = 0.84f), lineHeight = 21.sp)
+            Text(entry.title, style = MaterialTheme.typography.titleMedium, color = inkColor)
+            Text(entry.body, style = MaterialTheme.typography.bodyLarge, color = inkColor.copy(alpha = 0.88f))
 
             if (entry.handledLabel != null) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(TablerIcons.CircleCheck, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
-                    Text(entry.handledLabel, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = accentColor)
+                    Text(entry.handledLabel, style = MaterialTheme.typography.labelSmall, color = accentColor)
                     if (entry.canUndo) {
                         Text(
                             "撤销",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmall,
                             color = subInkColor,
                             modifier = Modifier.clickable { onUndo() },
                         )
@@ -300,8 +298,9 @@ internal fun ProactiveCardView(
                         ) {
                             Text(
                                 action.label,
-                                fontSize = 13.sp,
-                                fontWeight = if (action.isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    fontWeight = if (action.isPrimary) FontWeight.SemiBold else FontWeight.Medium,
+                                ),
                                 color = if (action.isPrimary) accentColor else inkColor,
                             )
                         }
@@ -321,11 +320,11 @@ internal fun UserBubble(entry: ChatEntry.UserMessage, darkTheme: Boolean) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
         Column(
             modifier = Modifier
-                .widthIn(max = 304.dp)
-                .clip(RoundedCornerShape(18.dp, 18.dp, 4.dp, 18.dp))
+                .widthIn(max = 316.dp)
+                .clip(RoundedCornerShape(20.dp, 20.dp, 4.dp, 20.dp))
                 .background(bubbleBg)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (!entry.attachmentLabel.isNullOrBlank()) {
                 Row(
@@ -337,10 +336,10 @@ internal fun UserBubble(entry: ChatEntry.UserMessage, darkTheme: Boolean) {
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Icon(TablerIcons.Paperclip, contentDescription = null, tint = bubbleInk, modifier = Modifier.size(13.dp))
-                    Text(entry.attachmentLabel, color = bubbleInk, fontSize = 11.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(entry.attachmentLabel, color = bubbleInk, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Text(entry.text, color = bubbleInk, fontSize = 14.sp, lineHeight = 21.sp)
+            Text(entry.text, color = bubbleInk, style = MaterialTheme.typography.bodyLarge)
         }
     }
 }
@@ -374,18 +373,16 @@ internal fun AgentBubble(
                 .background(bubbleBg)
                 .border(0.5.dp, hairline, RoundedCornerShape(20.dp))
                 .padding(
-                    horizontal = if (isRichOrLong) 16.dp else 14.dp,
-                    vertical = if (isRichOrLong) 14.dp else 11.dp,
+                    horizontal = if (isRichOrLong) 20.dp else 18.dp,
+                    vertical = if (isRichOrLong) 16.dp else 14.dp,
                 ),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 MarkdownText(
                     markdown = entry.text,
                     textColor = inkColor,
                     accentColor = accentColor,
                     darkTheme = darkTheme,
-                    fontSize = 14.sp,
-                    lineHeight = 22.sp,
                     onUiNodeClick = onUiNodeClick,
                 )
                 val isStreaming = entry.text.endsWith("▍")
@@ -409,13 +406,12 @@ internal fun AgentBubble(
                         )
                         Text(
                             "跳听录音 ${audioEv.timestampLabel}",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.labelSmall,
                             color = accentColor,
                         )
                         Text(
                             "· ${audioEv.courseName}",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             color = subInkColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -431,14 +427,13 @@ internal fun AgentBubble(
                         if (isStreaming) {
                             Text(
                                 entry.timeLabel,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = accentColor,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = subInkColor,
                             )
                         } else if (entry.citationLabel != null) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(TablerIcons.WaveSine, contentDescription = null, tint = accentColor, modifier = Modifier.size(14.dp))
-                                Text("出处 · ${entry.citationLabel}", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                Icon(TablerIcons.WaveSine, contentDescription = null, tint = subInkColor, modifier = Modifier.size(14.dp))
+                                Text("出处 · ${entry.citationLabel}", style = MaterialTheme.typography.labelSmall, color = subInkColor)
                             }
                         }
                         Spacer(Modifier.weight(1f))
@@ -453,7 +448,7 @@ internal fun AgentBubble(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Icon(TablerIcons.Refresh, contentDescription = "重试", tint = accentColor, modifier = Modifier.size(13.dp))
-                                Text("重试", fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                                Text("重试", style = MaterialTheme.typography.labelSmall, color = accentColor)
                             }
                         }
                         if (onSaveToCourse != null && !isStreaming && entry.text.length > 18) {
@@ -466,7 +461,7 @@ internal fun AgentBubble(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Icon(TablerIcons.BookmarkPlus, contentDescription = "存入课程", tint = accentColor, modifier = Modifier.size(13.dp))
-                                Text("存入课程", fontSize = 11.sp, color = accentColor)
+                                Text("存入课程", style = MaterialTheme.typography.labelSmall, color = accentColor)
                             }
                         }
                         if (onShare != null && !isStreaming && entry.text.length > 18) {
@@ -479,7 +474,7 @@ internal fun AgentBubble(
                                 horizontalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Icon(TablerIcons.Share, contentDescription = "导出笔记", tint = subInkColor, modifier = Modifier.size(13.dp))
-                                Text("导出", fontSize = 11.sp, color = subInkColor)
+                                Text("导出", style = MaterialTheme.typography.labelSmall, color = subInkColor)
                             }
                         }
                     }
@@ -585,7 +580,7 @@ internal fun ComposerBar(
                                 studyModeEnabled -> "说说卡在哪里……"
                                 else -> "发消息或长按说话……"
                             },
-                            fontSize = 14.5.sp,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = subInkColor,
                             maxLines = 1,
                         )
@@ -594,7 +589,7 @@ internal fun ComposerBar(
                         value = inputText,
                         onValueChange = onInputChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = inkColor, fontSize = 14.5.sp),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = inkColor),
                         cursorBrush = SolidColor(accentColor),
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -629,8 +624,7 @@ internal fun ComposerBar(
                         )
                         Text(
                             text = if (isRecording) "结束" else "录音",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.bodySmall,
                             color = if (isRecording) accentColor else inkColor,
                         )
                     }
@@ -651,7 +645,7 @@ internal fun MiniActionChip(label: String, color: Color, onClick: () -> Unit) {
             .clickable { onClick() }
             .padding(horizontal = 10.dp, vertical = 5.dp),
     ) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = color)
     }
 }
 

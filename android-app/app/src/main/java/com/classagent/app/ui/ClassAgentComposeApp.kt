@@ -42,6 +42,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -500,7 +501,8 @@ fun ClassAgentComposeApp(
     val drawerWidthPx = with(LocalDensity.current) { baseConfig.screenWidthDp.dp.toPx() * 0.80f }
 
     CompositionLocalProvider(LocalConfiguration provides effectiveConfig) {
-        Box(modifier = Modifier.fillMaxSize().background(if (darkTheme) Color(0xFF0A0A0C) else Color(0xFFECECEE))) {
+        MaterialTheme(typography = ClassAgentTypography) {
+            Box(modifier = Modifier.fillMaxSize().background(if (darkTheme) Color(0xFF0A0A0C) else Color(0xFFECECEE))) {
             if (drawerProgress > 0.001f) {
                 GlassSideDrawerContent(
                     modifier = Modifier
@@ -857,6 +859,7 @@ fun ClassAgentComposeApp(
                     onDismissAudioEvidence = { activeAudioEvidence = null },
                 )
             }
+        }
         }
     }
 }

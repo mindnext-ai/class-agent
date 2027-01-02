@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -51,7 +52,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * Side drawer revealed underneath the main screen as the main screen
@@ -102,7 +102,7 @@ fun GlassSideDrawerContent(
             ) {
                 Text(
                     text = agentName,
-                    fontSize = 24.sp,
+                    fontSize = MaterialTheme.typography.titleMedium.fontSize,
                     fontWeight = FontWeight.SemiBold,
                     color = inkColor,
                     softWrap = false,
@@ -135,7 +135,7 @@ fun GlassSideDrawerContent(
                 if (searchQuery.isNotBlank()) {
                     Text(
                         text = "搜索结果",
-                        fontSize = 13.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.Normal,
                         color = subInkColor,
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -143,7 +143,7 @@ fun GlassSideDrawerContent(
                     if (searchResults.isEmpty()) {
                         Text(
                             text = "未找到相关对话或记忆",
-                            fontSize = 14.sp,
+                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                             color = subInkColor,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                         )
@@ -162,7 +162,7 @@ fun GlassSideDrawerContent(
                                 ) {
                                     Text(
                                         res,
-                                        fontSize = 14.sp,
+                                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                         color = inkColor,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -174,7 +174,7 @@ fun GlassSideDrawerContent(
                 } else {
                     Text(
                         text = "学习空间",
-                        fontSize = 13.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.Normal,
                         color = subInkColor,
                         modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
@@ -219,7 +219,7 @@ fun GlassSideDrawerContent(
 
                     Text(
                         text = "更多",
-                        fontSize = 13.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         fontWeight = FontWeight.Normal,
                         color = subInkColor,
                         modifier = Modifier.padding(start = 16.dp, bottom = 6.dp),
@@ -289,13 +289,13 @@ fun GlassSideDrawerContent(
                     Icon(TablerIcons.Search, contentDescription = null, tint = subInkColor, modifier = Modifier.size(20.dp))
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (searchQuery.isEmpty()) {
-                            Text("搜索", fontSize = 16.sp, color = subInkColor)
+                            Text("搜索", fontSize = MaterialTheme.typography.bodyLarge.fontSize, color = subInkColor)
                         }
                         BasicTextField(
                             value = searchQuery,
                             onValueChange = onSearchQueryChange,
                             singleLine = true,
-                            textStyle = TextStyle(color = inkColor, fontSize = 16.sp),
+                            textStyle = TextStyle(color = inkColor, fontSize = MaterialTheme.typography.bodyLarge.fontSize),
                             cursorBrush = SolidColor(accentColor),
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -355,7 +355,7 @@ private fun DrawerNavRow(
         Icon(icon, contentDescription = null, tint = inkColor, modifier = Modifier.size(23.dp))
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
             fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
             color = inkColor,
         )
@@ -383,7 +383,7 @@ private fun DrawerShortcutRow(
         Icon(icon, contentDescription = null, tint = inkColor, modifier = Modifier.size(22.dp))
         Text(
             text = label,
-            fontSize = 16.sp,
+            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
             fontWeight = FontWeight.Normal,
             color = inkColor,
         )

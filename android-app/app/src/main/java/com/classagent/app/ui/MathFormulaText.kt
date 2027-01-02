@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,7 +34,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 
 private val LATEX_COMMANDS = listOf(
     "\\Leftrightarrow" to "⇔",
@@ -606,8 +606,8 @@ fun RichMathParagraphText(
             if (star == -1) {
                 val tail = segment.substring(idx)
                 if (tail.isNotEmpty()) {
-                    val w = if (boldActive) FontWeight.SemiBold else FontWeight.Normal
-                    if (boldActive) pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
+                    val w = if (boldActive) FontWeight.Bold else FontWeight.Normal
+                    if (boldActive) pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor))
                     append(formatMathText(tail, textColor, w, autoDetectMath = true))
                     if (boldActive) pop()
                 }
@@ -615,8 +615,8 @@ fun RichMathParagraphText(
             }
             if (star > idx) {
                 val head = segment.substring(idx, star)
-                val w = if (boldActive) FontWeight.SemiBold else FontWeight.Normal
-                if (boldActive) pushStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = textColor))
+                val w = if (boldActive) FontWeight.Bold else FontWeight.Normal
+                if (boldActive) pushStyle(SpanStyle(fontWeight = FontWeight.Bold, color = textColor))
                 append(formatMathText(head, textColor, w, autoDetectMath = true))
                 if (boldActive) pop()
             }
@@ -640,7 +640,7 @@ fun RichMathParagraphText(
                 m.groupValues[7].isNotEmpty() -> { num = m.groupValues[7]; den = m.groupValues[8] }
                 else -> { num = m.groupValues[9]; den = m.groupValues[10] }
             }
-            val fracWeight = if (boldActive) FontWeight.SemiBold else FontWeight.Normal
+            val fracWeight = if (boldActive) FontWeight.Bold else FontWeight.Normal
             val maxChars = maxOf(num.length, den.length)
             val widthEm = (maxChars * 0.64f + 1.0f).coerceIn(1.9f, 9.5f).em
             val heightEm = 2.45.em
@@ -659,7 +659,7 @@ fun RichMathParagraphText(
                 ) {
                     Text(
                         text = buildAnnotatedString { appendMathSpan(num.trim(), textColor, fracWeight) },
-                        fontSize = (fontSize.value * 0.78f).sp,
+                        style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 0.025.em,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
@@ -673,7 +673,7 @@ fun RichMathParagraphText(
                     )
                     Text(
                         text = buildAnnotatedString { appendMathSpan(den.trim(), textColor, fracWeight) },
-                        fontSize = (fontSize.value * 0.78f).sp,
+                        style = MaterialTheme.typography.labelSmall,
                         letterSpacing = 0.025.em,
                         maxLines = 1,
                         textAlign = TextAlign.Center,
@@ -699,7 +699,7 @@ fun RichMathParagraphText(
         inlineContent = inlineContent,
         color = textColor,
         fontSize = fontSize,
-        lineHeight = (fontSize.value * 1.65f).sp,
+        lineHeight = lineHeight,
         modifier = modifier,
     )
 }
@@ -713,7 +713,7 @@ fun RichMathParagraphText(
 fun DisplayMathBlockView(
     latex: String,
     textColor: Color,
-    fontSize: TextUnit = 16.sp,
+    fontSize: TextUnit = MaterialTheme.typography.bodyLarge.fontSize,
 ) {
     val segments = splitEquationSegments(latex)
     Box(
@@ -735,7 +735,7 @@ fun DisplayMathBlockView(
                             text = buildAnnotatedString { appendMathSpan(seg.text, textColor) },
                             fontSize = fontSize,
                             letterSpacing = 0.03.em,
-                            lineHeight = (fontSize.value * 1.45f).sp,
+                            lineHeight = MaterialTheme.typography.bodyLarge.lineHeight,
                         )
                     }
                     is EqSegment.Fraction -> {
@@ -746,7 +746,7 @@ fun DisplayMathBlockView(
                         ) {
                             Text(
                                 text = buildAnnotatedString { appendMathSpan(seg.num, textColor) },
-                                fontSize = (fontSize.value * 0.90f).sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 letterSpacing = 0.025.em,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 6.dp),
@@ -760,7 +760,7 @@ fun DisplayMathBlockView(
                             )
                             Text(
                                 text = buildAnnotatedString { appendMathSpan(seg.den, textColor) },
-                                fontSize = (fontSize.value * 0.90f).sp,
+                                style = MaterialTheme.typography.bodySmall,
                                 letterSpacing = 0.025.em,
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier.padding(horizontal = 6.dp),

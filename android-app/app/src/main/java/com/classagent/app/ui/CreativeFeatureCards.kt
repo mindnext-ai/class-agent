@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -40,7 +41,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 
 /**
@@ -129,7 +129,7 @@ fun AutoMemoryChip(
         )
         Text(
             text = if (saved) "已记住：$candidateText" else "+ 记住：$candidateText",
-            fontSize = 11.5.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             fontWeight = FontWeight.Medium,
             color = if (saved) accentColor else subInkColor,
             maxLines = 1,
@@ -182,21 +182,21 @@ fun FocusTimerCardView(
             Icon(TablerIcons.Clock, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
             Text(
                 text = if (completed) "专注完成 · ${entry.taskTitle}" else "陪学番茄钟 · ${entry.taskTitle}",
-                fontSize = 14.sp,
+                fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = inkColor,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = if (completed) "已完成" else if (running) "进行中" else "已暂停",
-                fontSize = 11.5.sp,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = accentColor,
             )
         }
         Text(
             text = timeText,
-            fontSize = 32.sp,
+            fontSize = MaterialTheme.typography.titleMedium.fontSize,
             fontWeight = FontWeight.Bold,
             color = inkColor,
         )
@@ -228,7 +228,7 @@ fun FocusTimerCardView(
                         modifier = Modifier.size(16.dp),
                     )
                     Spacer(Modifier.width(4.dp))
-                    Text(if (running) "暂停" else "继续", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = inkColor)
+                    Text(if (running) "暂停" else "继续", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium, color = inkColor)
                 }
                 Box(
                     modifier = Modifier
@@ -243,13 +243,13 @@ fun FocusTimerCardView(
                         .padding(vertical = 8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("完成打卡", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                    Text("完成打卡", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                 }
             }
         } else {
             Text(
                 text = "已记录本次专注，默契度 +1。",
-                fontSize = 12.5.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 color = subInkColor,
             )
         }
@@ -280,8 +280,8 @@ fun WeeklyReportCardView(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("本周学习周报", fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                Text("由「${entry.agentName}」根据你的记录生成", fontSize = 12.sp, color = subInkColor)
+                Text("本周学习周报", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("由「${entry.agentName}」根据你的记录生成", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
             }
             Box(
                 modifier = Modifier
@@ -289,7 +289,7 @@ fun WeeklyReportCardView(
                     .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f))
                     .padding(horizontal = 10.dp, vertical = 4.dp),
             ) {
-                Text("默契 ${entry.rapportScore} 分", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                Text("默契 ${entry.rapportScore} 分", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
             }
         }
 
@@ -307,14 +307,14 @@ fun WeeklyReportCardView(
                         .padding(vertical = 10.dp, horizontal = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Text(value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = accentColor)
-                    Text(label, fontSize = 11.sp, color = subInkColor)
+                    Text(value, fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = accentColor)
+                    Text(label, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
                 }
             }
         }
 
         HorizontalDivider(thickness = 0.5.dp, color = border)
-        Text(entry.summaryNote, fontSize = 13.5.sp, color = inkColor, lineHeight = 20.sp)
+        Text(entry.summaryNote, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = inkColor, lineHeight = MaterialTheme.typography.bodySmall.lineHeight)
         if (onExport != null) {
             Row(
                 modifier = Modifier
@@ -326,7 +326,7 @@ fun WeeklyReportCardView(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(TablerIcons.Share, contentDescription = "导出周报", tint = accentColor, modifier = Modifier.size(14.dp))
-                Text("导出 Markdown 周报", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                Text("导出 Markdown 周报", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
             }
         }
     }

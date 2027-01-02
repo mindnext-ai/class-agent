@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,7 +57,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.classagent.app.data.CourseScheduleItem
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlassSurface
@@ -319,7 +319,7 @@ fun ScheduleTabView(
                     ) {
                         Text(
                             text = "2026学年第一学期",
-                            fontSize = 18.sp,
+                            fontSize = MaterialTheme.typography.titleMedium.fontSize,
                             fontWeight = FontWeight.Bold,
                             color = tokens.textPrimary,
                             maxLines = 1,
@@ -335,7 +335,7 @@ fun ScheduleTabView(
                         ) {
                             Text(
                                 text = "第${currentWeek}周 ▾",
-                                fontSize = 12.5.sp,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                 fontWeight = FontWeight.Medium,
                                 color = tokens.textSecondary,
                                 maxLines = 1,
@@ -364,7 +364,7 @@ fun ScheduleTabView(
                     ) {
                         Text(
                             text = if (showWeekend) "7天" else "5天",
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = if (showWeekend) tokens.onAccent else tokens.textPrimary,
                         )
@@ -446,7 +446,7 @@ fun ScheduleTabView(
                                 append("${WEEKDAYS.getOrElse(bannerBlock.day - 1) { "周一" }} ${bannerBlock.timeRange}")
                                 if (bannerBlock.room.isNotBlank()) append(" · ${bannerBlock.room}")
                             },
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.Medium,
                             color = tokens.textPrimary,
                             maxLines = 1,
@@ -462,7 +462,7 @@ fun ScheduleTabView(
                         ) {
                             Text(
                                 if (isLive) "本课录音" else "录音",
-                                fontSize = 11.5.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (isLive) Color.White else tokens.onAccent,
                             )
@@ -499,13 +499,13 @@ fun ScheduleTabView(
                         ) {
                             Text(
                                 text = WEEKDAYS[idx],
-                                fontSize = 12.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = if (isToday) FontWeight.Bold else FontWeight.SemiBold,
                                 color = if (isToday) tokens.accent else tokens.textPrimary,
                             )
                             Text(
                                 text = weekDates[idx],
-                                fontSize = 10.sp,
+                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 color = if (isToday) tokens.accent else tokens.textSecondary,
                             )
                         }
@@ -534,21 +534,21 @@ fun ScheduleTabView(
                             ) {
                                 Text(
                                     text = "${p.slot}",
-                                    fontSize = 12.5.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.textPrimary,
                                 )
                                 Text(
                                     text = p.start,
-                                    fontSize = 9.5.sp,
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                     color = tokens.textSecondary,
-                                    lineHeight = 11.sp,
+                                    lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                 )
                                 Text(
                                     text = p.end,
-                                    fontSize = 9.5.sp,
+                                    fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                     color = tokens.textSecondary,
-                                    lineHeight = 11.sp,
+                                    lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                 )
                             }
                         }
@@ -635,7 +635,7 @@ fun ScheduleTabView(
                                                         ) {
                                                             Text(
                                                                 "上课中",
-                                                                fontSize = 9.sp,
+                                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                                 fontWeight = FontWeight.Bold,
                                                                 color = Color.White,
                                                             )
@@ -643,19 +643,19 @@ fun ScheduleTabView(
                                                     }
                                                     Text(
                                                         text = course.name,
-                                                        fontSize = 11.5.sp,
+                                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                         fontWeight = FontWeight.Bold,
                                                         color = fg,
-                                                        lineHeight = 14.sp,
+                                                        lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                                         maxLines = 3,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
                                                     if (block.room.isNotBlank()) {
                                                         Text(
                                                             text = block.room,
-                                                            fontSize = 10.sp,
+                                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                             color = fg,
-                                                            lineHeight = 12.sp,
+                                                            lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                                             maxLines = 2,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
@@ -663,9 +663,9 @@ fun ScheduleTabView(
                                                     if (course.teacher.isNotBlank() && span >= 2) {
                                                         Text(
                                                             text = course.teacher,
-                                                            fontSize = 10.sp,
+                                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                             color = fg,
-                                                            lineHeight = 12.sp,
+                                                            lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
                                                             maxLines = 1,
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
@@ -809,7 +809,7 @@ private fun CourseDetailBottomSheet(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("课程详情", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+            Text("课程详情", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
             // 44dp Liquid Glass close button
             PrismalGlassSurface(
                 backdrop = backdrop,
@@ -854,11 +854,11 @@ private fun CourseDetailBottomSheet(
                                 .background(style.dot),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(course.name.take(1), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text(course.name.take(1), fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                         Text(
                             course.name,
-                            fontSize = 16.5.sp,
+                            fontSize = MaterialTheme.typography.titleMedium.fontSize,
                             fontWeight = FontWeight.Bold,
                             color = tokens.textPrimary,
                             maxLines = 1,
@@ -879,7 +879,7 @@ private fun CourseDetailBottomSheet(
                             modifier = Modifier.fillMaxHeight().padding(horizontal = 14.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("编辑", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.accent)
+                            Text("编辑", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.accent)
                         }
                     }
                 }
@@ -891,12 +891,12 @@ private fun CourseDetailBottomSheet(
                 Text(
                     "$dayLabel 第 ${course.startSlot}-${course.endSlot} 节 (${course.timeRange})" +
                         if (extraSummary.isNotBlank()) " · 另：$extraSummary" else "",
-                    fontSize = 13.sp,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     color = tokens.textSecondary,
                 )
-                Text(course.weekRange, fontSize = 13.sp, color = tokens.textSecondary)
-                Text("教室：${course.room.ifBlank { "待定" }}", fontSize = 13.sp, color = tokens.textSecondary)
-                Text("教师：${course.teacher.ifBlank { "待定" }}", fontSize = 13.sp, color = tokens.textSecondary)
+                Text(course.weekRange, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+                Text("教室：${course.room.ifBlank { "待定" }}", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+                Text("教师：${course.teacher.ifBlank { "待定" }}", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
 
                 Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -913,7 +913,7 @@ private fun CourseDetailBottomSheet(
                         chromaticAberration = chromatic,
                     ) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Text("进入课程主页", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                            Text("进入课程主页", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                         }
                     }
                     PrismalGlassSurface(
@@ -934,7 +934,7 @@ private fun CourseDetailBottomSheet(
                             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                         ) {
                             Icon(TablerIcons.Microphone, contentDescription = null, tint = tokens.onAccent, modifier = Modifier.size(14.dp))
-                            Text("本课录音", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                            Text("本课录音", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
                         }
                     }
                 }
@@ -956,7 +956,7 @@ private fun CourseDetailBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("关联学习模式", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                    Text("关联学习模式", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                     PrismalGlassToggle(
                         selected = { course.autoStudyMode },
                         onSelect = onToggleAutoStudy,
@@ -972,8 +972,8 @@ private fun CourseDetailBottomSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("关联频率", fontSize = 13.5.sp, color = tokens.textSecondary)
-                    Text("$freq ▾", fontSize = 13.5.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
+                    Text("关联频率", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+                    Text("$freq ▾", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
                 }
             }
         }
@@ -1054,7 +1054,7 @@ private fun AddOrEditCourseSheet(
                 }
                 Text(
                     text = if (existing == null) "添加课程" else "编辑课程",
-                    fontSize = 18.sp,
+                    fontSize = MaterialTheme.typography.titleMedium.fontSize,
                     fontWeight = FontWeight.Bold,
                     color = tokens.textPrimary,
                     modifier = Modifier.weight(1f),
@@ -1160,7 +1160,7 @@ private fun AddOrEditCourseSheet(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                         ) {
-                            Text("课程颜色", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                            Text("课程颜色", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Box(
                                     modifier = Modifier
@@ -1168,7 +1168,7 @@ private fun AddOrEditCourseSheet(
                                         .clip(CircleShape)
                                         .background(pastelFor(colorIndex).dot),
                                 )
-                                Text(if (showColorPicker) "收起" else "▾", fontSize = 12.sp, color = tokens.textSecondary)
+                                Text(if (showColorPicker) "收起" else "▾", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textSecondary)
                             }
                         }
                         AnimatedVisibility(visible = showColorPicker) {
@@ -1211,7 +1211,7 @@ private fun AddOrEditCourseSheet(
 
                 Text(
                     "时间段 1",
-                    fontSize = 13.sp,
+                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                     fontWeight = FontWeight.Medium,
                     color = tokens.textSecondary,
                     modifier = Modifier.padding(horizontal = 6.dp),
@@ -1233,10 +1233,10 @@ private fun AddOrEditCourseSheet(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("课程时间", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
+                                Text("课程时间", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Medium, color = tokens.textSecondary)
                                 Text(
                                     "${WEEKDAYS.getOrElse(day - 1) { "周一" }} 第 ${slotPair.first}-${slotPair.second} 节",
-                                    fontSize = 13.sp,
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                     fontWeight = FontWeight.SemiBold,
                                     color = tokens.textPrimary,
                                 )
@@ -1259,7 +1259,7 @@ private fun AddOrEditCourseSheet(
                                     ) {
                                         Text(
                                             label,
-                                            fontSize = 12.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             color = if (active) tokens.onAccent else tokens.textSecondary,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                         )
@@ -1283,7 +1283,7 @@ private fun AddOrEditCourseSheet(
                                     ) {
                                         Text(
                                             "第${pair.first}-${pair.second}节",
-                                            fontSize = 12.sp,
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                             color = if (active) tokens.onAccent else tokens.textSecondary,
                                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                         )
@@ -1314,7 +1314,7 @@ private fun AddOrEditCourseSheet(
                                 .padding(vertical = 14.dp),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text("删除此课程", fontSize = 14.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.danger)
+                            Text("删除此课程", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.danger)
                         }
                     }
                 }
@@ -1340,20 +1340,20 @@ private fun SheetInputRow(
     ) {
         Text(
             text = label,
-            fontSize = 14.sp,
+            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
             fontWeight = FontWeight.Medium,
             color = tokens.textSecondary,
             modifier = Modifier.width(68.dp),
         )
         Box(modifier = Modifier.weight(1f)) {
             if (value.isEmpty()) {
-                Text(placeholder, fontSize = 14.sp, color = tokens.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(placeholder, fontSize = MaterialTheme.typography.bodyLarge.fontSize, color = tokens.textTertiary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = TextStyle(fontSize = 14.sp, color = tokens.textPrimary),
+                textStyle = TextStyle(fontSize = MaterialTheme.typography.bodyLarge.fontSize, color = tokens.textPrimary),
                 cursorBrush = SolidColor(tokens.accent),
                 modifier = Modifier.fillMaxWidth(),
             )

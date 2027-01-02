@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +44,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.styropyr0.prismal.PrismalBackdrop
 import com.styropyr0.prismal.PrismalGlassSurface
 import com.styropyr0.prismal.shapes.PrismalRoundedRectangle
@@ -116,10 +116,10 @@ fun LibraryTabView(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("资料", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                    Text("资料", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                     Text(
                         "${allNotes.size} 份笔记文档 · ${archives.size} 节课堂录音 · RAG 混合检索就绪",
-                        fontSize = 12.5.sp,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = tokens.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -151,7 +151,7 @@ fun LibraryTabView(
                         )
                         Text(
                             if (showAddDoc) "收起" else "新增",
-                            fontSize = 12.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
                             color = if (showAddDoc) tokens.textPrimary else tokens.onAccent,
                         )
@@ -168,7 +168,7 @@ fun LibraryTabView(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("录入课程资料（自动同步云端 RAG）", fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        Text("录入课程资料（自动同步云端 RAG）", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -186,7 +186,7 @@ fun LibraryTabView(
                                 ) {
                                     Text(
                                         hub.name,
-                                        fontSize = 12.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                         color = if (active) tokens.onAccent else tokens.textSecondary,
                                     )
@@ -213,7 +213,7 @@ fun LibraryTabView(
                         ) {
                             Text(
                                 "保存到课程资料库",
-                                fontSize = 13.sp,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (canSave) tokens.onAccent else tokens.textTertiary,
                             )
@@ -245,7 +245,7 @@ fun LibraryTabView(
                     ) {
                         Text(
                             label,
-                            fontSize = 13.5.sp,
+                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) tokens.textPrimary else tokens.textSecondary,
                         )
@@ -277,7 +277,7 @@ fun LibraryTabView(
                             .padding(vertical = 36.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("暂无匹配的课程文档，点右上角「+ 新增」录入。", fontSize = 13.sp, color = tokens.textSecondary)
+                        Text("暂无匹配的课程文档，点右上角「+ 新增」录入。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -304,12 +304,12 @@ fun LibraryTabView(
                                         .border(0.6.dp, tokens.border, RoundedCornerShape(10.dp)),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text("MD", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = tokens.textSecondary)
+                                    Text("MD", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Bold, color = tokens.textSecondary)
                                 }
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(
                                         item.note.title,
-                                        fontSize = 15.sp,
+                                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.textPrimary,
                                         maxLines = 1,
@@ -317,15 +317,15 @@ fun LibraryTabView(
                                     )
                                     Text(
                                         item.note.content.ifBlank { "点击让小研结合该资料展开梳理" },
-                                        fontSize = 13.sp,
+                                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                         color = tokens.textSecondary,
-                                        lineHeight = 18.sp,
+                                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                     Text(
                                         "${item.courseName} · ${item.note.dateLabel}",
-                                        fontSize = 11.5.sp,
+                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                         color = tokens.textTertiary,
                                     )
                                 }
@@ -335,7 +335,7 @@ fun LibraryTabView(
                                         .background(tokens.accent.copy(alpha = 0.12f))
                                         .padding(horizontal = 10.dp, vertical = 5.dp),
                                 ) {
-                                    Text("问小研", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.accent)
+                                    Text("问小研", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.accent)
                                 }
                             }
                             if (idx < filteredNotes.lastIndex) {
@@ -358,7 +358,7 @@ fun LibraryTabView(
                             .padding(vertical = 36.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("暂无匹配的课堂录音档案。", fontSize = 13.sp, color = tokens.textSecondary)
+                        Text("暂无匹配的课堂录音档案。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
                     }
                 } else {
                     Column(modifier = Modifier.fillMaxWidth()) {
@@ -390,7 +390,7 @@ fun LibraryTabView(
                                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
                                         item.topic,
-                                        fontSize = 15.sp,
+                                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                         fontWeight = FontWeight.SemiBold,
                                         color = tokens.textPrimary,
                                         maxLines = 1,
@@ -398,7 +398,7 @@ fun LibraryTabView(
                                     )
                                     Text(
                                         "${item.courseName} · ${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记",
-                                        fontSize = 12.5.sp,
+                                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
                                         color = tokens.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -417,7 +417,7 @@ fun LibraryTabView(
                                             }
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                     ) {
-                                        Text("待办", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.warning)
+                                        Text("待办", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.warning)
                                     }
                                 }
                             }
@@ -454,7 +454,7 @@ private fun LibraryFilterChip(
     ) {
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = MaterialTheme.typography.labelSmall.fontSize,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) tokens.onAccent else tokens.textSecondary,
         )
@@ -476,12 +476,12 @@ private fun LibraryInputBox(
             .padding(horizontal = 12.dp, vertical = 11.dp),
     ) {
         if (value.isEmpty()) {
-            Text(placeholder, fontSize = 13.sp, color = tokens.textTertiary)
+            Text(placeholder, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textTertiary)
         }
         BasicTextField(
             value = value,
             onValueChange = onValueChange,
-            textStyle = TextStyle(fontSize = 13.sp, color = tokens.textPrimary),
+            textStyle = TextStyle(fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textPrimary),
             cursorBrush = SolidColor(tokens.accent),
             modifier = Modifier.fillMaxWidth(),
         )

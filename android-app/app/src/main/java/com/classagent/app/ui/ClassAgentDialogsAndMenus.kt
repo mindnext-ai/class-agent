@@ -30,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -43,7 +44,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogWindowProvider
 import com.classagent.app.agent.runtime.AgentOnboardingOverlay
 import com.classagent.app.agent.trust.AutonomyLevel
@@ -256,12 +256,12 @@ internal fun BoxScope.ClassAgentOverlaysHost(
                             .padding(horizontal = 14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("← 返回", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
+                        Text("← 返回", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
                     }
                 }
                 Text(
                     "设置 · 灵魂与记忆",
-                    fontSize = 17.sp,
+                    fontSize = MaterialTheme.typography.titleMedium.fontSize,
                     fontWeight = FontWeight.Bold,
                     color = inkColor,
                 )
@@ -330,7 +330,7 @@ internal fun BoxScope.ClassAgentOverlaysHost(
         ) {
             Text(
                 text = msg,
-                fontSize = 12.5.sp,
+                fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 fontWeight = FontWeight.Medium,
                 color = inkColor,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
@@ -364,7 +364,7 @@ internal fun BoxScope.ClassAgentOverlaysHost(
                     ) {
                         Text(
                             label,
-                            fontSize = 12.sp,
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             color = if (active) Color.White else inkColor,
                         )
@@ -390,8 +390,8 @@ internal fun BoxScope.ClassAgentOverlaysHost(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("《${c.name}》", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = inkColor)
-                        Text("选择", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accentColor)
+                        Text("《${c.name}》", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Medium, color = inkColor)
+                        Text("选择", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
                     }
                 }
             }
@@ -427,13 +427,13 @@ internal fun BoxScope.ClassAgentOverlaysHost(
                     }
                 }
             }
-            Text("日期：${item.dateLabel}  ·  时长：${item.durationLabel}", fontSize = 13.sp, color = subInkColor)
-            Text("快捷标记数：${item.markerCount} 条${if (item.hasPendingTodo) "（含待办）" else ""}", fontSize = 13.sp, color = inkColor)
+            Text("日期：${item.dateLabel}  ·  时长：${item.durationLabel}", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = subInkColor)
+            Text("快捷标记数：${item.markerCount} 条${if (item.hasPendingTodo) "（含待办）" else ""}", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = inkColor)
             Text(
                 "删除本机录音与档案不会删除已生成的笔记、作业或云端索引。",
-                fontSize = 12.sp,
+                fontSize = MaterialTheme.typography.labelSmall.fontSize,
                 color = subInkColor,
-                lineHeight = 18.sp,
+                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
             )
         }
     }
@@ -460,9 +460,9 @@ internal fun BoxScope.ClassAgentOverlaysHost(
             } else {
                 "请先取得课堂录音许可。仅录音将原音保存在本机，不转写。选择云转写会把本节录音分段发送至 $backendBaseUrl，断网后在重连或下次打开时继续。"
             },
-            fontSize = 13.5.sp,
+            fontSize = MaterialTheme.typography.bodySmall.fontSize,
             color = inkColor.copy(alpha = 0.88f),
-            lineHeight = 20.sp,
+            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
         )
         if (!hasLocalAsr) {
             GlassDialogButton("同意云转写并录音", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
@@ -489,12 +489,12 @@ internal fun BoxScope.ClassAgentOverlaysHost(
     ) {
         Text(
             "实时字幕将于流式 ASR 接入后在此滚动显示。当前已支持锁屏通知栏与耳机按键（单击=重要，双击=没听懂）。",
-            fontSize = 13.sp,
+            fontSize = MaterialTheme.typography.bodySmall.fontSize,
             color = subInkColor,
-            lineHeight = 19.sp,
+            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
         )
         if (liveMarkers.isNotEmpty()) {
-            liveMarkers.take(5).forEach { Text("• $it", fontSize = 13.sp, color = inkColor) }
+            liveMarkers.take(5).forEach { Text("• $it", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = inkColor) }
         }
     }
 

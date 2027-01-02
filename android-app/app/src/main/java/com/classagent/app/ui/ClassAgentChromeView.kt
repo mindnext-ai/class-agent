@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -568,6 +569,7 @@ internal fun BoxScope.ClassAgentBottomChrome(
 
         val tabIcons = listOf(TablerIcons.MessageCircle, TablerIcons.Clock, TablerIcons.Book, TablerIcons.Folder, TablerIcons.Sparkles)
         val tabLabels = remember { listOf("对话", "课程表", "课程", "资料", "动态") }
+        val currentSelectedTab = rememberUpdatedState(selectedTab)
 
         if (!imeVisible && !hideTabBarForModal && !showSettingsOverlay && !hasActiveAudioEvidence) {
             val baseDensity = LocalDensity.current
@@ -581,7 +583,7 @@ internal fun BoxScope.ClassAgentBottomChrome(
                         .fillMaxWidth(),
                 ) {
                     PrismalGlassBottomTabs(
-                        selectedTabIndex = { selectedTab },
+                        selectedTabIndex = { currentSelectedTab.value },
                         onTabSelected = onSelectTab,
                         backdrop = contentBackdrop,
                         tabsCount = tabLabels.size,

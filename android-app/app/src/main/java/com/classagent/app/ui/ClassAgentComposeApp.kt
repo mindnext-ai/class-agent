@@ -272,20 +272,22 @@ fun ClassAgentComposeApp(
         if (uri != null) {
             val name = AttachmentAndExportHelpers.queryDisplayName(context, uri, "已选图片")
             pendingAttachment = PendingAttachment(label = name, isImage = true)
-            Toast.makeText(context, "已添加图片：$name", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "已附加图片名称：$name（当前暂不支持直接解析图片像素内容）", Toast.LENGTH_SHORT).show()
         }
     }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
             pendingAttachment = PendingAttachment(label = "相机拍照.jpg", isImage = true, previewBitmap = bitmap)
-            Toast.makeText(context, "已拍摄照片，输入问题后发送", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "已附加照片名称（当前暂不支持直接解析图片像素内容）", Toast.LENGTH_SHORT).show()
         }
     }
     val filePickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             val name = AttachmentAndExportHelpers.queryDisplayName(context, uri, "已选文件")
-            pendingAttachment = PendingAttachment(label = name, isImage = false)
-            Toast.makeText(context, "已添加文件：$name", Toast.LENGTH_SHORT).show()
+            val excerpt = AttachmentAndExportHelpers.readTextExcerpt(context, uri, name)
+            pendingAttachment = PendingAttachment(label = name, isImage = false, textExcerpt = excerpt)
+            val tip = if (excerpt != null) "已读取文本摘录：${name}（${excerpt.length} 字）" else "已附加文件名：$name（暂不支持解析此二进制文件正文）"
+            Toast.makeText(context, tip, Toast.LENGTH_SHORT).show()
         }
     }
     val icsPickerLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

@@ -26,9 +26,13 @@ import com.classagent.app.domain.model.ReviewQueueItem
 import com.classagent.app.domain.model.WrongQuestionItem
 import com.classagent.app.domain.model.buildCourseContextSummary
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Calendar
+
+private var activeChatJob: Job? = null
+private var activeChatTurnSeq: Long = 0L
 
 /** Persist/display the real file before ASR. The sidecar owns pending delivery until durable save. */
 internal fun archiveSavedRecording(
@@ -267,9 +271,26 @@ internal fun dispatchUserChatMessage(
     scrollToBottom: suspend () -> Unit,
 ) {
     val state = vm.current
-    val q = if (rawInput.isEmpty() && attached != null) {
-        "请帮我分析这份${if (attached.isImage) "图片" else "文件"}：${attached.label}"
-    } else rawInput
+    val excerpt = attached?.textExcerpt?.takeIf { it.isNotBlank() }
+    val q = when {
+        rawInput.isEmpty() && attached != null && excerpt == null -> {
+            feed.add(ChatEntry.UserMessage("u-${System.currentTimeMillis()}", attached.label, "现在", attached.label))
+            feed.add(
+                ChatEntry.AgentText(
+                    id = "att-${System.currentTimeMillis()}",
+                    text = "当前暂不支持直接解析「${attached.label}」的正文或图片内容，请粘贴相关文字或描述你的具体问题。",
+                    timeLabel = "本地提示",
+                ),
+            )
+            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+            return
+        }
+        rawInput.isEmpty() && excerpt != null ->
+            "请结合附件《${attached.label}》内容进行整理和答疑：\n\n$excerpt"
+        rawInput.isNotEmpty() && excerpt != null ->
+            "$rawInput\n\n【附件《${attached.label}》摘录】\n$excerpt"
+        else -> rawInput
+    }
 
     val historyTurns = feed.mapNotNull { entry ->
         when (entry) {
@@ -329,6 +350,7 @@ internal fun dispatchUserChatMessage(
     var citationLabel: String? = null
     var receivedAny = false
     var receivedQuizCard = false
+    var interruptedReason: String? = null
     feed.add(ChatEntry.AgentText(replyId, "▍", timeLabel, null, suggestedMemory = candidateMem))
 
     fun updateReply(
@@ -344,7 +366,9 @@ internal fun dispatchUserChatMessage(
         }
     }
 
-    scope.launch {
+    activeChatJob?.cancel()
+    val myTurn = ++activeChatTurnSeq
+    activeChatJob = scope.launch {
         vm.setUserScrolledUp(false)
         vm.setAiStreaming(true)
         vm.setAgentAvatarState(AgentAvatarState.THINKING)
@@ -416,6 +440,10 @@ internal fun dispatchUserChatMessage(
                         if (rawBuffer.isNotEmpty()) updateReply(rawBuffer.toString()) else feed.removeAll { it.id == replyId }
                         feed.add(card.copy(courseId = state.selectedCourseHubId))
                     }
+                    is ChatStreamEvent.Interrupted -> {
+                        interruptedReason = event.reason
+                        networkDone = true
+                    }
                     is ChatStreamEvent.Done -> networkDone = true
                 }
             }
@@ -425,22 +453,34 @@ internal fun dispatchUserChatMessage(
                 revealJob.cancel()
                 val (reply, citation) = AgentSoulEngine.craftReply(q, state.soul, memories)
                 val ev = LearningLoopEngine.resolveAudioEvidence(reply, citation, q, archives)
-                timeLabel = "网络不太稳定 · 本地兜底"
+                timeLabel = interruptedReason ?: "网络不太稳定 · 本地兜底"
                 citationLabel = citation
                 updateReply(reply, evidence = ev, retryPrompt = q)
             } else if (rawBuffer.isNotEmpty()) {
-                revealJob.join()
+                if (isActive && interruptedReason == null) revealJob.join() else revealJob.cancel()
                 val finalReply = rawBuffer.toString()
-                updateReply(finalReply, evidence = LearningLoopEngine.resolveAudioEvidence(finalReply, citationLabel, q, archives))
+                if (interruptedReason != null || !isActive) {
+                    timeLabel = interruptedReason ?: "已取消 · 内容可能不完整"
+                    updateReply(
+                        finalReply,
+                        label = timeLabel,
+                        evidence = LearningLoopEngine.resolveAudioEvidence(finalReply, citationLabel, q, archives),
+                        retryPrompt = q,
+                    )
+                } else {
+                    updateReply(finalReply, evidence = LearningLoopEngine.resolveAudioEvidence(finalReply, citationLabel, q, archives))
+                }
             } else if (receivedQuizCard) {
                 revealJob.cancel()
                 feed.removeAll { it.id == replyId }
             } else {
                 revealJob.cancel()
             }
-            vm.setAgentAvatarState(AgentAvatarState.IDLE)
-            vm.setAiStreaming(false)
-            if (!vm.current.userScrolledUp) scope.launch { scrollToBottom() }
+            if (activeChatTurnSeq == myTurn) {
+                vm.setAgentAvatarState(AgentAvatarState.IDLE)
+                vm.setAiStreaming(false)
+                if (!vm.current.userScrolledUp) scope.launch { scrollToBottom() }
+            }
         }
     }
 }

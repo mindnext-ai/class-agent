@@ -81,15 +81,11 @@ async def import_ics(
     file: UploadFile = File(...),
     user_id: UUID = Depends(get_current_user_id),
 ):
-    # TODO(Week 2): Parse .ics VEVENT entries via icalendar and upsert courses/schedule_json.
-    raw = await file.read()
-    return {
-        "status": "accepted",
-        "user_id": str(user_id),
-        "filename": file.filename,
-        "bytes": len(raw),
-        "imported_count": 0,
-    }
+    _ = (file, user_id)
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Server-side ICS import is not enabled",
+    )
 
 
 @router.post("/{course_id}/hotwords/extract")
@@ -103,9 +99,11 @@ async def extract_hotwords(
     course = result.scalar_one_or_none()
     if course is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Course not found")
-    # TODO(Week 3): Extract domain terms from PDF/text via LLM_FAST.
     _ = payload
-    return {"course_id": str(course_id), "candidates": []}
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Course hotword extraction is not enabled",
+    )
 
 
 @router.put("/{course_id}/hotwords")

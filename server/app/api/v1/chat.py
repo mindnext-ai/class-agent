@@ -176,7 +176,9 @@ async def agent_chat(
     _user_id: UUID = Depends(get_current_user_id),
 ) -> AgentChatResponse:
     settings = get_settings()
-    if settings.llm_strong_base_url and settings.llm_strong_api_key:
+    strong_ready = bool(settings.llm_strong_base_url and settings.llm_strong_api_key)
+    fast_ready = bool(settings.llm_fast_base_url and settings.llm_fast_api_key)
+    if strong_ready or fast_ready:
         system_prompt = build_soul_system_prompt(
             agent_name=payload.soul.agent_name,
             user_call_name=payload.soul.user_call_name,
@@ -185,8 +187,11 @@ async def agent_chat(
             memories=payload.memories,
         )
         providers = get_providers()
+        active_llm = providers.llm_strong if strong_ready else providers.llm_fast
+        pool_tag = "llm_strong" if strong_ready else "llm_fast"
+        fallback_model = settings.llm_strong_model if strong_ready else settings.llm_fast_model
         try:
-            answer = await providers.llm_strong.chat_text(
+            answer = await active_llm.chat_text(
                 system_prompt=system_prompt,
                 user_prompt=payload.question,
                 history=_history_dicts(payload.history),
@@ -195,8 +200,8 @@ async def agent_chat(
             return AgentChatResponse(
                 answer=answer.strip(),
                 citation_label=None,
-                provider="llm_strong",
-                model=settings.llm_strong_model,
+                provider=pool_tag,
+                model=getattr(active_llm, "last_model", fallback_model),
             )
         except Exception:
             pass
@@ -267,7 +272,9 @@ async def agent_chat_stream(
     hist = _history_dicts(payload.history)
 
     async def event_generator() -> AsyncIterator[str]:
-        if settings.llm_strong_base_url and settings.llm_strong_api_key:
+        strong_ready = bool(settings.llm_strong_base_url and settings.llm_strong_api_key)
+        fast_ready = bool(settings.llm_fast_base_url and settings.llm_fast_api_key)
+        if strong_ready or fast_ready:
             intent = _classify_intent(payload.question)
             # Route strictly by intent:
             # - qa_or_chat / quiz: persona + brief preference memories ONLY (no homework/progress/weak-point dump!)
@@ -357,11 +364,12 @@ async def agent_chat_stream(
             else:
                 system_prompt = f"{base_prompt}{course_block}{rag_block}{planning_hint}{ui_guide_for_turn}"
             providers = get_providers()
-            # Dual-pool routing:
-            # - qa_or_chat -> Flash pool (fast round-robin + failover)
-            # - quiz / planning_progress -> Pro pool (strong round-robin + failover)
-            active_llm = providers.llm_strong if intent in ("quiz", "planning_progress") else providers.llm_fast
-            pool_tag = "llm_strong" if intent in ("quiz", "planning_progress") else "llm_fast"
+            # Dual-pool routing with single-pool fallback:
+            # - quiz / planning_progress -> prefer Pro pool, fall back to Flash pool if Pro unconfigured
+            # - qa_or_chat -> prefer Flash pool, fall back to Pro pool if Flash unconfigured
+            use_strong = (intent in ("quiz", "planning_progress") and strong_ready) or (not fast_ready and strong_ready)
+            active_llm = providers.llm_strong if use_strong else providers.llm_fast
+            pool_tag = "llm_strong" if use_strong else "llm_fast"
 
             # Auto-detect quiz / test requests and emit a structured interactive QuizCard
             if intent == "quiz":
@@ -425,7 +433,11 @@ async def agent_chat_stream(
                         return
                     except Exception:
                         if sent_any:
-                            yield _sse_line({"type": "done"})
+                            yield _sse_line({
+                                "type": "error",
+                                "code": "stream_interrupted",
+                                "message": "生成中断，内容可能不完整，请点击重试",
+                            })
                             return
                         # Graceful fallback to plain stream with scoped memories if provider rejects tools
                         mem_fallback = build_soul_system_prompt(
@@ -458,7 +470,11 @@ async def agent_chat_stream(
                 return
             except Exception:
                 if sent_any:
-                    yield _sse_line({"type": "done"})
+                    yield _sse_line({
+                        "type": "error",
+                        "code": "stream_interrupted",
+                        "message": "生成中断，内容可能不完整，请点击重试",
+                    })
                     return
 
         fallback = _local_persona_reply(payload)

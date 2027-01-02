@@ -133,11 +133,10 @@ async def finalize_session(
     record = result.scalar_one_or_none()
     if record is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
-    record.pass1_done = True
-    record.status = "processing"
-    await db.commit()
-    # TODO(Week 2): Enqueue Pass 2 Paraformer-v2 transcription + alignment + note generation.
-    return {"session_id": str(session_id), "status": record.status}
+    raise HTTPException(
+        status_code=status.HTTP_501_NOT_IMPLEMENTED,
+        detail="Async session finalization worker is not enabled",
+    )
 
 
 @router.get("/{session_id}/status")

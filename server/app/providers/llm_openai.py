@@ -155,7 +155,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
                 except Exception as exc:
                     last_err = exc
                     if sent_any:
-                        return
+                        raise RuntimeError(f"Upstream stream interrupted: {exc}") from exc
         raise last_err or RuntimeError("All models in pool failed")
 
     async def stream_chat_with_tools(
@@ -256,7 +256,7 @@ class OpenAICompatibleLLMProvider(LLMProvider):
                 except Exception as exc:
                     last_err = exc
                     if sent_any:
-                        return
+                        raise RuntimeError(f"Upstream stream interrupted: {exc}") from exc
         raise last_err or RuntimeError("All models in pool failed")
 
     async def chat_json(

@@ -168,3 +168,26 @@ def test_rag_same_doc_id_isolated_across_users() -> None:
     assert hit_a["has_grounding"] is True
     assert "CFS" in hit_a["hits"][0]["content"]
     assert all("CFS" not in h["content"] for h in hit_b["hits"])
+
+
+def test_unimplemented_stub_endpoints_return_501() -> None:
+    client = TestClient(app, headers=_headers(create_access_token(uuid4())))
+    resp = client.post(
+        "/api/v1/courses/import-ics",
+        files={"file": ("schedule.ics", b"BEGIN:VCALENDAR\nEND:VCALENDAR", "text/calendar")},
+    )
+    assert resp.status_code == 501
+
+
+def test_websocket_stream_reports_unavailable_and_closes() -> None:
+    from starlette.websockets import WebSocketDisconnect
+
+    token = create_access_token(uuid4())
+    client = TestClient(app, headers={"Host": "localhost"})
+    with client.websocket_connect(f"/ws/sessions/{uuid4()}/stream?token={token}") as ws:
+        msg = ws.receive_json()
+        assert msg["type"] == "error"
+        assert msg["code"] == "stream_unavailable"
+        with pytest.raises(WebSocketDisconnect) as exc_info:
+            ws.receive_json()
+        assert exc_info.value.code == 4501

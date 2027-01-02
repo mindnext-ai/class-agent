@@ -66,6 +66,7 @@ sealed interface ChatStreamEvent {
     data class Meta(val provider: String, val model: String, val citationLabel: String?) : ChatStreamEvent
     data class Delta(val text: String) : ChatStreamEvent
     data class UiCard(val kind: String, val quizCard: ChatEntry.QuizCard?) : ChatStreamEvent
+    data class Interrupted(val reason: String) : ChatStreamEvent
     data object Done : ChatStreamEvent
 }
 
@@ -223,35 +224,44 @@ object ClassAgentApiClient {
                     },
                 )
             }
-            val token = ensureAccessToken(baseUrl) ?: return@withContext null
-            val conn = (URL("$baseUrl/agent/chat").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                instanceFollowRedirects = false
-                doOutput = true
-                connectTimeout = 5000
-                readTimeout = 15000
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Authorization", "Bearer $token")
+            for (attempt in 0..1) {
+                val token = ensureAccessToken(baseUrl) ?: return@withContext null
+                val conn = (URL("$baseUrl/agent/chat").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    instanceFollowRedirects = false
+                    doOutput = true
+                    connectTimeout = 5000
+                    readTimeout = 15000
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                try {
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                        writer.write(payload.toString())
+                    }
+                    val code = conn.responseCode
+                    if (code == 401 && attempt == 0) {
+                        clearAccessToken()
+                        continue
+                    }
+                    if (code == 401) clearAccessToken()
+                    if (code !in 200..299) {
+                        return@withContext null
+                    }
+                    val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
+                    val json = JSONObject(text)
+                    val citation = if (json.isNull("citation_label")) null else json.optString("citation_label")
+                    return@withContext BackendChatReply(
+                        answer = json.getString("answer"),
+                        citationLabel = citation,
+                        provider = json.optString("provider", "local_fallback"),
+                        model = json.optString("model", "rule-persona"),
+                    )
+                } finally {
+                    conn.disconnect()
+                }
             }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-            }
-            val code = conn.responseCode
-            if (code == 401) clearAccessToken()
-            if (code !in 200..299) {
-                conn.disconnect()
-                return@withContext null
-            }
-            val text = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            conn.disconnect()
-            val json = JSONObject(text)
-            val citation = if (json.isNull("citation_label")) null else json.optString("citation_label")
-            BackendChatReply(
-                answer = json.getString("answer"),
-                citationLabel = citation,
-                provider = json.optString("provider", "local_fallback"),
-                model = json.optString("model", "rule-persona"),
-            )
+            null
         } catch (_: Exception) {
             null
         }
@@ -340,7 +350,6 @@ object ClassAgentApiClient {
             } else {
                 null
             }
-            val token = ensureAccessToken(baseUrl) ?: return@withContext false
             val payload = JSONObject().apply {
                 if (!replacePrefix.isNullOrBlank()) {
                     put("replace_prefix", replacePrefix)
@@ -364,21 +373,31 @@ object ClassAgentApiClient {
                     },
                 )
             }
-            conn = (URL("$baseUrl/rag/upsert").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                instanceFollowRedirects = false
-                doOutput = true
-                connectTimeout = 5000
-                readTimeout = 15000
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Authorization", "Bearer $token")
+            for (attempt in 0..1) {
+                val token = ensureAccessToken(baseUrl) ?: return@withContext false
+                conn = (URL("$baseUrl/rag/upsert").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    instanceFollowRedirects = false
+                    doOutput = true
+                    connectTimeout = 5000
+                    readTimeout = 15000
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
+                }
+                val code = conn.responseCode
+                conn.disconnect()
+                conn = null
+                if (code == 401 && attempt == 0) {
+                    clearAccessToken()
+                    continue
+                }
+                if (code == 401) clearAccessToken()
+                return@withContext code in 200..299
             }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-            }
-            val code = conn.responseCode
-            if (code == 401) clearAccessToken()
-            code in 200..299
+            false
         } catch (_: Exception) {
             false
         } finally {
@@ -438,25 +457,39 @@ object ClassAgentApiClient {
                     },
                 )
             }
-            val token = ensureAccessToken(baseUrl) ?: return@flow
-            conn = (URL("$baseUrl/agent/chat/stream").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                instanceFollowRedirects = false
-                doOutput = true
-                connectTimeout = 8000
-                readTimeout = 45000
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                setRequestProperty("Accept", "text/event-stream")
-                setRequestProperty("Authorization", "Bearer $token")
+            var connected = false
+            for (attempt in 0..1) {
+                val token = ensureAccessToken(baseUrl) ?: return@flow
+                conn = (URL("$baseUrl/agent/chat/stream").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    instanceFollowRedirects = false
+                    doOutput = true
+                    connectTimeout = 8000
+                    readTimeout = 45000
+                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    setRequestProperty("Accept", "text/event-stream")
+                    setRequestProperty("Authorization", "Bearer $token")
+                }
+                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                    writer.write(payload.toString())
+                }
+                val code = conn.responseCode
+                if (code == 401 && attempt == 0) {
+                    clearAccessToken()
+                    conn.disconnect()
+                    conn = null
+                    continue
+                }
+                if (code == 401) clearAccessToken()
+                if (code !in 200..299) {
+                    return@flow
+                }
+                connected = true
+                break
             }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                writer.write(payload.toString())
-            }
-            val code = conn.responseCode
-            if (code == 401) clearAccessToken()
-            if (code !in 200..299) {
-                return@flow
-            }
+            if (!connected || conn == null) return@flow
+            var sawDone = false
+            var sawError = false
             BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { reader ->
                 while (true) {
                     val line = reader.readLine() ?: break
@@ -489,15 +522,26 @@ object ClassAgentApiClient {
                                 }
                             }
                         }
+                        "error" -> {
+                            sawError = true
+                            emit(ChatStreamEvent.Interrupted(json.optString("message", "生成中断，内容可能不完整")))
+                            break
+                        }
                         "done" -> {
+                            sawDone = true
                             emit(ChatStreamEvent.Done)
                             break
                         }
                     }
                 }
             }
+            if (!sawDone && !sawError) {
+                emit(ChatStreamEvent.Interrupted("连接意外中断，内容可能不完整"))
+            }
+        } catch (cancel: CancellationException) {
+            throw cancel
         } catch (_: Exception) {
-            // Caller finalizes accumulated text and clears cursor cleanly.
+            emit(ChatStreamEvent.Interrupted("网络中断，内容可能不完整"))
         } finally {
             conn?.disconnect()
         }

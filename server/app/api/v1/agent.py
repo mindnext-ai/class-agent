@@ -210,6 +210,29 @@ async def undo_action_log(
     log = result.scalar_one_or_none()
     if log is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Action log not found")
+    if log.status == "undone":
+        return {"id": str(log.id), "status": log.status}
+    if log.target_type == "todo":
+        try:
+            todo_id = UUID(str(log.target_id))
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Invalid target todo identifier for undo",
+            ) from exc
+        todo_res = await db.execute(select(Todo).where(Todo.id == todo_id, Todo.user_id == user_id))
+        todo = todo_res.scalar_one_or_none()
+        if todo is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Target todo no longer exists",
+            )
+        todo.status = "undone"
+    else:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail="Undo is not supported for this action type",
+        )
     log.status = "undone"
     log.undone_at = datetime.now(timezone.utc)
     await db.commit()

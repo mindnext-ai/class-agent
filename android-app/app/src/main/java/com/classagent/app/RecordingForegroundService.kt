@@ -10,9 +10,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
-import android.media.AudioFormat
-import android.media.AudioRecord
-import android.media.MediaRecorder
+import com.classagent.app.asr.AndroidCaptureSource
+import com.classagent.app.asr.CaptureLoop
+import com.classagent.app.asr.RecordingFiles
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -27,9 +27,7 @@ import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
-import java.io.File
-import java.io.FileOutputStream
-import java.util.concurrent.atomic.AtomicBoolean
+
 
 /**
  * Keeps classroom recording alive while the screen is locked and exposes:
@@ -44,7 +42,9 @@ class RecordingForegroundService : Service() {
         const val ACTION_STOP = "com.classagent.app.ACTION_STOP_RECORDING"
         const val ACTION_MARK_IMPORTANT = "com.classagent.app.ACTION_MARK_IMPORTANT"
         const val ACTION_MARK_CONFUSED = "com.classagent.app.ACTION_MARK_CONFUSED"
-        const val EXTRA_SESSION_ID = "session_id"
+        const val EXTRA_COURSE_ID = "course_id"
+        const val EXTRA_COURSE_NAME = "course_name"
+        const val EXTRA_BACKEND = "backend"
         private const val DOUBLE_CLICK_WINDOW_MS = 350L
     }
 
@@ -53,9 +53,7 @@ class RecordingForegroundService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var pendingSingleClick: Runnable? = null
     private var lastClickAtMs = 0L
-    private val isCapturingPcm = AtomicBoolean(false)
-    private var captureThread: Thread? = null
-    private var currentPcmFile: File? = null
+    private var capture: CaptureLoop? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -65,25 +63,32 @@ class RecordingForegroundService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> {
+                if (capture != null) return START_NOT_STICKY
                 if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED
                 ) {
                     Log.w("RecordingFGS", "Missing RECORD_AUDIO permission; stopping service safely.")
+                    RecordingMarkerBus.captureChanged(false, "请授权麦克风后再录音")
                     releaseResources()
                     stopSelf()
                     return START_NOT_STICKY
                 }
-                acquireWakeLock()
-                setupMediaSession()
                 try {
+                    acquireWakeLock()
+                    setupMediaSession()
                     val fgsType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
                     } else {
                         0
                     }
                     ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), fgsType)
-                    startPcmCapture()
-                } catch (e: SecurityException) {
+                    startPcmCapture(
+                        requireNotNull(intent.getStringExtra(EXTRA_COURSE_ID)),
+                        requireNotNull(intent.getStringExtra(EXTRA_COURSE_NAME)),
+                        requireNotNull(intent.getStringExtra(EXTRA_BACKEND)),
+                    )
+                } catch (e: Exception) {
+                    RecordingMarkerBus.captureChanged(false, "录音启动失败，请检查麦克风或存储空间")
                     Log.e("RecordingFGS", "Failed to start microphone foreground service", e)
                     releaseResources()
                     stopSelf()
@@ -93,16 +98,12 @@ class RecordingForegroundService : Service() {
             ACTION_MARK_IMPORTANT -> emitMarker("important", "notification", vibrateCount = 1)
             ACTION_MARK_CONFUSED -> emitMarker("confused", "notification", vibrateCount = 2)
             ACTION_STOP -> {
-                val saved = stopPcmCapture()
-                if (saved != null && saved.exists() && saved.length() >= 3200L) {
-                    RecordingMarkerBus.emitAudioFile(RecordingAudioResult(saved, saved.length()))
-                }
-                releaseResources()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                // Shutdown runs on the reader. No timed join and no partial-file handoff.
+                capture?.stop() ?: stopSelf()
             }
+            else -> stopSelf()
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -191,69 +192,44 @@ class RecordingForegroundService : Service() {
         vibrator.vibrate(VibrationEffect.createWaveform(timings, -1))
     }
 
-    private fun startPcmCapture() {
-        if (isCapturingPcm.get()) return
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        val sampleRate = 16000
-        val minBuf = AudioRecord.getMinBufferSize(
-            sampleRate,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        if (minBuf <= 0) {
-            Log.w("RecordingFGS", "AudioRecord invalid min buffer size: $minBuf")
-            return
-        }
-        val outFile = File(cacheDir, "last_classroom_recording.pcm")
-        currentPcmFile = outFile
-        isCapturingPcm.set(true)
-        captureThread = Thread({
-            var recorder: AudioRecord? = null
-            try {
-                recorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
-                    sampleRate,
-                    AudioFormat.CHANNEL_IN_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT,
-                    minBuf * 2,
-                )
-                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    Log.w("RecordingFGS", "AudioRecord failed to initialize")
-                    return@Thread
-                }
-                recorder.startRecording()
-                val buf = ByteArray(minBuf)
-                FileOutputStream(outFile).use { fos ->
-                    while (isCapturingPcm.get()) {
-                        val read = recorder.read(buf, 0, buf.size)
-                        if (read > 0) {
-                            fos.write(buf, 0, read)
+    private fun startPcmCapture(courseId: String, courseName: String, backend: String) {
+        val loop = checkNotNull(CaptureLoop.open(::AndroidCaptureSource)) { "Microphone unavailable" }
+        capture = loop
+        try {
+            Thread({
+                var error: String? = null
+                try {
+                    loop.start()
+                    RecordingFiles.capture(noBackupFilesDir, courseId, courseName, backend, RecordingMarkerBus::markCount) { out ->
+                        loop.readInto(out) {
+                            RecordingMarkerBus.captureChanged(true, "正在记录《$courseName》")
                         }
                     }
+                } catch (failure: Exception) {
+                    Log.w("RecordingFGS", "Capture interrupted", failure)
+                    error = "录音中断，正在检查可恢复片段"
+                } finally {
+                    loop.close()
+                    val message = error ?: "原音已保存，正在处理转写"
+                    mainHandler.post {
+                        capture = null
+                        RecordingMarkerBus.captureChanged(false, message)
+                        RecordingMarkerBus.requestRescan()
+                        releaseResources()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
-                Log.i("RecordingFGS", "Saved 16kHz PCM: ${outFile.absolutePath} (${outFile.length()} bytes)")
-            } catch (e: Exception) {
-                Log.w("RecordingFGS", "PCM capture error: ${e.message}")
-            } finally {
-                runCatching { recorder?.stop() }
-                runCatching { recorder?.release() }
-            }
-        }, "ClassAgentPcmCapture").also { it.start() }
-    }
-
-    private fun stopPcmCapture(): File? {
-        isCapturingPcm.set(false)
-        runCatching { captureThread?.join(1500L) }
-        captureThread = null
-        return currentPcmFile
+            }, "ClassAgentPcmCapture").start()
+        } catch (failure: Exception) {
+            loop.close()
+            capture = null
+            throw failure
+        }
     }
 
     private fun releaseResources() {
-        stopPcmCapture()
+        capture?.stop()
         pendingSingleClick?.let { mainHandler.removeCallbacks(it) }
         pendingSingleClick = null
         mediaSession?.isActive = false
@@ -297,6 +273,7 @@ class RecordingForegroundService : Service() {
             .setOngoing(true)
             .addAction(0, "没听懂", actionPendingIntent(ACTION_MARK_CONFUSED, 1))
             .addAction(0, "重要", actionPendingIntent(ACTION_MARK_IMPORTANT, 2))
+            .addAction(0, "结束录音", actionPendingIntent(ACTION_STOP, 3))
             .build()
     }
 }

@@ -78,11 +78,11 @@ fun LibraryTabView(
     var showAddDoc by remember { mutableStateOf(false) }
     var docTitle by remember { mutableStateOf("") }
     var docContent by remember { mutableStateOf("") }
-    var targetCourseId by remember(courseHubs) {
+    var targetCourseId by remember(courseHubs.map { it.id }) {
         mutableStateOf(courseHubs.firstOrNull()?.id ?: "")
     }
 
-    val allNotes = remember(courseHubs) {
+    val allNotes = remember(courseHubs.toList()) {
         courseHubs.flatMap { hub ->
             hub.notes.map { LibraryNoteEntry(hub.id, hub.name, it) }
         }
@@ -90,12 +90,12 @@ fun LibraryTabView(
     val filteredNotes = remember(allNotes, selectedCourseId) {
         if (selectedCourseId == null) allNotes else allNotes.filter { it.courseId == selectedCourseId }
     }
-    val filteredArchives = remember(archives, selectedCourseId, courseHubs) {
+    val filteredArchives = remember(archives.toList(), selectedCourseId, courseHubs.toList()) {
         if (selectedCourseId == null) {
             archives
         } else {
             val targetName = courseHubs.firstOrNull { it.id == selectedCourseId }?.name
-            archives.filter { it.courseName == targetName }
+            archives.filter { if (it.courseId != null) it.courseId == selectedCourseId else it.courseName == targetName }
         }
     }
 

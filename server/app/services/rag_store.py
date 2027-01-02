@@ -9,17 +9,23 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Optional
-
-import httpx
-
-from app.core.config import get_settings
+from typing import Any, Optional, Protocol
 
 logger = logging.getLogger(__name__)
 
 _CJK_RUN_RE = re.compile(r"[\u4e00-\u9fff]+")
 _ASCII_TOKEN_RE = re.compile(r"[a-zA-Z0-9_+#'.-]+")
 _DEFAULT_DB_PATH = Path(__file__).resolve().parents[2] / "data" / "rag_index.db"
+
+
+class EmbeddingSettings(Protocol):
+    embedding_base_url: str
+    embedding_api_key: str
+    embedding_model: str
+
+
+class StaleSnapshot(ValueError):
+    """A newer snapshot of this collection is already committed."""
 
 
 def tokenize_zh_hybrid(text: str) -> str:
@@ -137,7 +143,13 @@ class RagStore:
     Memory footprint: ~15-35 MB for tens of thousands of course chunks; zero extra daemon.
     """
 
-    def __init__(self, db_path: Optional[Path] = None) -> None:
+    def __init__(
+        self, db_path: Optional[Path] = None, *, settings: Optional[EmbeddingSettings] = None
+    ) -> None:
+        if settings is None:
+            from app.core.config import get_settings
+            settings = get_settings()
+        self.settings = settings
         self.db_path = Path(db_path) if db_path else _DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
@@ -145,10 +157,20 @@ class RagStore:
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
 
+    def close(self) -> None:
+        with self._lock:
+            self._conn.close()
+
     def _init_schema(self) -> None:
         with self._lock:
             self._conn.execute("PRAGMA journal_mode=WAL;")
-            self._conn.execute("PRAGMA synchronous=NORMAL;")
+            self._conn.execute("PRAGMA synchronous=FULL;")
+            self._conn.execute(
+                """CREATE TABLE IF NOT EXISTS rag_revisions (
+                    user_id TEXT NOT NULL, prefix TEXT NOT NULL, revision INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, prefix)
+                )"""
+            )
             self._conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS rag_chunks (
@@ -190,17 +212,19 @@ class RagStore:
             self._conn.commit()
 
     def embedding_enabled(self) -> bool:
-        settings = get_settings()
+        settings = self.settings
         return bool(settings.embedding_base_url.strip() and settings.embedding_api_key.strip())
 
     def fetch_embeddings_sync(self, texts: list[str]) -> Optional[list[list[float]]]:
-        settings = get_settings()
+        settings = self.settings
         if not (settings.embedding_base_url.strip() and settings.embedding_api_key.strip()):
             return None
         if not texts:
             return []
         url = settings.embedding_base_url.rstrip("/") + "/embeddings"
         try:
+            import httpx
+
             with httpx.Client(timeout=8.0) as client:
                 resp = client.post(
                     url,
@@ -216,11 +240,29 @@ class RagStore:
             return None
 
     def upsert_documents(self, docs: list[RagDocument], *, user_id: str = "", auto_embed: bool = True) -> int:
-        if not docs:
-            return 0
+        count, _ = self.write_batch(docs, user_id=user_id, auto_embed=auto_embed)
+        return count
+
+    def write_batch(
+        self,
+        docs: list[RagDocument],
+        *,
+        user_id: str,
+        auto_embed: bool = True,
+        replace_prefix: Optional[str] = None,
+        replace_revision: Optional[int] = None,
+    ) -> tuple[int, int]:
+        """Commit a complete owner-scoped batch, its FTS rows and revision together."""
+        if replace_prefix is not None:
+            if not replace_prefix.strip() or any(not d.doc_id.startswith(replace_prefix) for d in docs):
+                raise ValueError("Invalid collection prefix or out-of-collection document")
+        elif replace_revision is not None:
+            raise ValueError("Revision requires a collection prefix")
+        if len({d.doc_id for d in docs}) != len(docs):
+            raise ValueError("Duplicate document in batch")
         owner = str(user_id)
         now = time.time()
-        settings = get_settings()
+        settings = self.settings
         missing_idx = [i for i, d in enumerate(docs) if d.embedding is None]
         if auto_embed and missing_idx and self.embedding_enabled():
             texts = [f"{docs[i].course_name} {docs[i].title}\n{docs[i].content}" for i in missing_idx]
@@ -230,13 +272,40 @@ class RagStore:
                     docs[idx].embedding = vec
 
         upserted = 0
-        with self._lock:
+        deleted = 0
+        # sqlite3.Connection's context manager rolls back both on write failures
+        # and on a failed COMMIT. Acquire the database write lock before reading
+        # the revision, including when multiple API processes share a WAL.
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            if replace_prefix is not None:
+                previous = self._conn.execute(
+                    "SELECT revision FROM rag_revisions WHERE user_id = ? AND prefix = ?",
+                    (owner, replace_prefix),
+                ).fetchone()
+                if previous and (replace_revision is None or replace_revision <= previous["revision"]):
+                    raise StaleSnapshot("A newer or equal collection revision already exists")
+                if replace_revision is not None:
+                    self._conn.execute(
+                        """INSERT INTO rag_revisions (user_id, prefix, revision) VALUES (?, ?, ?)
+                           ON CONFLICT(user_id, prefix) DO UPDATE SET revision = excluded.revision""",
+                        (owner, replace_prefix, replace_revision),
+                    )
+                # Prefix is literal: %, _, case and backslash have no wildcard semantics.
+                prefix = f"{owner}::{replace_prefix}" if owner else replace_prefix
+                args = (owner, prefix, prefix)
+                match = "user_id = ? AND substr(doc_id, 1, length(?)) = ?"
+                self._conn.execute(
+                    f"DELETE FROM rag_chunks_fts WHERE doc_id IN (SELECT doc_id FROM rag_chunks WHERE {match})",
+                    args,
+                )
+                deleted = self._conn.execute(f"DELETE FROM rag_chunks WHERE {match}", args).rowcount
             for d in docs:
                 scoped_id = f"{owner}::{d.doc_id}" if owner else d.doc_id
                 emb_blob = _pack_embedding(d.embedding) if d.embedding else None
                 emb_model = settings.embedding_model if d.embedding else None
                 citation = d.citation_label or f"《{d.course_name}》· {d.title}" if d.course_name else d.title
-                self._conn.execute(
+                cursor = self._conn.execute(
                     """
                     INSERT INTO rag_chunks (
                         doc_id, user_id, scope_type, scope_id, course_name, source_kind,
@@ -250,8 +319,8 @@ class RagStore:
                         title=excluded.title,
                         content=excluded.content,
                         citation_label=excluded.citation_label,
-                        embedding=COALESCE(excluded.embedding, rag_chunks.embedding),
-                        embedding_model=COALESCE(excluded.embedding_model, rag_chunks.embedding_model),
+                        embedding=excluded.embedding,
+                        embedding_model=excluded.embedding_model,
                         updated_at=excluded.updated_at
                     WHERE rag_chunks.user_id = excluded.user_id
                     """,
@@ -270,6 +339,8 @@ class RagStore:
                         now,
                     ),
                 )
+                if cursor.rowcount != 1:
+                    raise ValueError("Conflicting document ownership")
                 self._conn.execute("DELETE FROM rag_chunks_fts WHERE doc_id = ?", (scoped_id,))
                 self._conn.execute(
                     """
@@ -285,24 +356,11 @@ class RagStore:
                     ),
                 )
                 upserted += 1
-            self._conn.commit()
-        return upserted
+        return upserted, deleted
 
     def delete_by_prefix(self, doc_id_prefix: str, *, user_id: str = "") -> int:
-        owner = str(user_id)
-        pattern = f"{owner}::{doc_id_prefix}%" if owner else f"{doc_id_prefix}%"
-        with self._lock:
-            rows = self._conn.execute(
-                "SELECT doc_id FROM rag_chunks WHERE user_id = ? AND doc_id LIKE ?", (owner, pattern)
-            ).fetchall()
-            ids = [r["doc_id"] for r in rows]
-            if not ids:
-                return 0
-            self._conn.execute("DELETE FROM rag_chunks WHERE user_id = ? AND doc_id LIKE ?", (owner, pattern))
-            for doc_id in ids:
-                self._conn.execute("DELETE FROM rag_chunks_fts WHERE doc_id = ?", (doc_id,))
-            self._conn.commit()
-            return len(ids)
+        _, deleted = self.write_batch([], user_id=user_id, replace_prefix=doc_id_prefix)
+        return deleted
 
     def search(
         self,
@@ -310,6 +368,8 @@ class RagStore:
         *,
         user_id: str = "",
         course_name: Optional[str] = None,
+        scope_type: Optional[str] = None,
+        scope_id: Optional[str] = None,
         top_k: int = 5,
         query_embedding: Optional[list[float]] = None,
         min_rrf_score: float = 0.008,
@@ -331,33 +391,31 @@ class RagStore:
             if embs:
                 query_embedding = embs[0]
 
+        scope_sql = "c.user_id = ?"
+        scope_args = [owner]
+        if course_name:
+            scope_sql += " AND c.course_name = ?"
+            scope_args.append(course_name)
+        if scope_type is not None or scope_id is not None:
+            if not scope_type or not scope_id:
+                raise ValueError("Both scope_type and scope_id are required")
+            scope_sql += " AND c.scope_type = ? AND c.scope_id = ?"
+            scope_args.extend([scope_type, scope_id])
+
         with self._lock:
             if fts_q:
                 try:
-                    if course_name:
-                        rows = self._conn.execute(
-                            """
-                            SELECT c.*, bm25(rag_chunks_fts, 0.0, 1.5, 2.5, 1.0, 0.0) AS rank_score
-                            FROM rag_chunks_fts
-                            JOIN rag_chunks c ON c.doc_id = rag_chunks_fts.doc_id
-                            WHERE rag_chunks_fts MATCH ? AND c.user_id = ? AND c.course_name LIKE ?
-                            ORDER BY rank_score ASC
-                            LIMIT ?
-                            """,
-                            (fts_q, owner, f"%{course_name}%", max(top_k * 4, 20)),
-                        ).fetchall()
-                    else:
-                        rows = self._conn.execute(
-                            """
-                            SELECT c.*, bm25(rag_chunks_fts, 0.0, 1.5, 2.5, 1.0, 0.0) AS rank_score
-                            FROM rag_chunks_fts
-                            JOIN rag_chunks c ON c.doc_id = rag_chunks_fts.doc_id
-                            WHERE rag_chunks_fts MATCH ? AND c.user_id = ?
-                            ORDER BY rank_score ASC
-                            LIMIT ?
-                            """,
-                            (fts_q, owner, max(top_k * 4, 20)),
-                        ).fetchall()
+                    rows = self._conn.execute(
+                        f"""
+                        SELECT c.*, bm25(rag_chunks_fts, 0.0, 1.5, 2.5, 1.0, 0.0) AS rank_score
+                        FROM rag_chunks_fts
+                        JOIN rag_chunks c ON c.doc_id = rag_chunks_fts.doc_id
+                        WHERE rag_chunks_fts MATCH ? AND {scope_sql}
+                        ORDER BY rank_score ASC
+                        LIMIT ?
+                        """,
+                        (fts_q, *scope_args, max(top_k * 4, 20)),
+                    ).fetchall()
                     for idx, r in enumerate(rows):
                         doc_id = r["doc_id"]
                         bm25_ranks[doc_id] = idx + 1
@@ -367,16 +425,10 @@ class RagStore:
                     logger.warning("FTS5 query failed (%s): %s", fts_q, exc)
 
             if query_embedding:
-                if course_name:
-                    vec_rows = self._conn.execute(
-                        "SELECT * FROM rag_chunks WHERE user_id = ? AND embedding IS NOT NULL AND course_name LIKE ?",
-                        (owner, f"%{course_name}%"),
-                    ).fetchall()
-                else:
-                    vec_rows = self._conn.execute(
-                        "SELECT * FROM rag_chunks WHERE user_id = ? AND embedding IS NOT NULL",
-                        (owner,),
-                    ).fetchall()
+                vec_rows = self._conn.execute(
+                    f"SELECT c.* FROM rag_chunks c WHERE {scope_sql} AND embedding IS NOT NULL AND embedding_model = ?",
+                    (*scope_args, self.settings.embedding_model),
+                ).fetchall()
                 scored_vecs: list[tuple[float, sqlite3.Row]] = []
                 for r in vec_rows:
                     vec = _unpack_embedding(r["embedding"])

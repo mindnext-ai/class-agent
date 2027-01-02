@@ -1,12 +1,18 @@
 package com.classagent.app.data
 
+import android.content.Context
 import com.classagent.app.BuildConfig
+import com.classagent.app.asr.PcmWindows
+import com.classagent.app.asr.TranscriptWindow
 import com.classagent.app.domain.model.AgentSoulConfig
 import com.classagent.app.domain.model.ChatEntry
 import com.classagent.app.domain.model.MemoryItem
 import com.classagent.app.domain.model.QuizOption
 import com.classagent.app.domain.model.QuizQuestion
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -20,8 +26,6 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 
 data class BackendHealth(
     val ok: Boolean,
@@ -34,6 +38,7 @@ data class BackendAsrResult(
     val elapsedMs: Long,
     val rtf: Float,
     val model: String,
+    val windows: List<TranscriptWindow> = emptyList(),
 )
 
 data class RagDocPayload(
@@ -78,54 +83,62 @@ object ClassAgentApiClient {
     }
 
     @Volatile
-    private var cachedAccessToken: String? = null
+    private var installation: InstallationIdentity? = null
+    private val initializationLock = Any()
 
-    @Volatile
-    private var cachedTokenBaseUrl: String? = null
+    private class Access(val base: String, val token: String, val expiresAt: Long)
 
-    fun setAccessToken(token: String?, baseUrl: String = DEFAULT_BASE_URL) {
-        val cleaned = token?.takeIf { it.isNotBlank() }
-        cachedAccessToken = cleaned
-        cachedTokenBaseUrl = if (cleaned != null) baseUrl.trimEnd('/') else null
+    private var access: Access? = null
+
+    fun initialize(context: Context) {
+        synchronized(initializationLock) {
+            if (installation == null) installation = InstallationIdentity(context.applicationContext.noBackupFilesDir)
+        }
     }
 
+    @Synchronized
     private fun clearAccessToken() {
-        cachedAccessToken = null
-        cachedTokenBaseUrl = null
+        access = null
     }
 
+    // All callers use Dispatchers.IO. Only one login/register operation can be in flight.
+    @Synchronized
     private fun ensureAccessToken(baseUrl: String): String? {
         val normalizedBase = baseUrl.trimEnd('/')
-        val existing = cachedAccessToken
-        if (!existing.isNullOrBlank() && cachedTokenBaseUrl == normalizedBase) {
-            return existing
-        }
-        var conn: HttpURLConnection? = null
+        val now = android.os.SystemClock.elapsedRealtime()
+        access?.takeIf { it.base == normalizedBase && now < it.expiresAt }?.let { return it.token }
         return try {
-            conn = (URL("$normalizedBase/auth/demo-login").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 5000
-                readTimeout = 8000
-                setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            val identity = installation?.credentials(normalizedBase) ?: return null
+            val payload = JSONObject()
+                .put("username", identity.username)
+                .put("password", identity.password)
+                .put("display_name", "同学")
+            for (endpoint in listOf("login", "register")) {
+                val conn = URL("$normalizedBase/auth/$endpoint").openConnection() as HttpURLConnection
+                try {
+                    conn.instanceFollowRedirects = false
+                    conn.requestMethod = "POST"
+                    conn.doOutput = true
+                    conn.connectTimeout = 5000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    conn.outputStream.bufferedWriter().use { it.write(payload.toString()) }
+                    if (conn.responseCode == 401 && endpoint == "login") continue
+                    if (conn.responseCode !in 200..299) return null
+                    val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                    if (json.optBoolean("is_demo", true) || json.getString("username") != identity.username) return null
+                    val token = json.getString("access_token").trim().takeIf { it.isNotEmpty() } ?: return null
+                    val ttl = json.optLong("expires_in", 300L).coerceIn(1L, 604800L)
+                    access = Access(normalizedBase, token, now + (ttl - 30L).coerceAtLeast(0L) * 1000L)
+                    return token
+                } finally {
+                    conn.disconnect()
+                }
             }
-            OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { it.write("{}") }
-            if (conn.responseCode !in 200..299) {
-                return null
-            }
-            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            val token = JSONObject(body).optString("access_token", "").trim()
-            if (token.isNotEmpty()) {
-                cachedAccessToken = token
-                cachedTokenBaseUrl = normalizedBase
-                token
-            } else {
-                null
-            }
-        } catch (_: Exception) {
             null
-        } finally {
-            conn?.disconnect()
+        } catch (_: Exception) {
+            // Corrupt credentials must not trigger a new account or an anonymous request.
+            null
         }
     }
 
@@ -149,6 +162,39 @@ object ClassAgentApiClient {
             }
         } catch (e: Exception) {
             BackendHealth(ok = false, modelSummary = "未连接后端（使用本地演示）")
+        }
+    }
+
+    suspend fun requestPlan(
+        systemPrompt: String,
+        userPrompt: String,
+        baseUrl: String = DEFAULT_BASE_URL,
+    ): String? = withContext(Dispatchers.IO) {
+        val token = ensureAccessToken(baseUrl) ?: return@withContext null
+        val conn = URL("$baseUrl/agent/plan").openConnection() as HttpURLConnection
+        try {
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 4000
+            conn.readTimeout = 10000
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            val request = JSONObject().put("instructions", systemPrompt).put("snapshot", userPrompt)
+            conn.outputStream.bufferedWriter().use { it.write(request.toString()) }
+            when (conn.responseCode) {
+                200 -> conn.inputStream.bufferedReader().use { it.readText() }
+                401 -> {
+                    clearAccessToken()
+                    null
+                }
+                502 -> "{}" // Invalid model proposal. Let the planner try once more.
+                else -> null
+            }
+        } catch (_: java.io.IOException) {
+            null
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -177,15 +223,15 @@ object ClassAgentApiClient {
                     },
                 )
             }
+            val token = ensureAccessToken(baseUrl) ?: return@withContext null
             val conn = (URL("$baseUrl/agent/chat").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
+                instanceFollowRedirects = false
                 doOutput = true
                 connectTimeout = 5000
                 readTimeout = 15000
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                ensureAccessToken(baseUrl)?.let { token ->
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
+                setRequestProperty("Authorization", "Bearer $token")
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
@@ -216,22 +262,48 @@ object ClassAgentApiClient {
         sampleRate: Int = 16000,
         baseUrl: String = DEFAULT_BASE_URL,
     ): BackendAsrResult? = withContext(Dispatchers.IO) {
-        if (!pcmFile.exists() || pcmFile.length() < 3200L) return@withContext null
-        var conn: HttpURLConnection? = null
+        if (!pcmFile.isFile || sampleRate != 16000 || PcmWindows.payloadSize(pcmFile) <= 0L) return@withContext null
+        val job = currentCoroutineContext()
+        val start = System.currentTimeMillis()
+        val duration = PcmWindows.payloadSize(pcmFile) / PcmWindows.BYTES_PER_SECOND.toFloat()
+        var model = "server-paraformer-zh"
         try {
-            val pcmBytes = pcmFile.readBytes()
-            val wavBytes = wrapPcm16MonoAsWav(pcmBytes, sampleRate)
-            val boundary = "----ClassAgentAsr${System.currentTimeMillis()}"
-            conn = (URL("$baseUrl/asr/offline/transcribe").openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"
-                doOutput = true
-                connectTimeout = 8000
-                readTimeout = 60000
-                setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
-                ensureAccessToken(baseUrl)?.let { token ->
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
+            val windows = PcmWindows.decode(pcmFile, { job.ensureActive() }) { pcm ->
+                val response = uploadWindow(pcm, baseUrl)
+                model = response.optString("model", model)
+                check(!response.isNull("text"))
+                response.getString("text")
             }
+            val elapsed = System.currentTimeMillis() - start
+            BackendAsrResult(
+                text = windows.joinToString("\n") { it.text },
+                durationSec = duration,
+                elapsedMs = elapsed,
+                rtf = elapsed / 1000f / duration,
+                model = model,
+                windows = windows,
+            )
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null // Leave the recording and any completed checkpoints pending.
+        }
+    }
+
+    private fun uploadWindow(pcm: ByteArray, baseUrl: String): JSONObject {
+        require(baseUrl.startsWith("https://") && pcm.size <= PcmWindows.MAX_BYTES)
+        val token = checkNotNull(ensureAccessToken(baseUrl)) { "Sign-in required" }
+        val boundary = "----ClassAgentAsr${System.currentTimeMillis()}"
+        val conn = URL("$baseUrl/asr/offline/transcribe").openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.instanceFollowRedirects = false
+            conn.doOutput = true
+            conn.connectTimeout = 8000
+            conn.readTimeout = 60000
+            conn.setRequestProperty("Content-Type", "multipart/form-data; boundary=$boundary")
+            conn.setRequestProperty("Authorization", "Bearer $token")
+            conn.setChunkedStreamingMode(32 * 1024)
             DataOutputStream(conn.outputStream).use { out ->
                 out.writeBytes("--$boundary\r\n")
                 out.writeBytes("Content-Disposition: form-data; name=\"use_default_glossary\"\r\n\r\n")
@@ -239,54 +311,18 @@ object ClassAgentApiClient {
                 out.writeBytes("--$boundary\r\n")
                 out.writeBytes("Content-Disposition: form-data; name=\"file\"; filename=\"recording.wav\"\r\n")
                 out.writeBytes("Content-Type: audio/wav\r\n\r\n")
-                out.write(wavBytes)
+                out.write(PcmWindows.header(pcm.size))
+                out.write(pcm)
                 out.writeBytes("\r\n--$boundary--\r\n")
                 out.flush()
             }
             val code = conn.responseCode
             if (code == 401) clearAccessToken()
-            if (code !in 200..299) {
-                return@withContext null
-            }
-            val body = BufferedReader(InputStreamReader(conn.inputStream, Charsets.UTF_8)).use { it.readText() }
-            val json = JSONObject(body)
-            val text = json.optString("text", "").trim()
-            if (text.isEmpty()) return@withContext null
-            BackendAsrResult(
-                text = text,
-                durationSec = json.optDouble("duration_sec", 0.0).toFloat(),
-                elapsedMs = (json.optDouble("elapsed_sec", 0.0) * 1000.0).toLong(),
-                rtf = json.optDouble("rtf", 0.0).toFloat(),
-                model = json.optString("model", "server-paraformer-zh"),
-            )
-        } catch (_: Exception) {
-            null
+            check(code in 200..299) { "ASR failed ($code)" }
+            return conn.inputStream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
         } finally {
-            conn?.disconnect()
+            conn.disconnect()
         }
-    }
-
-    private fun wrapPcm16MonoAsWav(pcmBytes: ByteArray, sampleRate: Int): ByteArray {
-        val channels = 1
-        val bitsPerSample = 16
-        val byteRate = sampleRate * channels * (bitsPerSample / 8)
-        val blockAlign = channels * (bitsPerSample / 8)
-        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
-            put("RIFF".toByteArray(Charsets.US_ASCII))
-            putInt(36 + pcmBytes.size)
-            put("WAVE".toByteArray(Charsets.US_ASCII))
-            put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16)
-            putShort(1.toShort()) // PCM
-            putShort(channels.toShort())
-            putInt(sampleRate)
-            putInt(byteRate)
-            putShort(blockAlign.toShort())
-            putShort(bitsPerSample.toShort())
-            put("data".toByteArray(Charsets.US_ASCII))
-            putInt(pcmBytes.size)
-        }.array()
-        return header + pcmBytes
     }
 
     suspend fun syncRagDocuments(
@@ -295,23 +331,32 @@ object ClassAgentApiClient {
         baseUrl: String = DEFAULT_BASE_URL,
     ): Boolean = withContext(Dispatchers.IO) {
         if (documents.isEmpty() && replacePrefix.isNullOrBlank()) return@withContext true
+        // Never advertise a partial snapshot as a complete replacement.
+        if (documents.size > 200 || documents.any { it.content.length > 8000 }) return@withContext false
         var conn: HttpURLConnection? = null
         try {
+            val revision = if (!replacePrefix.isNullOrBlank()) {
+                installation?.nextRevision(baseUrl) ?: return@withContext false
+            } else {
+                null
+            }
+            val token = ensureAccessToken(baseUrl) ?: return@withContext false
             val payload = JSONObject().apply {
                 if (!replacePrefix.isNullOrBlank()) {
                     put("replace_prefix", replacePrefix)
+                    put("replace_revision", revision)
                 }
                 put(
                     "documents",
                     JSONArray().apply {
-                        documents.take(200).forEach { d ->
+                        documents.forEach { d ->
                             put(
                                 JSONObject().apply {
                                     put("doc_id", d.docId)
                                     put("course_name", d.courseName)
                                     put("source_kind", d.sourceKind)
                                     put("title", d.title)
-                                    put("content", d.content.take(4000))
+                                    put("content", d.content)
                                     put("citation_label", d.citationLabel)
                                 },
                             )
@@ -321,13 +366,12 @@ object ClassAgentApiClient {
             }
             conn = (URL("$baseUrl/rag/upsert").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
+                instanceFollowRedirects = false
                 doOutput = true
                 connectTimeout = 5000
                 readTimeout = 15000
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                ensureAccessToken(baseUrl)?.let { token ->
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
+                setRequestProperty("Authorization", "Bearer $token")
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
@@ -394,16 +438,16 @@ object ClassAgentApiClient {
                     },
                 )
             }
+            val token = ensureAccessToken(baseUrl) ?: return@flow
             conn = (URL("$baseUrl/agent/chat/stream").openConnection() as HttpURLConnection).apply {
                 requestMethod = "POST"
+                instanceFollowRedirects = false
                 doOutput = true
                 connectTimeout = 8000
                 readTimeout = 45000
                 setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 setRequestProperty("Accept", "text/event-stream")
-                ensureAccessToken(baseUrl)?.let { token ->
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
+                setRequestProperty("Authorization", "Bearer $token")
             }
             OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
                 writer.write(payload.toString())
@@ -473,14 +517,16 @@ object ClassAgentApiClient {
                 if (label.isNotEmpty()) options.add(QuizOption(key, label))
             }
             val prompt = qObj.optString("prompt", "")
-            if (prompt.isNotEmpty() && options.size >= 2) {
+            val answer = qObj.optString("correct_key", "").trim().uppercase()
+            if (options.size != optsArr.length() || !isGradable(options.map { it.key }, answer)) continue
+            if (prompt.isNotBlank()) {
                 questions.add(
                     QuizQuestion(
                         id = qObj.optString("id", "q${i + 1}"),
                         index = qObj.optInt("index", i + 1),
                         prompt = prompt,
                         options = options,
-                        correctKey = qObj.optString("correct_key", options.first().key),
+                        correctKey = answer,
                         explanation = qObj.optString("explanation", "请结合定义与条件再核对一遍。"),
                     ),
                 )

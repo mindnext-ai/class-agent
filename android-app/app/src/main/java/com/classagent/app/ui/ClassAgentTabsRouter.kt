@@ -107,6 +107,9 @@ internal fun ClassAgentSecondaryTab(
     agentEventBus: AgentEventBus,
     agentCoordinator: AgentRuntimeCoordinator,
     recordingPipeline: AgentRecordingPipeline,
+    cloudOrigin: String,
+    backendUrl: String,
+    approvals: List<com.classagent.app.agent.runtime.StudyCommand>,
     backdrop: PrismalBackdrop,
     chromatic: Float,
     tokens: DesignColorTokens,
@@ -146,9 +149,9 @@ internal fun ClassAgentSecondaryTab(
                 onSelectCourseHub(course.id)
                 onSelectTab(0)
                 onStartRecording()
-                onShowToast("已开始《${course.name}》随堂录音")
             },
             onUpdateCourse = { updateCourseWithBehaviorEvents(courseHubs, agentEventBus, it) },
+            onEditConflict = { onShowToast("课次已发生变化，请重新打开核对，原资料已保留") },
             onSaveCourse = { saved ->
                 val idx = courseHubs.indexOfFirst { it.id == saved.id }
                 if (idx >= 0) {
@@ -165,6 +168,7 @@ internal fun ClassAgentSecondaryTab(
                             actionType = "add_schedule",
                             targetCourseId = saved.id,
                             targetItemId = saved.id,
+                            expectedSchedule = saved.slotVersion(),
                             timestampLabel = "刚刚",
                         ),
                     )
@@ -301,59 +305,35 @@ internal fun ClassAgentSecondaryTab(
                 onChangeAutonomyLevel(level)
                 onShowToast("已切换为「${level.label}」")
             },
+            approvals = approvals,
+            onDecision = { key, approve ->
+                val applied = recordingPipeline.decide(key, approve)
+                onShowToast(if (applied) "已处理" else "未执行，请查看暂停、配额与动态记录")
+            },
+            cloudOrigin = cloudOrigin,
+            backendUrl = backendUrl,
+            onCloudChange = { recordingPipeline.setCloudOrigin(if (it) backendUrl else "") },
             onToggleAgentPaused = { paused ->
                 val wasPaused = agentPaused
                 onSetAgentPaused(paused)
                 agentCoordinator.updateTrustConfig(AgentTrustConfig(autonomyLevel, paused))
                 if (wasPaused && !paused) {
                     scope.launch {
-                        val nowMs = System.currentTimeMillis()
-                        val hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
                         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                        val isOnlineNow = cm?.activeNetwork != null
-                        val snap = agentEventBus.buildSnapshot(
-                            courses = courseHubs.map {
-                                CourseStateSummary(it.id, it.name, noteCount = it.notes.size, pendingTodoCount = it.pendingTodoCount)
-                            },
-                            remainingTodayCourses = 0,
-                            upcomingDeadlines = courseHubs.flatMap { h -> h.todos.filter { !it.done }.map { "${h.name}: ${it.title}" } },
-                            streakDays = 1,
-                            dueReviewCount = reviewQueue.count { it.stageIndex < 3 },
-                            nowEpochMs = nowMs,
-                        )
-                        val processed = recordingPipeline.resumeFromPause(snap, hourNow, false, isOnlineNow)
+                        val processed = recordingPipeline.reconcile(cm?.activeNetwork != null)
                         onShowToast(if (processed > 0) "已恢复自主行动并汇总处理 $processed 条事件" else "已恢复小研自主行动")
                     }
                 } else {
                     onShowToast(if (paused) "已暂停自主行动（仅感知记录事件）" else "已恢复小研自主行动")
                 }
             },
-            onCompleteReviewRound = { reviewId ->
-                val rIdx = reviewQueue.indexOfFirst { it.id == reviewId }
-                if (rIdx >= 0) {
-                    val updated = LearningLoopEngine.advanceReviewStage(reviewQueue[rIdx])
-                    reviewQueue[rIdx] = updated
-                    onAcceptedIncrement()
-                    onShowToast(
-                        if (updated.stageIndex >= 3) "已巩固「${updated.knowledgePointTitle}」，7天留存达标！"
-                        else "已完成本轮复习，已推进至「${LearningLoopEngine.reviewStageLabel(updated.stageIndex)}」",
-                    )
-                }
-            },
             onPracticeReviewItem = { item ->
+                val card = com.classagent.app.agent.runtime.StudyEvidence.practice(item, System.currentTimeMillis())
+                val index = feed.indexOfFirst { it.id == card.id }
+                if (index < 0) feed.add(card)
                 item.courseId?.let(onSelectCourseHub)
-                feed.add(
-                    ChatEntry.QuizCard(
-                        id = "rq-quiz-${System.currentTimeMillis()}",
-                        title = "遗忘曲线重练 · ${item.knowledgePointTitle}",
-                        subtitle = "当前阶段：${LearningLoopEngine.reviewStageLabel(item.stageIndex)} · 《${item.courseName}》",
-                        questions = listOf(
-                            QuizQuestion("q-${item.id}", 1, item.questionPrompt, item.options, item.correctKey, item.explanation),
-                        ),
-                    ),
-                )
                 onSelectTab(0)
-                scope.launch { listState.animateScrollToItem(feed.lastIndex) }
+                scope.launch { listState.animateScrollToItem(if (index >= 0) index else feed.lastIndex) }
             },
             onUndoActionLog = onUndoActionLog,
             onDiscussInChat = { courseId, prompt ->

@@ -27,7 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.classagent.app.agent.perception.AgentEvent
 import com.classagent.app.agent.perception.AgentEventBus
 import com.classagent.app.agent.perception.AgentEventType
-import com.classagent.app.agent.verification.AgentVerifier
+import com.classagent.app.agent.runtime.AgentRecordingPipeline
+import com.classagent.app.agent.runtime.StudyEvidence
 import com.classagent.app.domain.model.ActionLogItem
 import com.classagent.app.domain.model.AgentCardAction
 import com.classagent.app.domain.model.AgentSoulConfig
@@ -58,7 +59,7 @@ internal fun ChatTabView(
     courseHubs: SnapshotStateList<CourseHub>,
     actionLogs: SnapshotStateList<ActionLogItem>,
     agentEventBus: AgentEventBus,
-    agentVerifier: AgentVerifier,
+    recordingPipeline: AgentRecordingPipeline,
     soul: AgentSoulConfig,
     backdrop: PrismalBackdrop,
     darkTheme: Boolean,
@@ -159,25 +160,27 @@ internal fun ChatTabView(
                         accentColor = accentColor,
                         onSelectOption = { qId, optKey ->
                             val i = feed.indexOfFirst { it.id == entry.id }
-                            if (i >= 0) {
-                                val updated = entry.selectedAnswers.toMutableMap().apply { put(qId, optKey) }
-                                feed[i] = entry.copy(selectedAnswers = updated)
+                            val latest = feed.getOrNull(i) as? ChatEntry.QuizCard
+                            if (latest != null && !latest.submitted) {
+                                feed[i] = latest.copy(selectedAnswers = latest.selectedAnswers + (qId to optKey))
                             }
                         },
                         onOpenAnswerChange = { text ->
                             val i = feed.indexOfFirst { it.id == entry.id }
-                            if (i >= 0) feed[i] = entry.copy(openAnswer = text)
+                            val latest = feed.getOrNull(i) as? ChatEntry.QuizCard
+                            if (latest != null && !latest.submitted) feed[i] = latest.copy(openAnswer = text)
                         },
-                        onSubmit = {
+                        onSubmit = submit@{
+                            val latest = feed.firstOrNull { it.id == entry.id } as? ChatEntry.QuizCard ?: return@submit
                             submitQuizCard(
-                                entry = entry,
+                                entry = latest,
                                 feed = feed,
                                 wrongQuestions = wrongQuestions,
                                 reviewQueue = reviewQueue,
                                 courseHubs = courseHubs,
                                 actionLogs = actionLogs,
                                 agentEventBus = agentEventBus,
-                                agentVerifier = agentVerifier,
+                                recordingPipeline = recordingPipeline,
                                 onShowToast = onShowToast,
                             )
                             scope.launch { listState.animateScrollToItem(feed.lastIndex) }
@@ -228,11 +231,15 @@ private fun submitQuizCard(
     courseHubs: SnapshotStateList<CourseHub>,
     actionLogs: SnapshotStateList<ActionLogItem>,
     agentEventBus: AgentEventBus,
-    agentVerifier: AgentVerifier,
+    recordingPipeline: AgentRecordingPipeline,
     onShowToast: (String) -> Unit,
 ) {
     val i = feed.indexOfFirst { it.id == entry.id }
-    if (i < 0) return
+    if (i < 0 || (feed[i] as? ChatEntry.QuizCard)?.submitted != false) return
+    if (!runCatching { recordingPipeline.submit(entry) }.getOrDefault(false)) {
+        onShowToast("请完整作答，或检查题目、课程和复测轮次是否仍有效")
+        return
+    }
     feed[i] = entry.copy(submitted = true)
     val answerSummary = entry.questions.joinToString("、") { q -> entry.selectedAnswers[q.id] ?: "-" }
     val userBubbleText = buildString {
@@ -248,11 +255,12 @@ private fun submitQuizCard(
     val wrongExplanations = entry.questions.mapNotNull { qq ->
         val userKey = entry.selectedAnswers[qq.id] ?: "-"
         if (userKey == qq.correctKey) return@mapNotNull null
-        if (wrongQuestions.none { it.prompt == qq.prompt }) {
+        val wrongId = "wq-" + StudyEvidence.key(entry.courseId.orEmpty(), entry.sourceId, qq.prompt)
+        if (wrongQuestions.none { it.id == wrongId }) {
             wrongQuestions.add(
                 0,
                 WrongQuestionItem(
-                    id = "wq-${System.currentTimeMillis()}-${qq.index}",
+                    id = wrongId,
                     quizTitle = entry.title,
                     prompt = qq.prompt,
                     options = qq.options,
@@ -262,89 +270,14 @@ private fun submitQuizCard(
                 ),
             )
         }
-        if (reviewQueue.none { it.questionPrompt == qq.prompt }) {
-            val matchedHub = courseHubs.firstOrNull { entry.title.contains(it.name) }
-            val rqId = "rq-${System.currentTimeMillis()}-${qq.index}"
-            val cName = matchedHub?.name ?: entry.title.take(6)
-            reviewQueue.add(
-                0,
-                ReviewQueueItem(
-                    id = rqId,
-                    courseId = matchedHub?.id,
-                    courseName = cName,
-                    knowledgePointTitle = qq.prompt.take(18).trimEnd('？', '?'),
-                    questionPrompt = qq.prompt,
-                    options = qq.options,
-                    correctKey = qq.correctKey,
-                    explanation = qq.explanation,
-                    stageIndex = 0,
-                    dueLabel = "1天轮 · 明天到期",
-                    completedCount = 0,
-                ),
-            )
-            actionLogs.add(
-                0,
-                ActionLogItem(
-                    id = "log-rq-${System.currentTimeMillis()}-${qq.index}",
-                    title = "错题排入遗忘曲线",
-                    detail = "《$cName》${qq.prompt.take(16)}… → 1天轮",
-                    actionType = "enqueue_review",
-                    targetCourseId = matchedHub?.id,
-                    targetItemId = rqId,
-                    timestampLabel = "刚刚",
-                ),
-            )
-        }
         val correctLabel = qq.options.firstOrNull { it.key == qq.correctKey }?.label ?: ""
         QuizExplanation(qq.index, qq.prompt, userKey, qq.correctKey, correctLabel, qq.explanation)
     }
     if (wrongExplanations.isNotEmpty()) {
-        onShowToast("已将 ${wrongExplanations.size} 道错题按 1/3/7 天排入遗忘曲线复习队列")
+        onShowToast("已记录 ${wrongExplanations.size} 道错题，复测安排见动态")
     }
     val correctCount = rows.count { it.isCorrect }
     val accuracy = if (entry.questions.isNotEmpty()) correctCount.toDouble() / entry.questions.size else 0.0
-    val matchedHub = courseHubs.firstOrNull { entry.title.contains(it.name) } ?: courseHubs.firstOrNull()
-    val qNowMs = System.currentTimeMillis()
-    val qHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    entry.questions.forEach { qq ->
-        val ok = (entry.selectedAnswers[qq.id] ?: "-") == qq.correctKey
-        val updatedMastery = agentEventBus.recordMasteryOutcome(
-            courseId = matchedHub?.id ?: "general",
-            courseName = matchedHub?.name ?: entry.title,
-            topicId = qq.id,
-            topicTitle = qq.prompt.take(16).trimEnd('？', '?'),
-            isCorrect = ok,
-            nowEpochMs = qNowMs,
-            hourOfDay = qHour,
-        )
-        agentVerifier.recordReviewOutcome(entry.id, accuracy)
-        if (!ok) {
-            actionLogs.add(
-                0,
-                ActionLogItem(
-                    id = "log-mastery-${qNowMs}-${qq.index}",
-                    title = "更新掌握度 · 排入薄弱复习",
-                    detail = "《${matchedHub?.name ?: "当前课程"}》${qq.prompt.take(14)}…",
-                    actionType = "info",
-                    targetCourseId = matchedHub?.id,
-                    timestampLabel = "刚刚",
-                    reason = "答题错误，掌握度调整至 ${"%.2f".format(updatedMastery.mastery)}（低于 0.50 进入薄弱复习）",
-                    resultSummary = "已更新端侧快照并排入 1 天轮",
-                ),
-            )
-        }
-    }
-    agentEventBus.publish(
-        AgentEvent(
-            id = "evt-quiz-$qNowMs",
-            type = AgentEventType.QUIZ_COMPLETED,
-            courseId = matchedHub?.id ?: "",
-            courseName = matchedHub?.name ?: entry.title,
-            payload = mapOf("accuracy" to "%.2f".format(accuracy), "total" to entry.questions.size.toString()),
-            timestampEpochMs = qNowMs,
-        ),
-        hourOfDay = qHour,
-    )
     feed.add(
         ChatEntry.QuizResultCard(
             id = "qr-${System.currentTimeMillis()}",
@@ -361,7 +294,7 @@ private fun submitQuizCard(
             id = "log-${System.currentTimeMillis()}",
             title = "批改随堂小测",
             detail = "${entry.title}：$correctCount/${entry.questions.size}",
-            reason = "测验完成触发掌握度与复习闭环更新",
+            reason = if (entry.courseId == null) "未关联课程，仅批改" else "按题目和课程记录本次作答",
             resultSummary = "正确率 ${(accuracy * 100).toInt()}%",
         ),
     )

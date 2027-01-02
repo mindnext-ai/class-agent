@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import (
     create_access_token,
@@ -25,6 +26,7 @@ class AuthCredentials(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
+    expires_in: int = Field(default_factory=lambda: get_settings().jwt_expire_minutes * 60)
     token_type: str = "bearer"
     user_id: str
     username: str
@@ -34,6 +36,8 @@ class TokenResponse(BaseModel):
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: AuthCredentials, db: AsyncSession = Depends(get_db)):
+    if payload.username.strip().casefold() == "demo_student":
+        raise HTTPException(status_code=409, detail="Reserved user name")
     exists = await db.execute(select(User).where(User.username == payload.username))
     if exists.scalar_one_or_none() is not None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Username already exists")
@@ -61,7 +65,8 @@ async def register(payload: AuthCredentials, db: AsyncSession = Depends(get_db))
 async def login(payload: AuthCredentials, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.username == payload.username))
     user = result.scalar_one_or_none()
-    if user is None or not verify_password(payload.password, user.password_hash):
+    if (user is None or user.is_demo or user.username == "demo_student"
+            or not verify_password(payload.password, user.password_hash)):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     return TokenResponse(
         access_token=create_access_token(user.id),
@@ -72,30 +77,10 @@ async def login(payload: AuthCredentials, db: AsyncSession = Depends(get_db)):
     )
 
 
-@router.post("/demo-login", response_model=TokenResponse)
-async def demo_login(db: AsyncSession = Depends(get_db)):
-    demo_username = "demo_student"
-    result = await db.execute(select(User).where(User.username == demo_username))
-    user = result.scalar_one_or_none()
-    if user is None:
-        user = User(
-            username=demo_username,
-            password_hash=hash_password("demo_only_not_for_prod"),
-            display_name="演示账号",
-            is_demo=True,
-        )
-        db.add(user)
-        await db.flush()
-        db.add(UserAgentSettings(user_id=user.id))
-        await db.commit()
-        await db.refresh(user)
-    return TokenResponse(
-        access_token=create_access_token(user.id),
-        user_id=str(user.id),
-        username=user.username,
-        display_name=user.display_name,
-        is_demo=user.is_demo,
-    )
+@router.post("/demo-login", status_code=status.HTTP_410_GONE)
+async def demo_login():
+    # Do not reassign a historical shared account or infer ownership of its index.
+    raise HTTPException(status_code=410, detail="Shared demo login retired. Upgrade the client.")
 
 
 @router.get("/me")

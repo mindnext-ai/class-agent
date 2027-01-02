@@ -83,6 +83,9 @@ class ClassAgentViewModel(
     private val _uiState = MutableStateFlow(
         ClassAgentUiState(
             soul = initialState.soul,
+            enableClassReminder = initialState.enableClassReminder,
+            enableDailyBrief = initialState.enableDailyBrief,
+            enableHomeworkPrompt = initialState.enableHomeworkPrompt,
             studyModeEnabled = initialState.studyModeEnabled,
             autonomyLevel = AutonomyLevel.fromKey(initialState.autonomyLevelKey),
             agentPaused = initialState.agentPaused,

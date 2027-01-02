@@ -204,6 +204,7 @@ fun ScheduleTabView(
     onOpenCourse: (CourseHub) -> Unit,
     onStartCourseRecording: (CourseHub) -> Unit = {},
     onUpdateCourse: (CourseHub) -> Unit = {},
+    onEditConflict: () -> Unit = {},
     onSaveCourse: (CourseHub) -> Unit = {},
     onDeleteCourse: (String) -> Unit = {},
     onModalSheetVisibleChanged: (Boolean) -> Unit = {},
@@ -214,10 +215,10 @@ fun ScheduleTabView(
     val weekDates = remember(currentWeek) { weekDatesForOffset(currentWeek - 16) }
 
     // Flatten primary + extra weekly slots into merged renderable blocks
-    val allBlocks = remember(courseHubs) {
+    val allBlocks = remember(courseHubs.toList()) {
         buildList {
             courseHubs.forEach { c ->
-                add(RenderedScheduleBlock(c, c.scheduleDay, c.startSlot, c.endSlot, c.room, c.timeRange))
+                if (c.scheduleEnabled) add(RenderedScheduleBlock(c, c.scheduleDay, c.startSlot, c.endSlot, c.room, c.timeRange))
                 c.extraSlots.forEach { ex ->
                     add(
                         RenderedScheduleBlock(
@@ -260,9 +261,7 @@ fun ScheduleTabView(
     }
 
     var detailCourseId by remember { mutableStateOf<String?>(null) }
-    val detailCourse = remember(courseHubs, detailCourseId) {
-        courseHubs.firstOrNull { it.id == detailCourseId }
-    }
+    val detailCourse = courseHubs.firstOrNull { it.id == detailCourseId }
     var editingCourse by remember { mutableStateOf<CourseHub?>(null) }
     var showAddSheet by remember { mutableStateOf(false) }
     var prefillDay by remember { mutableIntStateOf(5) }
@@ -720,7 +719,7 @@ fun ScheduleTabView(
                         onStartCourseRecording(course)
                     },
                     onToggleAutoStudy = { enabled ->
-                        onUpdateCourse(course.copy(autoStudyMode = enabled))
+                        courseHubs.editLatest(course.id) { it.copy(autoStudyMode = enabled) }?.let(onUpdateCourse)
                     },
                 )
             }
@@ -746,7 +745,9 @@ fun ScheduleTabView(
                     editingCourse = null
                 },
                 onConfirm = { saved ->
-                    onSaveCourse(saved)
+                    val before = editingCourse
+                    val merged = if (before == null) saved else courseHubs.mergeScheduleEdit(before, saved)
+                    if (merged == null) onEditConflict() else onSaveCourse(merged)
                     showAddSheet = false
                     editingCourse = null
                 },

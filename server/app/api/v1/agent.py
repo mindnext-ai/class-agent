@@ -40,14 +40,16 @@ class AgentSettingsPatch(BaseModel):
 
 
 @router.post("/qa/ask")
-async def ask_grounded_qa(
+def ask_grounded_qa(
     payload: QaAskRequest,
     user_id: UUID = Depends(get_current_user_id),
 ):
     from app.services.rag_store import get_rag_store
 
-    _ = user_id
-    hits = get_rag_store().search(payload.question, top_k=5)
+    hits = get_rag_store().search(
+        payload.question, user_id=str(user_id), scope_type=payload.scope_type,
+        scope_id=str(payload.scope_id), top_k=5,
+    )
     if not hits:
         return {
             "scope_type": payload.scope_type,

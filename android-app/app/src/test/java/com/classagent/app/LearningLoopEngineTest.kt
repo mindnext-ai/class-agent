@@ -99,7 +99,8 @@ class LearningLoopEngineTest {
         val (pending1, mastered1, pct1) = LearningLoopEngine.computeRetentionStats(allDone)
         assertEquals(0, pending1)
         assertEquals(3, mastered1)
-        assertEquals(96, pct1)
+        assertEquals(100, pct1)
+        assertEquals(0, LearningLoopEngine.computeRetentionStats(emptyList()).third)
         assert(pct1 > pct0)
     }
 

@@ -8,6 +8,7 @@ data class OfflineAsrResult(
     val durationSec: Float,
     val elapsedMs: Long,
     val modelName: String = OfflineZhAsrEngine.MODEL_LABEL,
+    val windows: List<TranscriptWindow> = emptyList(),
 ) {
     val rtf: Float
         get() = if (durationSec > 0f) (elapsedMs / 1000f) / durationSec else 0f

@@ -1,5 +1,7 @@
 # Class Agent — 面向大学生的学习 Personal Agent
 
+> **2027-01-01 修复候选版**　[11 项 P0、学习闭环与测试状态](docs/P0-and-learning-loop.md) · [后端迁移步骤](server/UPGRADE-P0.md)。共享演示登录已停用。替换容器前先备份并迁移旧索引。精简调试版已构建，Android 107 项 JVM 测试通过，真机验收待完成，历史版本说明以这两份变更记录为准。
+
 第二十届全国大学生软件创新大赛参赛工程。工程采用匿名化包名与标识（`com.classagent.app` / `class_agent`），不含学校名称、参赛成员个人信息及外部仓库账号地址。
 
 ## 项目简介

@@ -8,6 +8,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.MutableLongState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import com.classagent.app.asr.RecordingFiles
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -58,6 +62,7 @@ internal class ClassAgentRuntimeBundle(
     val agentVerifier: AgentVerifier,
     val agentCoordinator: AgentRuntimeCoordinator,
     val recordingPipeline: AgentRecordingPipeline,
+    val journalRevision: MutableLongState,
 )
 
 @Composable
@@ -85,7 +90,11 @@ internal fun rememberClassAgentRuntimeBundle(
     val memories = remember { mutableStateListOf<MemoryItem>().apply { addAll(initialState.memories) } }
     val liveMarkers = remember { mutableStateListOf<String>() }
 
-    val agentPerceptionStore = remember { SqlitePerceptionStore(context) }
+    val agentPerceptionStore = remember { SqlitePerceptionStore(context.applicationContext) }
+    DisposableEffect(agentPerceptionStore) {
+        onDispose { agentPerceptionStore.close() }
+    }
+    val journalRevision = remember { mutableLongStateOf(0L) }
     val agentEventBus = remember { AgentEventBus(agentPerceptionStore) }
     val agentBudget = remember { AgentBudgetGovernor() }
     val agentGateway = remember {
@@ -93,8 +102,8 @@ internal fun rememberClassAgentRuntimeBundle(
             courseHubs = courseHubs,
             reviewQueue = reviewQueue,
             feed = feed,
+            measurements = agentEventBus,
             onNotify = { title, body, reason ->
-                onShowToast("$title · $body")
                 AgentNotificationDispatcher.postProactiveNotification(
                     context = context,
                     title = title,
@@ -106,7 +115,16 @@ internal fun rememberClassAgentRuntimeBundle(
         )
     }
     val agentRegistry = remember { AgentToolRegistry(agentGateway) }
-    val agentPlanner = remember { AgentPlanner(agentRegistry, agentBudget) }
+    val pipelineRef = remember { arrayOfNulls<AgentRecordingPipeline>(1) }
+    val agentPlanner = remember {
+        AgentPlanner(agentRegistry, agentBudget, llmClient = { instructions, snapshot ->
+            val url = vm.current.backendBaseUrl
+            if (pipelineRef[0]?.cloudOrigin != url || vm.current.agentPaused) null else {
+                ClassAgentApiClient.requestPlan(instructions, snapshot, url)
+                    ?.takeIf { pipelineRef[0]?.cloudOrigin == url && vm.current.backendBaseUrl == url }
+            }
+        })
+    }
     val agentVerifier = remember { AgentVerifier(agentRegistry, agentBudget) }
     val agentCoordinator = remember {
         AgentRuntimeCoordinator(
@@ -122,19 +140,18 @@ internal fun rememberClassAgentRuntimeBundle(
         AgentRecordingPipeline(
             coordinator = agentCoordinator,
             onLogAction = { item -> actionLogs.add(0, item) },
-            onNotify = { title, body, reason ->
-                onShowToast("$title · $body")
-                AgentNotificationDispatcher.postProactiveNotification(
-                    context = context,
-                    title = title,
-                    body = body,
-                    reason = reason,
-                    paused = vm.current.agentPaused,
-                )
-            },
+            courses = courseHubs,
+            reviews = reviewQueue,
+            archives = archives,
+            feed = feed,
+            gateway = agentGateway,
+            allowHomework = { vm.current.enableHomeworkPrompt },
+            liveTrust = { AgentTrustConfig(vm.current.autonomyLevel, vm.current.agentPaused) },
+            changed = { journalRevision.longValue++ },
+            saved = initialState.agentLedger,
         )
     }
-
+    pipelineRef[0] = recordingPipeline
     return remember {
         ClassAgentRuntimeBundle(
             courses = courses,
@@ -150,6 +167,7 @@ internal fun rememberClassAgentRuntimeBundle(
             agentVerifier = agentVerifier,
             agentCoordinator = agentCoordinator,
             recordingPipeline = recordingPipeline,
+            journalRevision = journalRevision,
         )
     }
 }
@@ -164,20 +182,38 @@ internal fun ClassAgentSideEffects(
     currentMonthKey: String,
     listState: LazyListState,
 ) {
+    val committed = remember { mutableStateOf<PersistedAgentState?>(null) }
     LaunchedEffect(uiState.autonomyLevel, uiState.agentPaused) {
         bundle.agentCoordinator.updateTrustConfig(AgentTrustConfig(uiState.autonomyLevel, uiState.agentPaused))
-        AgentNotificationDispatcher.syncPausedState(context, uiState.agentPaused)
+        AgentNotificationDispatcher.syncPausedState(context, uiState.agentPaused, uiState.autonomyLevel.key)
     }
-    LaunchedEffect(bundle.courseHubs.toList()) {
-        AgentClockScheduler.rescheduleAll(context, bundle.courseHubs.toList())
+    LaunchedEffect(bundle) {
+        while (true) {
+            try {
+                val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                bundle.recordingPipeline.reconcile(cm?.activeNetwork != null)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                vm.showToast("学习事件尚未提交，将再次检查")
+            }
+            delay(60_000)
+        }
     }
     DisposableEffect(context) {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
                 scope.launch {
-                    val count = bundle.recordingPipeline.replayOfflineActions(isOnline = true)
-                    if (count > 0) vm.showToast("网络已恢复，已自动补执行 $count 项排队动作")
+                    RecordingMarkerBus.requestRescan()
+                    // Reactivate pending facts through the same policy, never replay tools directly.
+                    try {
+                        bundle.recordingPipeline.replayOfflineActions(isOnline = true)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        vm.showToast("已保留待处理任务，稍后重试")
+                    }
                 }
             }
         }
@@ -185,6 +221,11 @@ internal fun ClassAgentSideEffects(
         onDispose { runCatching { cm?.unregisterNetworkCallback(callback) } }
     }
     LaunchedEffect(
+        bundle.journalRevision.longValue,
+        bundle.feed.filterIsInstance<ChatEntry.QuizCard>().filter { it.courseId != null && !it.submitted },
+        uiState.enableHomeworkPrompt,
+        uiState.enableDailyBrief,
+        uiState.enableClassReminder,
         uiState.soul,
         bundle.memories.toList(),
         bundle.archives.toList(),
@@ -203,36 +244,65 @@ internal fun ClassAgentSideEffects(
         uiState.onboardingCompleted,
         uiState.monthlyCloudCalls,
     ) {
-        AgentLocalStore.save(
-            context,
-            PersistedAgentState(
-                soul = uiState.soul,
-                memories = bundle.memories.toList(),
-                archives = bundle.archives.toList(),
-                actionLogs = bundle.actionLogs.toList(),
-                acceptedCount = uiState.acceptedCount,
-                undoneCount = uiState.undoneCount,
-                dismissedCount = uiState.dismissedCount,
-                studyModeEnabled = uiState.studyModeEnabled,
-                backendBaseUrl = uiState.backendBaseUrl,
-                courses = bundle.courses.toList(),
-                wrongQuestions = bundle.wrongQuestions.toList(),
-                courseHubs = bundle.courseHubs.toList(),
-                reviewQueue = bundle.reviewQueue.toList(),
-                autonomyLevelKey = uiState.autonomyLevel.key,
-                agentPaused = uiState.agentPaused,
-                onboardingCompleted = uiState.onboardingCompleted,
-                monthlyCloudCalls = uiState.monthlyCloudCalls,
-                cloudCallsMonthKey = currentMonthKey,
-            ),
+        val saved = PersistedAgentState(
+            soul = uiState.soul,
+            memories = bundle.memories.toList(),
+            archives = bundle.archives.toList(),
+            actionLogs = bundle.actionLogs.toList(),
+            acceptedCount = uiState.acceptedCount,
+            undoneCount = uiState.undoneCount,
+            dismissedCount = uiState.dismissedCount,
+            studyModeEnabled = uiState.studyModeEnabled,
+            backendBaseUrl = uiState.backendBaseUrl,
+            courses = bundle.courses.toList(),
+            wrongQuestions = bundle.wrongQuestions.toList(),
+            courseHubs = bundle.courseHubs.toList(),
+            reviewQueue = bundle.reviewQueue.toList(),
+            autonomyLevelKey = uiState.autonomyLevel.key,
+            agentPaused = uiState.agentPaused,
+            onboardingCompleted = uiState.onboardingCompleted,
+            monthlyCloudCalls = uiState.monthlyCloudCalls,
+            cloudCallsMonthKey = currentMonthKey,
+            agentLedger = bundle.recordingPipeline.serialize(),
+            enableHomeworkPrompt = uiState.enableHomeworkPrompt,
+            enableClassReminder = uiState.enableClassReminder,
+            enableDailyBrief = uiState.enableDailyBrief,
         )
+        val result = AgentLocalStore.save(context, saved)
+        if (result.isFailure) {
+            committed.value = null
+            vm.showToast("本地保存失败，已保留上一版，未同步变更")
+            return@LaunchedEffect
+        }
+        committed.value = saved
+        runCatching {
+            bundle.recordingPipeline.acknowledgeSaved()
+            RecordingFiles.acknowledge(
+                context.noBackupFilesDir,
+                saved.archives.filter {
+                    it.audioFilePath != null &&
+                        (it.transcriptSegments.isNotEmpty() || it.topic == "未检测到语音" || it.topic == "本机录音")
+                }.map { it.id },
+            )
+        }.onFailure { vm.showToast("存档已写入，等待确认处理进度") }
+    }
+    val state = committed.value
+    LaunchedEffect(state?.courseHubs, state?.reviewQueue) {
+        if (state != null) AgentClockScheduler.rescheduleAll(context, state.courseHubs, state.reviewQueue)
     }
     LaunchedEffect(uiState.backendBaseUrl) {
         vm.setBackendHealth(ClassAgentApiClient.checkHealth(uiState.backendBaseUrl))
     }
-    LaunchedEffect(bundle.courseHubs.toList(), uiState.backendBaseUrl) {
-        val docs = buildRagDocsFromCourses(bundle.courseHubs.toList())
-        ClassAgentApiClient.syncRagDocuments(documents = docs, replacePrefix = "hub:", baseUrl = uiState.backendBaseUrl)
+    val origin = remember(bundle.journalRevision.longValue) { bundle.recordingPipeline.cloudOrigin }
+    LaunchedEffect(state?.courseHubs, state?.backendBaseUrl, origin, uiState.agentPaused) {
+        if (state == null || state.agentPaused || uiState.agentPaused || origin.isBlank() ||
+            state.backendBaseUrl != origin || state.courseHubs.isEmpty()
+        ) return@LaunchedEffect
+        delay(750L)
+        val docs = buildRagDocsFromCourses(state.courseHubs)
+        if (docs.isNotEmpty() && !ClassAgentApiClient.syncRagDocuments(documents = docs, replacePrefix = "hub:", baseUrl = origin)) {
+            vm.showToast("云端索引未更新，本机资料已保存")
+        }
     }
     LaunchedEffect(uiState.isRecording) {
         if (uiState.isRecording) {

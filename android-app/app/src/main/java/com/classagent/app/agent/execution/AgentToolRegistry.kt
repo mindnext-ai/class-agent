@@ -94,6 +94,10 @@ class AgentToolRegistry(
 
     fun hasTool(toolName: String): Boolean = specs.containsKey(toolName)
 
+    fun needsApproval(call: AgentToolCall): Boolean =
+        specs[call.toolName]?.extractionConfidenceGate == true &&
+            (!call.confidence.isFinite() || call.confidence !in EXTRACTION_CONFIDENCE_THRESHOLD..1.0)
+
     fun execute(
         call: AgentToolCall,
         userConfirmed: Boolean = false,
@@ -133,7 +137,7 @@ class AgentToolRegistry(
         val needsConfirmByPermission =
             spec.permission == ToolPermissionLevel.CONFIRM && !userConfirmed && !allowConfirmLevelAutonomously
         val needsConfirmByConfidence =
-            spec.extractionConfidenceGate && call.confidence < EXTRACTION_CONFIDENCE_THRESHOLD && !userConfirmed
+            needsApproval(call) && !userConfirmed
         if (needsConfirmByPermission || needsConfirmByConfidence) {
             val summary = if (needsConfirmByConfidence) {
                 "低置信度（${"%.2f".format(call.confidence)} < $EXTRACTION_CONFIDENCE_THRESHOLD）：待确认 ${call.toolName}"
@@ -147,6 +151,7 @@ class AgentToolRegistry(
                 confidence = call.confidence,
                 createdAtEpochMs = clockMs(),
             )
+            pendingConfirmations.removeAll { it.call.idempotencyKey == call.idempotencyKey }
             pendingConfirmations += pending
             return ToolExecutionResult(
                 status = ToolExecutionStatus.NEEDS_CONFIRMATION,
@@ -156,7 +161,17 @@ class AgentToolRegistry(
         }
 
         // 5. Execute tool with pre-write snapshot and rollback token
-        val result = runCatching { dispatch(call) }.getOrElse { exc ->
+        if (userConfirmed) pendingConfirmations.removeAll { it.call.idempotencyKey == call.idempotencyKey }
+        val result = runCatching {
+            val receipt = gateway.applyLearningCommand(call)
+            if (receipt == null) {
+                dispatch(call)
+            } else if (receipt.status == ToolExecutionStatus.EXECUTED && spec.undoable) {
+                receipt.copy(undoToken = registerUndo("undo-learning") { gateway.compensateLearningCommand(call, receipt) })
+            } else {
+                receipt
+            }
+        }.getOrElse { exc ->
             ToolExecutionResult(ToolExecutionStatus.FAILED, "Tool ${call.toolName} threw: ${exc.message}")
         }
 
@@ -167,12 +182,15 @@ class AgentToolRegistry(
     }
 
     fun undo(undoToken: String): Boolean {
-        val handler = undoHandlers.remove(undoToken) ?: return false
-        return runCatching { handler() }.getOrDefault(false)
+        val handler = undoHandlers[undoToken] ?: return false
+        if (!runCatching { handler() }.getOrDefault(false)) return false
+        undoHandlers.remove(undoToken)
+        executedKeys.entries.removeAll { it.value.undoToken == undoToken }
+        return true
     }
 
     private fun registerUndo(tokenPrefix: String, rollback: () -> Boolean): String {
-        val token = "$tokenPrefix-${clockMs()}-${undoHandlers.size + 1}"
+        val token = "$tokenPrefix-${java.util.UUID.randomUUID()}"
         undoHandlers[token] = rollback
         return token
     }
@@ -311,7 +329,7 @@ class AgentToolRegistry(
             }
             "modify_schedule" -> {
                 val courseId = p.getValue("courseId")
-                val day = p.getValue("day").toIntOrNull()?.coerceIn(1, 7)
+                val day = p.getValue("day").toIntOrNull()?.takeIf { it in 1..7 }
                     ?: return ToolExecutionResult(ToolExecutionStatus.FAILED, "Invalid day (1..7)")
                 val range = p.getValue("timeRange")
                 val ok = gateway.modifySchedule(courseId, day, range)

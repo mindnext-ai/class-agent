@@ -101,21 +101,18 @@ fun CoursesTabView(
     topPadding: Dp,
     bottomPadding: Dp,
 ) {
-    val selectedCourse = remember(courseHubs, selectedCourseId) {
-        courseHubs.firstOrNull { it.id == selectedCourseId }
-    }
+    val selectedCourse = courseHubs.firstOrNull { it.id == selectedCourseId }
 
     if (selectedCourse != null) {
         BackHandler(enabled = true) { onSelectCourse(null) }
         CourseDetailView(
             course = selectedCourse,
             archives = archives.filter {
-                it.courseName.equals(selectedCourse.name, ignoreCase = true) ||
-                    it.courseName.contains(selectedCourse.name) ||
-                    selectedCourse.name.contains(it.courseName)
+                if (it.courseId != null) it.courseId == selectedCourse.id
+                else it.courseName.equals(selectedCourse.name, ignoreCase = true)
             },
             onBack = { onSelectCourse(null) },
-            onUpdateCourse = onUpdateCourse,
+            onEdit = { edit -> courseHubs.editLatest(selectedCourse.id, edit)?.let(onUpdateCourse) },
             onOpenArchive = onOpenArchive,
             onAskAi = onAskAi,
             backdrop = backdrop,
@@ -356,7 +353,8 @@ fun CoursesTabView(
                                     color = tokens.textPrimary,
                                 )
                                 Text(
-                                    "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange}",
+                                    if (course.scheduleEnabled) "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange}"
+                                    else "${course.teacher} · 原课次已撤销",
                                     fontSize = 12.sp,
                                     color = tokens.textSecondary,
                                     maxLines = 1,
@@ -472,7 +470,7 @@ private fun CourseDetailView(
     course: CourseHub,
     archives: List<ClassArchiveItem>,
     onBack: () -> Unit,
-    onUpdateCourse: (CourseHub) -> Unit,
+    onEdit: ((CourseHub) -> CourseHub) -> Unit,
     onOpenArchive: (ClassArchiveItem) -> Unit,
     onAskAi: (prompt: String, feynman: Boolean) -> Unit,
     backdrop: PrismalBackdrop,
@@ -575,7 +573,8 @@ private fun CourseDetailView(
                                 color = tokens.textSecondary,
                             )
                             Text(
-                                "${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange} · ${course.semester}",
+                                if (course.scheduleEnabled) "${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange} · ${course.semester}"
+                                else "原课次已撤销 · ${course.semester}",
                                 fontSize = 12.sp,
                                 color = tokens.textTertiary,
                             )
@@ -585,6 +584,11 @@ private fun CourseDetailView(
                         }
                     }
 
+                    if (!course.scheduleEnabled) {
+                        QuickAiChip("恢复原课次 · ${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "日期待定" }} ${course.timeRange}", tokens) {
+                            onEdit { it.copy(scheduleEnabled = true) }
+                        }
+                    }
                     // Progress indicator
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -680,10 +684,11 @@ private fun CourseDetailView(
                                             else Color.Transparent,
                                         )
                                         .clickable {
-                                            val updated = course.chapters.map {
-                                                if (it.id == ch.id) it.copy(completed = !it.completed) else it
+                                            onEdit { current ->
+                                                current.copy(chapters = current.chapters.map {
+                                                    if (it.id == ch.id) it.copy(completed = !it.completed) else it
+                                                })
                                             }
-                                            onUpdateCourse(course.copy(chapters = updated))
                                         }
                                         .padding(horizontal = 10.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -797,7 +802,7 @@ private fun CourseDetailView(
                                                     done = false,
                                                     sourceHint = "手动添加",
                                                 )
-                                                onUpdateCourse(course.copy(todos = listOf(newTodo) + course.todos))
+                                                onEdit { it.copy(todos = listOf(newTodo) + it.todos) }
                                                 todoDraft = ""
                                                 showAddTodo = false
                                             }
@@ -842,10 +847,11 @@ private fun CourseDetailView(
                                             .clip(RoundedCornerShape(6.dp))
                                             .border(1.6.dp, tokens.textTertiary, RoundedCornerShape(6.dp))
                                             .clickable {
-                                                val updated = course.todos.map {
-                                                    if (it.id == todo.id) it.copy(done = true) else it
+                                                onEdit { current ->
+                                                    current.copy(todos = current.todos.map {
+                                                        if (it.id == todo.id) it.copy(done = true) else it
+                                                    })
                                                 }
-                                                onUpdateCourse(course.copy(todos = updated))
                                             },
                                     )
                                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -867,7 +873,7 @@ private fun CourseDetailView(
                                             .size(DesignTouchTargets.minTouch)
                                             .clip(CircleShape)
                                             .clickable {
-                                                onUpdateCourse(course.copy(todos = course.todos.filterNot { it.id == todo.id }))
+                                                onEdit { current -> current.copy(todos = current.todos.filterNot { it.id == todo.id }) }
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -929,10 +935,11 @@ private fun CourseDetailView(
                                             .clip(RoundedCornerShape(6.dp))
                                             .background(tokens.accent)
                                             .clickable {
-                                                val updated = course.todos.map {
-                                                    if (it.id == todo.id) it.copy(done = false) else it
+                                                onEdit { current ->
+                                                    current.copy(todos = current.todos.map {
+                                                        if (it.id == todo.id) it.copy(done = false) else it
+                                                    })
                                                 }
-                                                onUpdateCourse(course.copy(todos = updated))
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -957,7 +964,7 @@ private fun CourseDetailView(
                                             .size(DesignTouchTargets.minTouch)
                                             .clip(CircleShape)
                                             .clickable {
-                                                onUpdateCourse(course.copy(todos = course.todos.filterNot { it.id == todo.id }))
+                                                onEdit { current -> current.copy(todos = current.todos.filterNot { it.id == todo.id }) }
                                             },
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -1022,10 +1029,11 @@ private fun CourseDetailView(
                                         modifier = Modifier.weight(1f),
                                     )
                                     MasteryBadge(kp.mastery, tokens) {
-                                        val updated = course.knowledgePoints.map {
-                                            if (it.id == kp.id) it.copy(mastery = it.mastery.next()) else it
+                                        onEdit { current ->
+                                            current.copy(knowledgePoints = current.knowledgePoints.map {
+                                                if (it.id == kp.id) it.copy(mastery = it.mastery.next()) else it
+                                            })
                                         }
-                                        onUpdateCourse(course.copy(knowledgePoints = updated))
                                     }
                                 }
                                 if (kp.summary.isNotBlank()) {
@@ -1087,7 +1095,7 @@ private fun CourseDetailView(
                                             mastery = KnowledgeMastery.LEARNING,
                                             importance = 2,
                                         )
-                                        onUpdateCourse(course.copy(knowledgePoints = listOf(added) + course.knowledgePoints))
+                                        onEdit { it.copy(knowledgePoints = listOf(added) + it.knowledgePoints) }
                                         kpTitleDraft = ""
                                         kpSummaryDraft = ""
                                     },
@@ -1327,7 +1335,7 @@ private fun CourseDetailView(
                                                     content = noteContentDraft.trim(),
                                                     dateLabel = "刚刚",
                                                 )
-                                                onUpdateCourse(course.copy(notes = listOf(added) + course.notes))
+                                                onEdit { it.copy(notes = listOf(added) + it.notes) }
                                                 noteTitleDraft = ""
                                                 noteContentDraft = ""
                                                 showAddNote = false

@@ -129,7 +129,7 @@ class AgentRuntimeWiringTest {
     }
 
     @Test
-    fun recordingPipeline_offlineQueuesThenReplaysOnReconnect() = runBlocking {
+    fun recordingPipeline_offlineLocalWritesAreNeverRepeatedOnReconnect() = runBlocking {
         val logs = mutableListOf<ActionLogItem>()
         val (pipeline, coordinator, gw) = buildPipeline(logs = logs)
 
@@ -143,12 +143,13 @@ class AgentRuntimeWiringTest {
             hourOfDay = 15,
         )
 
-        assertTrue(res.queuedOffline)
-        assertTrue(gw.notes.isEmpty())
-        assertTrue(coordinator.verifier.pendingOfflineCount() >= 2)
+        assertFalse(res.queuedOffline)
+        assertTrue(res.noteCreated)
+        assertTrue(res.todoCreated)
+        assertEquals(0, coordinator.verifier.pendingOfflineCount())
 
         val replayed = pipeline.replayOfflineActions(isOnline = true)
-        assertTrue(replayed >= 2)
+        assertEquals(0, replayed)
         assertEquals(1, gw.notes.size)
         assertEquals(1, gw.todos.size)
     }

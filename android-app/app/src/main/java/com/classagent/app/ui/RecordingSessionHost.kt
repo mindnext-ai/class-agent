@@ -5,28 +5,22 @@ import android.net.ConnectivityManager
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.runtime.withFrameNanos
-import com.classagent.app.agent.runtime.AgentRecordingPipeline
 import com.classagent.app.asr.OfflineZhAsrEngine
 import com.classagent.app.data.BackendHealth
 import com.classagent.app.data.ChatHistoryItem
 import com.classagent.app.data.ChatStreamEvent
 import com.classagent.app.data.ClassAgentApiClient
-import com.classagent.app.RecordingAudioResult
-import com.classagent.app.data.RagDocPayload
+import com.classagent.app.asr.RecordingAudioResult
 import com.classagent.app.domain.model.ActionLogItem
 import com.classagent.app.domain.model.AgentCardAction
-import com.classagent.app.domain.model.AgentCardKind
-import com.classagent.app.domain.model.AgentSoulConfig
 import com.classagent.app.domain.model.AgentSoulEngine
 import com.classagent.app.domain.model.AudioEvidenceRef
 import com.classagent.app.domain.model.AudioTranscriptSegment
 import com.classagent.app.domain.model.ChatEntry
 import com.classagent.app.domain.model.ClassArchiveItem
 import com.classagent.app.domain.model.CourseHub
-import com.classagent.app.domain.model.CourseTodoItem
 import com.classagent.app.domain.model.LearningLoopEngine
 import com.classagent.app.domain.model.MemoryItem
-import com.classagent.app.domain.model.MemoryType
 import com.classagent.app.domain.model.RapportMetrics
 import com.classagent.app.domain.model.ReviewQueueItem
 import com.classagent.app.domain.model.WrongQuestionItem
@@ -36,96 +30,111 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Calendar
 
-internal suspend fun processSavedRecordingAudio(
-    context: Context,
-    scope: CoroutineScope,
+/** Persist/display the real file before ASR. The sidecar owns pending delivery until durable save. */
+internal fun archiveSavedRecording(
     saved: RecordingAudioResult,
-    courseHubs: List<CourseHub>,
-    selectedCourseHubId: String?,
-    backendBaseUrl: String,
-    feed: SnapshotStateList<ChatEntry>,
-    listState: LazyListState,
-    recordingPipeline: AgentRecordingPipeline,
+    archives: SnapshotStateList<ClassArchiveItem>,
+    markerCount: Int,
 ) {
-    val focusedHub = courseHubs.firstOrNull { it.id == selectedCourseHubId } ?: courseHubs.firstOrNull()
-    val cId = focusedHub?.id ?: "general"
-    val cName = focusedHub?.name ?: "课堂记录"
-    val hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-    val isOnlineNow = cm?.activeNetwork != null
-    val estDurationSec = (saved.byteCount / 32000f).coerceAtLeast(1f)
-    val useOffline = OfflineZhAsrEngine.isModelBundled(context)
-
-    val textAndMeta: Triple<String, Float, Pair<Long, Float>>? = if (useOffline) {
-        val res = runCatching { OfflineZhAsrEngine.transcribePcmFile(context, saved.pcmFile) }
-        val ok = res.getOrNull()
-        if (ok != null && ok.text.isNotBlank()) Triple(ok.text, ok.durationSec, ok.elapsedMs to ok.rtf)
-        else {
-            recordingPipeline.onRecordingCompleted(
-                courseId = cId,
-                courseName = cName,
-                topic = "随堂录音",
-                transcript = null,
-                durationSec = estDurationSec,
-                errorReason = res.exceptionOrNull()?.message ?: "端侧离线转写结果为空",
-                isOnline = isOnlineNow,
-                hourOfDay = hourNow,
-            )
-            return
-        }
-    } else {
-        val res = runCatching { ClassAgentApiClient.transcribeOfflineAudio(saved.pcmFile, baseUrl = backendBaseUrl) }
-        val ok = res.getOrNull()
-        if (ok != null && ok.text.isNotBlank()) Triple(ok.text, ok.durationSec, ok.elapsedMs to ok.rtf)
-        else {
-            recordingPipeline.onRecordingCompleted(
-                courseId = cId,
-                courseName = cName,
-                topic = "随堂录音",
-                transcript = null,
-                durationSec = estDurationSec,
-                errorReason = res.exceptionOrNull()?.message ?: if (!isOnlineNow) "当前离线，云端转写不可达" else "云端转写返回为空",
-                isOnline = isOnlineNow,
-                hourOfDay = hourNow,
-            )
-            return
-        }
-    }
-
-    val (text, durationSec, timing) = textAndMeta ?: return
-    val rtfStr = "%.3f".format(timing.second)
-    val heading = if (useOffline) "端侧离线转写完成" else "云端转写完成"
-    val timeLabel = if (useOffline) "离线本地" else "云端 ASR"
-    feed.add(
-        ChatEntry.AgentText(
-            id = "asr-${if (useOffline) "local" else "cloud"}-${System.currentTimeMillis()}",
-            text = "**$heading**（${"%.1f".format(durationSec)}s · 耗时 ${timing.first}ms · RTF $rtfStr）\n\n$text",
-            timeLabel = timeLabel,
+    if (archives.any { it.id == saved.sessionId }) return
+    val date = Calendar.getInstance().apply { timeInMillis = saved.startedAt }
+    val seconds = ((saved.byteCount + 31999L) / 32000L).toInt().coerceAtLeast(1)
+    archives.add(
+        0,
+        ClassArchiveItem(
+            id = saved.sessionId,
+            courseId = saved.courseId,
+            courseName = saved.courseName,
+            topic = if (saved.backend.isBlank()) "本机录音" else "原音已保留 · 待转写",
+            dateLabel = "${date.get(Calendar.MONTH) + 1}月${date.get(Calendar.DAY_OF_MONTH)}日",
+            durationLabel = formatDuration(seconds),
+            markerCount = markerCount,
+            hasPendingTodo = false,
+            durationSeconds = seconds,
+            audioFilePath = saved.wavFile.absolutePath,
         ),
     )
-    recordingPipeline.onRecordingCompleted(
-        courseId = cId,
-        courseName = cName,
-        topic = "随堂录音",
-        transcript = text,
-        durationSec = durationSec,
-        isOnline = isOnlineNow,
-        hourOfDay = hourNow,
-    )
-    listState.animateScrollToItem(feed.lastIndex)
-    scope.launch {
-        ClassAgentApiClient.syncRagDocuments(
-            documents = listOf(
-                RagDocPayload(
-                    docId = "transcript:${System.currentTimeMillis()}",
-                    courseName = cName,
-                    sourceKind = "transcript",
-                    title = "课堂语音转写",
-                    content = text,
-                    citationLabel = "课堂录音转写",
-                ),
+}
+
+internal suspend fun processSavedRecordingAudio(
+    context: Context,
+    saved: RecordingAudioResult,
+    backendBaseUrl: String,
+    bundle: ClassAgentRuntimeBundle,
+    onMessage: (String) -> Unit,
+) {
+    val archive = bundle.archives.firstOrNull { it.id == saved.sessionId } ?: return
+    if (saved.backend.isBlank() || archive.transcriptSegments.isNotEmpty() || archive.topic == "未检测到语音") return
+    val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    val isOnline = cm?.activeNetwork != null
+    val offline = OfflineZhAsrEngine.isModelBundled(context)
+    if (!offline && (saved.backend != backendBaseUrl || !isOnline)) {
+        onMessage("原音已保留，连接录制时授权的服务器后可继续转写")
+        return
+    }
+    val windows = try {
+        if (offline) {
+            OfflineZhAsrEngine.transcribePcmFile(context, saved.wavFile)?.windows
+        } else {
+            ClassAgentApiClient.transcribeOfflineAudio(saved.wavFile, baseUrl = backendBaseUrl)?.windows
+        }
+    } catch (cancel: kotlinx.coroutines.CancellationException) {
+        throw cancel
+    } catch (_: Exception) {
+        null
+    } catch (_: LinkageError) {
+        null
+    }
+    // The archive can be deleted while the network or decoder is active.
+    val index = bundle.archives.indexOfFirst { it.id == saved.sessionId }
+    if (index < 0 || !saved.wavFile.isFile) return
+    if (windows == null) {
+        onMessage("转写未完成，原音与已处理片段保留在本机")
+        return
+    }
+    if (windows.isEmpty()) {
+        bundle.archives[index] = archive.copy(topic = "未检测到语音")
+        onMessage("未检测到语音，已保留原音")
+        return
+    }
+    val text = windows.joinToString("\n") { it.text }
+    val duration = saved.byteCount / 32000f
+    val entryId = "asr-${saved.sessionId}"
+    if (bundle.feed.none { it.id == entryId }) {
+        bundle.feed.add(
+            ChatEntry.AgentText(
+                id = entryId,
+                text = "《${saved.courseName}》\n\n$text",
+                timeLabel = if (offline) "端侧转写" else "云端转写",
             ),
-            baseUrl = backendBaseUrl,
+        )
+    }
+    if (bundle.courseHubs.any { it.id == saved.courseId }) {
+        val decision = bundle.recordingPipeline.onRecordingCompleted(
+            courseId = saved.courseId,
+            courseName = saved.courseName,
+            topic = "随堂录音",
+            transcript = text,
+            durationSec = duration,
+            isOnline = isOnline,
+            hourOfDay = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
+            sessionId = saved.sessionId,
+            recordedAt = saved.startedAt,
+        )
+        if (!decision.succeeded) {
+            onMessage(decision.summary)
+            return // Keep the ASR checkpoints pending for a safe, idempotent delivery retry.
+        }
+    } else {
+        onMessage("未关联有效课程，已保留原音和转写，未写入其他课程")
+    }
+    val committed = bundle.archives.indexOfFirst { it.id == saved.sessionId }
+    if (committed >= 0) {
+        bundle.archives[committed] = archive.copy(
+            topic = "课堂录音 · 已转写",
+            transcriptSegments = windows.map {
+                AudioTranscriptSegment(it.offsetSec, "课堂原音", it.text)
+            },
         )
     }
 }
@@ -160,10 +169,8 @@ internal fun executeUndoActionLog(
             }
         }
         "add_schedule" -> {
-            val targetId = log.targetItemId
-            if (!targetId.isNullOrBlank() && courseHubs.removeAll { it.id == targetId }) {
-                rollbackNote = "，已移除自动添加的课程"
-            }
+            if (!courseHubs.undoPrimarySchedule(log)) return null
+            rollbackNote = "，已移除原课次，保留课程资料"
         }
         "enqueue_review" -> {
             val targetId = log.targetItemId
@@ -192,83 +199,11 @@ internal fun executeUndoActionLog(
             }
         }
     }
+    if (rollbackNote.isEmpty()) return null
     actionLogs[i] = log.copy(undone = true)
     return "已撤销「${log.title}」$rollbackNote"
 }
 
-internal fun finishRecordingLocally(
-    recordingSeconds: Int,
-    liveMarkers: List<String>,
-    courseHubs: List<CourseHub>,
-    selectedCourseHubId: String?,
-    archives: SnapshotStateList<ClassArchiveItem>,
-    feed: SnapshotStateList<ChatEntry>,
-    actionLogs: SnapshotStateList<ActionLogItem>,
-    onStopService: () -> Unit,
-) {
-    val elapsed = formatDuration(recordingSeconds)
-    val count = liveMarkers.size
-    val now = Calendar.getInstance()
-    val dateLabel = "${now.get(Calendar.MONTH) + 1}月${now.get(Calendar.DAY_OF_MONTH)}日"
-    val focusedHub = courseHubs.firstOrNull { it.id == selectedCourseHubId } ?: courseHubs.firstOrNull()
-    val activeCourseName = focusedHub?.name ?: "数据结构"
-    val archiveId = "rec-${System.currentTimeMillis()}"
-    val topicLabel = "现场录音 · $count 个标记（含课后小测）"
-    val sampleSegs = listOf(
-        AudioTranscriptSegment(0, "课堂开场", "本节《$activeCourseName》现场录音已开始，共捕获 $count 个重点标记。"),
-        AudioTranscriptSegment((recordingSeconds / 2).coerceAtLeast(1), "核心片段", "老师重点强调了本节核心推导步骤与易错边界条件。"),
-    )
-    onStopService()
-    archives.add(
-        0,
-        ClassArchiveItem(
-            id = archiveId,
-            courseName = activeCourseName,
-            topic = topicLabel,
-            dateLabel = dateLabel,
-            durationLabel = elapsed,
-            markerCount = count,
-            hasPendingTodo = count > 0,
-            durationSeconds = recordingSeconds.coerceAtLeast(60),
-            transcriptSegments = sampleSegs,
-        ),
-    )
-    val quizId = "post-quiz-${System.currentTimeMillis()}"
-    feed.add(
-        ChatEntry.ProactiveCard(
-            id = "sum-${System.currentTimeMillis()}",
-            kind = AgentCardKind.CLASS_SUMMARY,
-            badge = "刚刚结束 · $elapsed",
-            title = "《$activeCourseName》录音已存档，并自动生成 3 道课后巩固题",
-            body = "共捕获 $count 个手动/快捷标记。完成下方 3 题检测，答错的知识点将自动按 1天 / 3天 / 7天 排入遗忘曲线复习队列。",
-            timeHint = "课后闭环已触发",
-            actions = listOf(
-                AgentCardAction("open_archives", "查看课程资料", isPrimary = true),
-                AgentCardAction("dismiss", "知道了"),
-            ),
-        ),
-    )
-    feed.add(
-        ChatEntry.QuizCard(
-            id = quizId,
-            title = "《$activeCourseName》课后 3 题巩固",
-            subtitle = "答错的知识点将按 1天 → 3天 → 7天 自动排入遗忘曲线",
-            questions = LearningLoopEngine.buildPostClassQuizQuestions(activeCourseName, topicLabel),
-        ),
-    )
-    actionLogs.add(
-        0,
-        ActionLogItem(
-            id = "log-quiz-${System.currentTimeMillis()}",
-            title = "自动生成课后 3 道巩固题",
-            detail = "《$activeCourseName》· 答错自动排入 1/3/7 天遗忘曲线",
-            actionType = "generate_quiz",
-            targetCourseId = focusedHub?.id,
-            targetItemId = quizId,
-            timestampLabel = "刚刚",
-        ),
-    )
-}
 
 internal fun executeCardAction(
     entry: ChatEntry.ProactiveCard,
@@ -276,85 +211,44 @@ internal fun executeCardAction(
     feed: SnapshotStateList<ChatEntry>,
     courseHubs: SnapshotStateList<CourseHub>,
     actionLogs: SnapshotStateList<ActionLogItem>,
-    memories: SnapshotStateList<MemoryItem>,
-    soul: AgentSoulConfig,
+    reviewQueue: List<ReviewQueueItem>,
     scope: CoroutineScope,
     listState: LazyListState,
     onSelectTab: (Int) -> Unit,
     onAcceptedIncrement: () -> Unit,
     onDismissedIncrement: () -> Unit,
-    onOpenAudioEvidence: (String?, Int, String?) -> Unit,
     onShowToast: (String) -> Unit,
 ) {
     val idx = feed.indexOfFirst { it.id == entry.id }
     if (idx < 0) return
     when (action.id) {
         "open_archives" -> onSelectTab(2)
-        "add_calendar" -> {
-            onAcceptedIncrement()
-            feed[idx] = entry.copy(handledLabel = "已写入日历与待办（可撤销）", canUndo = true)
-            val targetHubIdx = courseHubs.indexOfFirst { entry.title.contains(it.name) }
-            var addedTodoId: String? = null
-            var addedCourseId: String? = null
-            if (targetHubIdx >= 0) {
-                val hub = courseHubs[targetHubIdx]
-                addedTodoId = "todo-auto-${System.currentTimeMillis()}"
-                addedCourseId = hub.id
-                val newTodo = CourseTodoItem(addedTodoId, entry.title.replace("还没完成", "").trim(), "明天 23:59", false, "小研自动创建")
-                courseHubs[targetHubIdx] = hub.copy(todos = listOf(newTodo) + hub.todos)
-            }
-            actionLogs.add(
-                0,
-                ActionLogItem(
-                    id = "log-${System.currentTimeMillis()}",
-                    title = "写入日历并创建待办",
-                    detail = entry.title,
-                    actionType = if (addedTodoId != null) "add_todo" else "add_calendar",
-                    targetCourseId = addedCourseId,
-                    targetItemId = addedTodoId,
-                    timestampLabel = "刚刚",
-                ),
-            )
-            onShowToast("已写入待办，可在「动态」页一键撤销")
-        }
-        "mark_done" -> {
-            onAcceptedIncrement()
-            feed[idx] = entry.copy(handledLabel = "已标记完成", canUndo = true)
-            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "标记待办完成", entry.title))
-        }
         "plan_evening" -> {
+            val tasks = com.classagent.app.agent.runtime.StudyEvidence.evening(
+                courseHubs, reviewQueue, System.currentTimeMillis(),
+            )
+            if (tasks.isEmpty()) {
+                onShowToast("没有未完成待办或到期复习")
+                return
+            }
             onAcceptedIncrement()
-            feed[idx] = entry.copy(handledLabel = "已生成今晚计划", canUndo = false)
-            val callPrefix = soul.userCallName.trim().takeIf { it.isNotEmpty() && it != "你" }?.let { "${it}，" } ?: ""
+            feed[idx] = entry.copy(handledLabel = "已列出今晚建议", canUndo = false)
             feed.add(
                 ChatEntry.AgentText(
                     id = "plan-${System.currentTimeMillis()}",
-                    text = "${callPrefix}好嘞，已帮你排好今晚：\n• 19:30–20:30《数据结构》实验报告二\n• 20:35–20:45 回顾「拉格朗日中值定理」\n随时可以让我调整时间。",
+                    text = tasks.joinToString("\n• ", prefix = "今晚建议，未写入日历\n• "),
                     timeLabel = "刚刚",
                 ),
             )
-            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "生成今晚学习计划", "已安排 2 项任务"))
+            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "生成今晚建议", tasks.joinToString("、")))
             scope.launch { listState.animateScrollToItem(feed.lastIndex) }
         }
-        "start_review" -> {
-            onAcceptedIncrement()
-            feed[idx] = entry.copy(handledLabel = "已生成随堂小测", canUndo = false)
-            feed.add(QuizSampleData.lagrangeQuiz())
-            actionLogs.add(0, ActionLogItem("log-${System.currentTimeMillis()}", "发起随堂复习小测", "拉格朗日中值定理（3 题）"))
-            scope.launch { listState.animateScrollToItem(feed.lastIndex) }
-        }
-        "play_source" -> onOpenAudioEvidence("a1", 2538, "数据结构")
-        "snooze" -> {
-            onDismissedIncrement()
-            feed[idx] = entry.copy(handledLabel = "已延后至今晚 20:00 提醒", canUndo = true)
-            if (memories.none { it.content.contains("晚间 20:00") }) {
-                memories.add(0, MemoryItem("m-${System.currentTimeMillis()}", MemoryType.HABIT, "偏好把临时提醒延后到晚间 20:00", "互动学习"))
-            }
-        }
+        "start_review" -> onSelectTab(1)
         "dismiss" -> {
             onDismissedIncrement()
             feed[idx] = entry.copy(handledLabel = "已阅", canUndo = false)
         }
+        else -> onShowToast("此卡片缺少可核验的操作对象，请从课程页操作")
     }
 }
 
@@ -520,7 +414,7 @@ internal fun dispatchUserChatMessage(
                         networkDone = true
                         revealJob.cancel()
                         if (rawBuffer.isNotEmpty()) updateReply(rawBuffer.toString()) else feed.removeAll { it.id == replyId }
-                        feed.add(card)
+                        feed.add(card.copy(courseId = state.selectedCourseHubId))
                     }
                     is ChatStreamEvent.Done -> networkDone = true
                 }

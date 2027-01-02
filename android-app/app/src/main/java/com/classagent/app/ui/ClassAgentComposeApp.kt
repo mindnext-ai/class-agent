@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -69,7 +70,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.classagent.app.RecordingMarkerBus
 import com.classagent.app.asr.OfflineZhAsrEngine
 import com.classagent.app.asr.QuickVoiceRecorder
-import com.classagent.app.data.AgentLocalStore
+import com.classagent.app.asr.RecordingFiles
 import com.classagent.app.data.ClassAgentApiClient
 import com.classagent.app.data.IcsScheduleParser
 import com.classagent.app.domain.model.ActionLogItem
@@ -80,7 +81,7 @@ import com.classagent.app.domain.model.ChatEntry
 import com.classagent.app.domain.model.CourseHub
 import com.classagent.app.domain.model.CourseMindMapNode
 import com.classagent.app.domain.model.MemoryItem
-import com.classagent.app.domain.model.QuizQuestion
+import com.classagent.app.agent.runtime.StudyEvidence
 import com.styropyr0.prismal.sources.prismalGlassLayer
 import com.styropyr0.prismal.sources.rememberPrismalGlassLayer
 import kotlinx.coroutines.isActive
@@ -92,7 +93,7 @@ import java.util.Locale
 
 @Composable
 fun ClassAgentComposeApp(
-    onRequestStartRecording: (onStarted: () -> Unit, onDenied: () -> Unit) -> Unit,
+    onRequestStartRecording: (courseId: String, name: String, backend: String, onDenied: () -> Unit) -> Unit,
     onStopRecording: () -> Unit,
     openTabRequest: Int = -1,
     openTabSignal: Int = 0,
@@ -101,7 +102,8 @@ fun ClassAgentComposeApp(
     val context = LocalContext.current
     val density = LocalDensity.current.density
     val scope = rememberCoroutineScope()
-    val initialState = remember { AgentLocalStore.load(context) }
+    val initialState = rememberRecoveredState() ?: return
+    ClassAgentApiClient.initialize(context.applicationContext)
     val currentMonthKey = remember { SimpleDateFormat("yyyy-MM", Locale.US).format(Date()) }
     val vm: ClassAgentViewModel = viewModel(
         factory = object : ViewModelProvider.Factory {
@@ -124,7 +126,6 @@ fun ClassAgentComposeApp(
     var agentAvatarState by VmStateProp({ trackedState.agentAvatarState.let { vm.current.agentAvatarState } }, { vm.setAgentAvatarState(it) })
     val recordingSeconds = trackedState.recordingSeconds
     var showLiveSheet by VmStateProp({ trackedState.showLiveSheet.let { vm.current.showLiveSheet } }, { vm.setShowLiveSheet(it) })
-    var consentAccepted by VmStateProp({ trackedState.consentAccepted.let { vm.current.consentAccepted } }, { vm.setConsentAccepted(it) })
     var showConsentDialog by VmStateProp({ trackedState.showConsentDialog.let { vm.current.showConsentDialog } }, { vm.setShowConsentDialog(it) })
     var showAttachMenu by VmStateProp({ trackedState.showAttachMenu.let { vm.current.showAttachMenu } }, { vm.setShowAttachMenu(it) })
     var attachMenuAnchorBounds by remember { mutableStateOf(Rect.Zero) }
@@ -163,7 +164,53 @@ fun ClassAgentComposeApp(
     val darkTheme = darkThemeOverride ?: systemDark
     val bundle = rememberClassAgentRuntimeBundle(context, initialState, vm) { topToastMessage = it }
     val listState = rememberLazyListState()
-    val quickVoiceRecorder = remember { QuickVoiceRecorder(context) }
+    val quickVoiceRecorder = remember {
+        QuickVoiceRecorder(context.applicationContext) {
+            scope.launch {
+                isQuickVoiceRecording = false
+                agentAvatarState = AgentAvatarState.IDLE
+                topToastMessage = "语音录制中断，请重试"
+            }
+        }
+    }
+    val localAsr = remember(context) { OfflineZhAsrEngine.isModelBundled(context) }
+    var voiceAuthorized by remember(backendBaseUrl) { mutableStateOf(false) }
+    var voiceConsentDialog by remember(backendBaseUrl) { mutableStateOf(false) }
+    if (voiceConsentDialog) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { voiceConsentDialog = false },
+            title = { androidx.compose.material3.Text("授权快捷语音转写") },
+            text = { androidx.compose.material3.Text("本次使用期间，快捷语音会发往 $backendBaseUrl 转写。授权后再次长按即可开始。") },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { voiceAuthorized = true; voiceConsentDialog = false }) {
+                    androidx.compose.material3.Text("允许")
+                }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { voiceConsentDialog = false }) {
+                    androidx.compose.material3.Text("取消")
+                }
+            },
+        )
+    }
+    DisposableEffect(context, selectedTab, showSettingsOverlay, backendBaseUrl) {
+        val lifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+        fun cancelVoice() {
+            quickVoiceRecorder.close()
+            if (vm.current.isQuickVoiceRecording) {
+                vm.setQuickVoiceRecording(false)
+                vm.setAgentAvatarState(AgentAvatarState.IDLE)
+            }
+        }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) cancelVoice()
+        }
+        lifecycle?.addObserver(observer)
+        onDispose {
+            lifecycle?.removeObserver(observer)
+            cancelVoice()
+        }
+    }
     val rapport = AgentSoulEngine.computeRapport(bundle.memories, acceptedCount, undoneCount, dismissedCount)
 
     ClassAgentSideEffects(context, scope, bundle, vm, uiState, currentMonthKey, listState)
@@ -288,35 +335,59 @@ fun ClassAgentComposeApp(
     val chromatic = if (chromaticEnabled) 0.25f else 0f
 
     fun startRecordingFlow() {
-        if (!consentAccepted) showConsentDialog = true
-        else onRequestStartRecording(
-            { isRecording = true; bundle.liveMarkers.clear() },
-            { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
-        )
+        if (isQuickVoiceRecording || isRecording) {
+            topToastMessage = "请先结束当前录音"
+            return
+        }
+        showConsentDialog = true
     }
     fun undoActionLog(logId: String) {
+        val i = bundle.actionLogs.indexOfFirst { it.id == logId }
+        if (i >= 0 && bundle.actionLogs[i].actionType == "verified_write") {
+            val old = bundle.actionLogs[i]
+            if (!old.undone && bundle.recordingPipeline.undo(logId)) {
+                bundle.actionLogs[i] = old.copy(undone = true, resultSummary = "变更已撤销")
+                vm.incrementUndone()
+                topToastMessage = "已撤销本次变更"
+            } else {
+                topToastMessage = "目标已变更或已作答，保留现有资料"
+            }
+            return
+        }
         executeUndoActionLog(logId, bundle.actionLogs, bundle.courseHubs, bundle.reviewQueue, bundle.feed)?.let {
             vm.incrementUndone()
             topToastMessage = it
-        }
+        } ?: run { topToastMessage = "原记录已变更或无法撤销，未修改任何资料" }
     }
     fun openAudioEvidence(archiveId: String?, timestampSec: Int, fallbackCourseName: String? = null) {
-        val target = bundle.archives.firstOrNull { it.id == archiveId }
-            ?: fallbackCourseName?.let { name -> bundle.archives.firstOrNull { it.courseName.contains(name) || name.contains(it.courseName) } }
-            ?: bundle.archives.firstOrNull()
+        val target = if (archiveId != null) bundle.archives.firstOrNull { it.id == archiveId }
+        else bundle.archives.singleOrNull { it.courseName == fallbackCourseName }
         if (target != null) activeAudioEvidence = target to timestampSec.coerceIn(0, target.durationSeconds.coerceAtLeast(1))
         else topToastMessage = "暂无可回听的课堂录音档案"
     }
     fun stopRecordingFlow() {
-        finishRecordingLocally(recordingSeconds, bundle.liveMarkers, bundle.courseHubs, selectedCourseHubId, bundle.archives, bundle.feed, bundle.actionLogs, onStopRecording)
-        isRecording = false
+        onStopRecording()
         showLiveSheet = false
-        topToastMessage = "已结束录音并自动生成 3 道课后巩固题"
-        scope.launch { listState.animateScrollToItem(bundle.feed.lastIndex) }
+        topToastMessage = "正在封存原音"
     }
     LaunchedEffect(Unit) {
-        RecordingMarkerBus.audioFiles.collect { saved ->
-            processSavedRecordingAudio(context, scope, saved, bundle.courseHubs, selectedCourseHubId, backendBaseUrl, bundle.feed, listState, bundle.recordingPipeline)
+        RecordingMarkerBus.status.collect { status ->
+            isRecording = status.recording
+            if (!status.recording) showLiveSheet = false
+            status.message?.let { topToastMessage = it }
+        }
+    }
+    LaunchedEffect(backendBaseUrl) {
+        RecordingMarkerBus.rescan.collect {
+            val pending = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                RecordingFiles.pending(context.noBackupFilesDir)
+            }
+            pending.forEach { saved ->
+                if (saved.wavFile.isFile) archiveSavedRecording(saved, bundle.archives, saved.markerCount)
+            }
+            pending.forEach { saved ->
+                processSavedRecordingAudio(context, saved, backendBaseUrl, bundle) { topToastMessage = it }
+            }
         }
     }
     fun sendUserMessage(overrideText: String? = null) {
@@ -327,7 +398,7 @@ fun ClassAgentComposeApp(
         dispatchUserChatMessage(rawQ, attached, vm, scope, listState, bundle.feed, bundle.archives, bundle.memories, bundle.wrongQuestions, bundle.courseHubs, rapport) { scrollToAbsoluteBottom() }
     }
     fun handleCardAction(entry: ChatEntry.ProactiveCard, action: AgentCardAction) {
-        executeCardAction(entry, action, bundle.feed, bundle.courseHubs, bundle.actionLogs, bundle.memories, soul, scope, listState, { selectedTab = it }, { vm.incrementAccepted() }, { vm.incrementDismissed() }, ::openAudioEvidence) { topToastMessage = it }
+        executeCardAction(entry, action, bundle.feed, bundle.courseHubs, bundle.actionLogs, bundle.reviewQueue, scope, listState, { selectedTab = it }, { vm.incrementAccepted() }, { vm.incrementDismissed() }) { topToastMessage = it }
     }
     fun launchVoiceQuery() {
         val hasMic = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -337,6 +408,10 @@ fun ClassAgentComposeApp(
             return
         }
         if (!isQuickVoiceRecording) {
+            if (!localAsr && !voiceAuthorized) {
+                voiceConsentDialog = true
+                return
+            }
             if (quickVoiceRecorder.start()) {
                 isQuickVoiceRecording = true
                 agentAvatarState = AgentAvatarState.RECORDING
@@ -348,10 +423,22 @@ fun ClassAgentComposeApp(
             topToastMessage = "正在识别语音…"
             scope.launch {
                 val pcmFile = quickVoiceRecorder.stopAndGetFile()
-                val recognized = if (pcmFile != null) {
-                    if (OfflineZhAsrEngine.isModelBundled(context)) runCatching { OfflineZhAsrEngine.transcribePcmFile(context, pcmFile)?.text }.getOrNull()
-                    else runCatching { ClassAgentApiClient.transcribeOfflineAudio(pcmFile, baseUrl = backendBaseUrl)?.text }.getOrNull()
-                } else null
+                val recognized = try {
+                    when {
+                        pcmFile == null -> null
+                        localAsr -> OfflineZhAsrEngine.transcribePcmFile(context, pcmFile)?.text
+                        voiceAuthorized -> ClassAgentApiClient.transcribeOfflineAudio(pcmFile, baseUrl = backendBaseUrl)?.text
+                        else -> null
+                    }
+                } catch (cancel: kotlinx.coroutines.CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                } catch (_: LinkageError) {
+                    null
+                } finally {
+                    pcmFile?.delete()
+                }
                 agentAvatarState = AgentAvatarState.IDLE
                 if (!recognized.isNullOrBlank()) {
                     inputText = if (inputText.isBlank()) recognized else "$inputText $recognized"
@@ -428,16 +515,29 @@ fun ClassAgentComposeApp(
                         selectedTab = 0
                         when (action) {
                             "retry_wrong" -> {
-                                if (bundle.wrongQuestions.isNotEmpty()) {
-                                    val retryQs = bundle.wrongQuestions.take(5).mapIndexed { i, w ->
-                                        QuizQuestion("rq-${i + 1}", i + 1, w.prompt, w.options, w.correctKey, w.explanation)
+                                val item = StudyEvidence.retryItem(
+                                    bundle.reviewQueue, bundle.wrongQuestions.map { it.id }.toSet(),
+                                    bundle.courseHubs.map { it.id }.toSet(),
+                                )
+                                if (item != null) {
+                                    val card = StudyEvidence.practice(item, System.currentTimeMillis())
+                                    val index = bundle.feed.indexOfFirst {
+                                        it is ChatEntry.QuizCard && !it.submitted &&
+                                            (it.id == card.id || it.id.startsWith("practice-${item.id}-${item.attempt}-early-"))
+                                    }
+                                    if (index < 0) bundle.feed.add(card)
+                                    val target = if (index < 0) bundle.feed.lastIndex else index
+                                    scope.launch { listState.animateScrollToItem(target) }
+                                } else if (bundle.wrongQuestions.isNotEmpty()) {
+                                    val qs = bundle.wrongQuestions.take(5).mapIndexed { i, w ->
+                                        com.classagent.app.domain.model.QuizQuestion(
+                                            w.id, i + 1, w.prompt, w.options, w.correctKey, w.explanation,
+                                        )
                                     }
                                     bundle.feed.add(
                                         ChatEntry.QuizCard(
-                                            id = "quiz-retry-${System.currentTimeMillis()}",
-                                            title = "错题本重练（${retryQs.size} 题）",
-                                            subtitle = "艾宾浩斯间隔复习 · 巩固薄弱点",
-                                            questions = retryQs,
+                                            "local-${System.currentTimeMillis()}", "错题自由练习",
+                                            "未关联有效复测轮次 · 只批改，不调整掌握度", qs,
                                         ),
                                     )
                                     scope.launch { listState.animateScrollToItem(bundle.feed.lastIndex) }
@@ -502,7 +602,7 @@ fun ClassAgentComposeApp(
                             context = context, scope = scope, listState = listState, chatNestedScroll = chatNestedScroll,
                             feed = bundle.feed, memories = bundle.memories, wrongQuestions = bundle.wrongQuestions,
                             reviewQueue = bundle.reviewQueue, courseHubs = bundle.courseHubs, actionLogs = bundle.actionLogs,
-                            agentEventBus = bundle.agentEventBus, agentVerifier = bundle.agentVerifier, soul = soul,
+                            agentEventBus = bundle.agentEventBus, recordingPipeline = bundle.recordingPipeline, soul = soul,
                             backdrop = backdrop, darkTheme = darkTheme, inkColor = inkColor, subInkColor = subInkColor,
                             accentColor = accentColor, chromatic = chromatic,
                             chatTopPad = statusTop + if (isRecording) 152.dp else 98.dp,
@@ -522,6 +622,8 @@ fun ClassAgentComposeApp(
                             actionLogs = bundle.actionLogs, feed = bundle.feed, selectedCourseHubId = selectedCourseHubId,
                             autonomyLevel = autonomyLevel, agentPaused = agentPaused, agentEventBus = bundle.agentEventBus,
                             agentCoordinator = bundle.agentCoordinator, recordingPipeline = bundle.recordingPipeline,
+                            approvals = remember(bundle.journalRevision.longValue) { bundle.recordingPipeline.approvals },
+                            cloudOrigin = bundle.recordingPipeline.cloudOrigin, backendUrl = backendBaseUrl,
                             backdrop = backdrop, chromatic = chromatic, tokens = tokens, darkTheme = darkTheme,
                             statusTop = statusTop, navBottom = navBottom,
                             onSelectCourseHub = { selectedCourseHubId = it }, onSelectTab = { selectedTab = it },
@@ -552,12 +654,14 @@ fun ClassAgentComposeApp(
                     onToggleMute = { isMuted = !isMuted; topToastMessage = if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒" },
                     onExpandLiveSheet = { showLiveSheet = true },
                     onMarkConfused = {
+                        RecordingMarkerBus.mark()
                         val stamp = formatDuration(recordingSeconds)
                         bundle.liveMarkers.add(0, "[$stamp] 没听懂 · 应用内")
                         bundle.feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「没听懂」，课后我会自动帮你挑出这段重点。", "刚刚", stamp))
                         scope.launch { listState.animateScrollToItem(bundle.feed.lastIndex) }
                     },
                     onMarkImportant = {
+                        RecordingMarkerBus.mark()
                         val stamp = formatDuration(recordingSeconds)
                         bundle.liveMarkers.add(0, "[$stamp] 重要 · 应用内")
                         bundle.feed.add(ChatEntry.AgentText("mk-${System.currentTimeMillis()}", "已标记「重要」，课后会优先归入重点清单。", "刚刚", stamp))
@@ -602,6 +706,7 @@ fun ClassAgentComposeApp(
                     onUpdateBackendUrl = { newUrl ->
                         val cleaned = newUrl.trim().trimEnd('/')
                         if (cleaned.startsWith("https://")) {
+                            if (cleaned != backendBaseUrl) bundle.recordingPipeline.setCloudOrigin("")
                             backendBaseUrl = cleaned
                             scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
                             Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
@@ -623,9 +728,15 @@ fun ClassAgentComposeApp(
                         AttachmentAndExportHelpers.shareMarkdown(context, "Class Agent 全部数据摘要", exportText)
                     },
                     onDeleteAllData = {
-                        bundle.courseHubs.clear(); bundle.courses.clear(); bundle.memories.clear(); bundle.archives.clear()
-                        bundle.reviewQueue.clear(); bundle.wrongQuestions.clear(); bundle.actionLogs.clear()
-                        topToastMessage = "已清空全部本地学习数据"
+                        if (isRecording || !RecordingFiles.removeAll(context.noBackupFilesDir)) {
+                            topToastMessage = "原音清理未完成，请确认已停录后重试"
+                        } else {
+                            bundle.courseHubs.clear(); bundle.courses.clear(); bundle.memories.clear(); bundle.archives.clear()
+                            bundle.recordingPipeline.clear()
+                            bundle.reviewQueue.clear(); bundle.wrongQuestions.clear(); bundle.actionLogs.clear()
+                            bundle.feed.removeAll { it.id.startsWith("asr-rec-") }
+                            topToastMessage = "本地课程列表和录音已清空"
+                        }
                     },
                     showAttachMenu = showAttachMenu, attachMenuAnchorBounds = attachMenuAnchorBounds,
                     onDismissAttachMenu = { showAttachMenu = false },
@@ -645,19 +756,41 @@ fun ClassAgentComposeApp(
                         saveToCourseEntry = null
                     },
                     onDismissSaveToCourse = { saveToCourseEntry = null }, selectedArchiveDetail = selectedArchiveDetail,
-                    onDeleteArchive = { item ->
-                        bundle.archives.removeAll { it.id == item.id }
-                        bundle.actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除单节课数据", "${item.courseName} · ${item.topic}"))
+                    onPlayArchive = { item ->
                         selectedArchiveDetail = null
-                        Toast.makeText(context, "已彻底删除该节课记录", Toast.LENGTH_SHORT).show()
+                        openAudioEvidence(item.id, 0)
+                    },
+                    onRetryAsr = {
+                        selectedArchiveDetail = null
+                        RecordingMarkerBus.requestRescan()
+                    },
+                    onDeleteArchive = { item ->
+                        if (!RecordingFiles.remove(context.noBackupFilesDir, item.id)) {
+                            topToastMessage = "原音删除失败，已保留档案"
+                        } else {
+                            bundle.archives.removeAll { it.id == item.id }
+                            bundle.feed.removeAll { it.id == "asr-${item.id}" }
+                            bundle.actionLogs.add(0, ActionLogItem("del-${System.currentTimeMillis()}", "删除本机录音", "${item.courseName} · ${item.topic}"))
+                            selectedArchiveDetail = null
+                            topToastMessage = "已删除本机录音与档案"
+                        }
                     },
                     onDismissArchiveDetail = { selectedArchiveDetail = null }, showConsentDialog = showConsentDialog,
-                    onAcceptConsentAndStart = {
-                        consentAccepted = true; showConsentDialog = false
+                    hasLocalAsr = localAsr,
+                    onAcceptConsentAndStart = { cloud ->
+                        showConsentDialog = false
+                        val course = bundle.courseHubs.firstOrNull { it.id == vm.current.selectedCourseHubId }
+                            ?: bundle.courseHubs.singleOrNull()
+                        bundle.liveMarkers.clear()
                         onRequestStartRecording(
-                            { isRecording = true; bundle.liveMarkers.clear() },
-                            { Toast.makeText(context, "需要麦克风权限才能开始课堂录音", Toast.LENGTH_SHORT).show() },
-                        )
+                            course?.id ?: "general",
+                            course?.name ?: "未关联课程",
+                            when {
+                                cloud -> backendBaseUrl
+                                localAsr -> "device"
+                                else -> ""
+                            },
+                        ) { topToastMessage = "无法启动录音，请检查麦克风权限" }
                     },
                     onDismissConsent = { showConsentDialog = false }, showLiveSheet = showLiveSheet,
                     isRecording = isRecording, recordingSeconds = recordingSeconds, liveMarkers = bundle.liveMarkers,

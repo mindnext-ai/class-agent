@@ -5,6 +5,7 @@ import com.classagent.app.agent.execution.AgentToolRegistry
 import com.classagent.app.agent.perception.AgentEvent
 import com.classagent.app.agent.perception.AgentEventType
 import com.classagent.app.agent.perception.LearnerStateSnapshot
+import com.classagent.app.domain.model.ReviewQueueItem
 
 /**
  * Minimal pure-Kotlin JSON parser so PlanSchemaValidator works identically on Android and JVM tests
@@ -197,7 +198,7 @@ class PlanSchemaValidator(
                 }
                 val rawParams = sMap["params"] as? Map<String, Any?> ?: emptyMap()
                 val params = rawParams.entries.associate { (k, v) -> k to (v?.toString() ?: "") }
-                val confidence = (sMap["confidence"] as? Number)?.toDouble()?.coerceIn(0.0, 1.0) ?: 1.0
+                val confidence = (sMap["confidence"] as? Number)?.toDouble()?.takeIf { it in 0.0..1.0 } ?: 0.0
                 val idemKey = (sMap["idempotencyKey"] as? String)?.takeIf { it.isNotBlank() }
                     ?: "$eventId-g$gIdx-s$sIdx-$toolName"
                 steps += AgentToolCall(
@@ -233,6 +234,10 @@ class AgentBudgetGovernor(
 ) {
     var state: AgentBudgetState = AgentBudgetState(dayKey = initialDayKey)
         private set
+
+    fun restore(saved: AgentBudgetState) {
+        state = saved.copy(activeGoals = 0)
+    }
 
     fun rollDayIfNeeded(dayKey: String) {
         if (state.dayKey != dayKey) {
@@ -287,16 +292,16 @@ class AgentBudgetGovernor(
  */
 class AgentRuleFallbackPlanner {
     fun plan(event: AgentEvent, snapshot: LearnerStateSnapshot): List<AgentGoal> {
-        val courseId = event.courseId.ifBlank { snapshot.courses.firstOrNull()?.courseId ?: "general" }
-        val courseName = event.courseName.ifBlank { snapshot.courses.firstOrNull()?.courseName ?: "当前课程" }
-
+        val courseId = event.courseId
+        val courseName = event.courseName
+        if (event.payload["status"] == "asr_failed" || courseId.isBlank()) return emptyList()
         return when (event.type) {
             AgentEventType.RECORDING_FINISHED -> {
                 val topic = event.payload["topic"]?.ifBlank { "本节课堂记录" } ?: "本节课堂记录"
-                val transcript = event.payload["transcript"]?.ifBlank { "课堂录音已保存，待补充转写正文。" } ?: "课堂录音已保存，待补充转写正文。"
+                val transcript = event.payload["transcript"]?.takeIf { it.isNotBlank() } ?: return emptyList()
                 val assignmentTitle = event.payload["assignmentTitle"].orEmpty()
                 val assignmentDue = event.payload["assignmentDue"] ?: "待核实"
-                val extractConfidence = event.payload["assignmentConfidence"]?.toDoubleOrNull() ?: 0.90
+                val extractConfidence = event.payload["assignmentConfidence"]?.toDoubleOrNull() ?: 0.0
                 val steps = mutableListOf(
                     AgentToolCall(
                         idempotencyKey = "${event.id}-summarize",
@@ -306,6 +311,7 @@ class AgentRuleFallbackPlanner {
                             "courseName" to courseName,
                             "title" to "$courseName · $topic",
                             "content" to transcript,
+                            "sourceId" to event.id,
                         ),
                         confidence = 0.92,
                         reason = "录音结束触发整理闭环：《$courseName》共 ${transcript.length} 字待归档。",
@@ -331,17 +337,19 @@ class AgentRuleFallbackPlanner {
                         "courseId" to courseId,
                         "courseName" to courseName,
                         "topicTitle" to topic,
-                        "questionCount" to "3",
+                        "sourceId" to event.id,
+                        "evidence" to transcript,
+                        "questionCount" to (if (snapshot.dueReviewCount >= 5) "1" else "3"),
                     ),
                     confidence = 1.0,
-                    reason = "课后立即检测可提升 7 日留存率，为《$courseName》生成 3 道巩固题。",
+                    reason = "根据本节原文出题，当前另有 ${snapshot.dueReviewCount} 项复习到期。",
                 )
                 listOf(
                     AgentGoal(
                         id = "goal-${event.id}-organize",
                         type = AgentGoalType.ORGANIZE,
                         title = "整理《$courseName》课堂录音与课后巩固",
-                        reason = "检测到《$courseName》录音刚结束（$topic），自动归档笔记并生成 3 道巩固题。",
+                        reason = "检测到《$courseName》录音刚结束（$topic），自动归档笔记并从原文生成巩固题。",
                         priority = 1,
                         steps = steps,
                     ),
@@ -384,120 +392,41 @@ class AgentRuleFallbackPlanner {
                     ),
                 )
             }
-            AgentEventType.ASSIGNMENT_DUE_24H, AgentEventType.TODO_OVERDUE -> {
-                val title = event.payload["title"]?.ifBlank { "临近作业" } ?: "临近作业"
-                val due = event.payload["dueLabel"] ?: "24 小时内"
-                listOf(
-                    AgentGoal(
-                        id = "goal-${event.id}-assign",
-                        type = AgentGoalType.ASSIGNMENT,
-                        title = "跟进《$courseName》待办：$title",
-                        reason = "「$title」截止时间临近（$due），提醒并建立执行清单。",
-                        priority = 1,
-                        steps = listOf(
-                            AgentToolCall(
-                                idempotencyKey = "${event.id}-todo",
-                                toolName = "create_todo",
-                                params = mapOf(
-                                    "courseId" to courseId,
-                                    "title" to title,
-                                    "dueLabel" to due,
-                                    "sourceHint" to "临近截止提醒",
-                                ),
-                                reason = "临近截止（$due），确保待办项处于追踪状态。",
-                            ),
-                            AgentToolCall(
-                                idempotencyKey = "${event.id}-notif",
-                                toolName = "send_notification",
-                                params = mapOf(
-                                    "title" to "作业提醒：$courseName",
-                                    "body" to "「$title」将于 $due 截止，请优先处理。",
-                                ),
-                                reason = "作业 24 小时内截止，发送一次主动提醒。",
-                            ),
-                        ),
-                    ),
-                )
-            }
-            AgentEventType.CLASS_BEFORE_30M -> {
-                val weakCount = snapshot.courses.firstOrNull { it.courseId == courseId }?.weakTopics?.size ?: 0
-                listOf(
-                    AgentGoal(
-                        id = "goal-${event.id}-preview",
-                        type = AgentGoalType.PREVIEW,
-                        title = "课前预习：《$courseName》",
-                        reason = "距离《$courseName》开课 30 分钟，当前有 $weakCount 个薄弱点待回顾。",
-                        priority = 2,
-                        steps = listOf(
-                            AgentToolCall(
-                                idempotencyKey = "${event.id}-rev",
-                                toolName = "schedule_review",
-                                params = mapOf(
-                                    "courseId" to courseId,
-                                    "courseName" to courseName,
-                                    "topicTitle" to "$courseName 课前回顾",
-                                    "intervalDays" to "1",
-                                ),
-                                reason = "开课前 30 分钟关联上节薄弱内容。",
-                            ),
-                            AgentToolCall(
-                                idempotencyKey = "${event.id}-notif",
-                                toolName = "send_notification",
-                                params = mapOf(
-                                    "title" to "课前 30 分钟：《$courseName》",
-                                    "body" to "当前有 $weakCount 个薄弱知识点建议课前浏览。",
-                                ),
-                                reason = "课前 30 分钟推送预习提醒。",
-                            ),
-                        ),
-                    ),
-                )
-            }
-            else -> {
-                val due = snapshot.dueReviewCount
-                val dead = snapshot.upcomingDeadlines.size
-                listOf(
-                    AgentGoal(
-                        id = "goal-${event.id}-quiz",
-                        type = AgentGoalType.QUIZ,
-                        title = "《$courseName》阶段检测",
-                        reason = "当前遗忘队列到期 $due 项、临近截止 $dead 项，安排轻量检测。",
-                        priority = 3,
-                        steps = listOf(
-                            AgentToolCall(
-                                idempotencyKey = "${event.id}-quiz",
-                                toolName = "generate_quiz",
-                                params = mapOf(
-                                    "courseId" to courseId,
-                                    "courseName" to courseName,
-                                    "topicTitle" to "$courseName 综合巩固",
-                                    "questionCount" to "3",
-                                ),
-                                reason = "阶段自测核查知识点掌握度。",
-                            ),
-                            AgentToolCall(
-                                idempotencyKey = "${event.id}-notif",
-                                toolName = "send_notification",
-                                params = mapOf(
-                                    "title" to "学习日结提醒",
-                                    "body" to "到期复习 $due 项，临近截止 $dead 项。",
-                                ),
-                                reason = "日结汇总当前学习状态。",
-                            ),
-                        ),
-                    ),
-                )
-            }
+            // Completion facts and failures do not justify creating new assignments.
+            else -> emptyList()
         }
+    }
+
+    fun reviewAfterAnswer(
+        event: AgentEvent,
+        correct: Boolean,
+        prior: Boolean,
+        days: Int,
+        mastery: Double,
+    ): AgentGoal? {
+        if (correct && !prior) return null
+        val reason = "本次" + (if (correct) "答对" else "答错") +
+            "，掌握度 ${"%.2f".format(mastery)}，${days} 天后复测"
+        return AgentGoal(
+            "review-" + event.id, AgentGoalType.REVIEW, "调整下一轮复习", reason,
+            steps = listOf(
+                AgentToolCall(
+                    event.id + "-review", "schedule_review",
+                    event.payload + mapOf(
+                        "courseId" to event.courseId,
+                        "courseName" to event.courseName,
+                        "intervalDays" to days.toString(),
+                        "mastery" to mastery.toString(),
+                        "answeredAt" to event.timestampEpochMs.toString(),
+                    ),
+                    reason = reason,
+                ),
+            ),
+        )
     }
 }
 
-/**
- * Layer 3 Decision Planner:
- * Feeds LearnerStateSnapshot + triggering AgentEvent to LLM -> validates JSON schema ->
- * retries ONCE on validation failure -> falls back cleanly to AgentRuleFallbackPlanner ->
- * enforces parallel goal & daily action/notification budgets.
- */
+/** The model selects and orders locally evidenced actions. It never supplies write targets. */
 class AgentPlanner(
     registry: AgentToolRegistry,
     val budget: AgentBudgetGovernor = AgentBudgetGovernor(),
@@ -506,60 +435,72 @@ class AgentPlanner(
 ) {
     private val validator = PlanSchemaValidator(registry.allSpecs().map { it.name }.toSet())
 
+    /** Older due dates take priority. Break ties in favour of lower measured mastery. */
+    fun dueReviews(reviews: List<ReviewQueueItem>, now: Long, excluded: Set<String>): List<AgentToolCall> {
+        val available = (budget.config.maxDailyActions - budget.state.dailyActionsUsed).coerceAtLeast(0)
+        return reviews.asSequence().filter {
+            !it.courseId.isNullOrBlank() && it.stageIndex < 3 && it.dueAt in 1L..now &&
+                "due-${it.id}-${it.attempt}" !in excluded
+        }.sortedWith(compareBy<ReviewQueueItem> { it.dueAt }.thenBy { it.mastery })
+            .take(available.coerceAtMost(3)).map { item ->
+                AgentToolCall(
+                    "due-${item.id}-${item.attempt}", "generate_quiz",
+                    mapOf(
+                        "courseId" to item.courseId.orEmpty(), "reviewId" to item.id,
+                        "topicTitle" to item.knowledgePointTitle, "attempt" to item.attempt.toString(),
+                        "sourceId" to item.sourceId,
+                    ),
+                    reason = "上次答题后的 ${item.intervalDays} 天复测已到期",
+                )
+            }.toList()
+    }
+
+    fun afterAnswer(event: AgentEvent, correct: Boolean, prior: Boolean, days: Int, mastery: Double) =
+        fallbackPlanner.reviewAfterAnswer(event, correct, prior, days, mastery)
+
     suspend fun planForEvent(
         event: AgentEvent,
         snapshot: LearnerStateSnapshot,
+        allowNetwork: Boolean = true,
     ): AgentPlan {
-        var chosenGoals: List<AgentGoal>? = null
-        var source = "rule_fallback"
-
-        val client = llmClient
-        if (client != null) {
-            val sys = buildSystemPrompt()
-            var user = buildUserPrompt(event, snapshot, retryError = null)
-            repeat(2) { attempt ->
-                if (chosenGoals != null) return@repeat
-                val raw = runCatching { client.invoke(sys, user) }.getOrNull()
-                if (!raw.isNullOrBlank()) {
-                    when (val check = validator.validate(raw, event.id)) {
-                        is PlanValidationResult.Valid -> {
-                            chosenGoals = check.goals
-                            source = "llm"
-                        }
-                        is PlanValidationResult.Invalid -> {
-                            if (attempt == 0) {
-                                user = buildUserPrompt(event, snapshot, retryError = check.error)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        val goals = chosenGoals ?: fallbackPlanner.plan(event, snapshot)
-        val (accepted, deferred) = budget.partitionGoals(goals)
+        val candidates = fallbackPlanner.plan(event, snapshot)
+        val proposed = if (allowNetwork && candidates.size == 1) {
+            selectPlan(candidates.single(), event, snapshot)
+        } else null
+        val (accepted, deferred) = budget.partitionGoals(proposed?.let { listOf(it) } ?: candidates)
         accepted.forEach { budget.consumeGoalSlot() }
-        return AgentPlan(
-            eventId = event.id,
-            goals = accepted,
-            source = source,
-            deferredGoals = deferred,
-        )
+        return AgentPlan(event.id, accepted, if (proposed != null) "llm" else "rule_fallback", deferred)
     }
 
-    private fun buildSystemPrompt(): String =
-        "你是学习规划器。根据学习状态快照和触发事件输出严格 JSON：{\"goals\":[{\"type\":\"REVIEW|PREVIEW|ASSIGNMENT|ORGANIZE|QUIZ\",\"title\":\"...\",\"reason\":\"必须引用具体数据的理由\",\"priority\":1,\"steps\":[{\"tool\":\"...\",\"params\":{...}}]}]}。" +
-            "每个目标 2-5 步，禁止使用 delete_data，无理由目标会被拒绝。"
-
-    private fun buildUserPrompt(
-        event: AgentEvent,
-        snapshot: LearnerStateSnapshot,
-        retryError: String?,
-    ): String = buildString {
-        appendLine("触发事件：${event.type.name} / 课程：${event.courseName} / 数据：${event.payload}")
-        appendLine("状态摘要：${snapshot.summaryLine}")
-        if (retryError != null) {
-            appendLine("上一次 JSON 未通过校验：$retryError，请修正后只输出合法 JSON。")
+    private suspend fun selectPlan(base: AgentGoal, event: AgentEvent, snapshot: LearnerStateSnapshot): AgentGoal? {
+        val client = llmClient ?: return null
+        val available = base.steps.associateBy { it.toolName }
+        val system = """输出 JSON {"goals":[{"type":"${base.type}","title":"学习计划","reason":"说明依据","steps":[{"tool":"工具名","params":{}}]}]}。选择 2 到 5 个不重复的候选步骤并排序。保留原文归档与明确作业。只在复习积压时可省略测验。参数由设备绑定。"""
+        val prompt = "事件=${event.type} 候选=${available.keys} 待复习=${snapshot.dueReviewCount} " +
+            "临近截止=${snapshot.upcomingDeadlines.size} 剩余课程=${snapshot.remainingTodayCourses} " +
+            "薄弱数=${snapshot.courses.sumOf { it.weakTopics.size }}"
+        repeat(2) { attempt ->
+            val raw = try {
+                client(system, prompt + if (attempt > 0) " 上次计划无效，请按约束重试。" else "")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            } ?: return null
+            if (raw.length > 16000) return@repeat
+            val valid = validator.validate(raw, event.id) as? PlanValidationResult.Valid ?: return@repeat
+            val plan = valid.goals.singleOrNull() ?: return@repeat
+            val names = plan.steps.map { it.toolName }
+            if (plan.type != base.type || names.distinct().size != names.size ||
+                names.any { it !in available } || plan.steps.any { it.params.isNotEmpty() }
+            ) return@repeat
+            val omitted = available.keys - names.toSet()
+            if (omitted.isNotEmpty() && (omitted != setOf("generate_quiz") || snapshot.dueReviewCount < 5)) return@repeat
+            return base.copy(
+                reason = plan.reason.take(180),
+                steps = names.map { available.getValue(it) },
+            )
         }
+        return null
     }
 }

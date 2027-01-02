@@ -8,13 +8,25 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
-import androidx.work.workDataOf
 import com.classagent.app.agent.perception.AgentEvent
 import com.classagent.app.agent.perception.AgentEventBus
 import com.classagent.app.agent.perception.AgentEventType
 import com.classagent.app.agent.perception.SqlitePerceptionStore
+import com.classagent.app.data.AgentLocalStore
+import com.classagent.app.data.PersistedAgentState
 import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.CourseTodoItem
+import com.classagent.app.domain.model.ReviewQueueItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Calendar
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 data class ScheduledClockTask(
@@ -76,89 +88,123 @@ object ClockScheduleCalculator {
         return (deltaDays * DAY_MS) + (deltaMinutes * MIN_MS)
     }
 
+    // Same numbered periods as the weekly timetable.
+    private val starts = listOf(500, 550, 615, 665, 870, 920, 985, 1035, 1140, 1190)
+    private data class Slot(val day: Int, val start: Int, val end: Int)
+
+    private fun slots(course: CourseHub): List<Slot> = buildList<Slot> {
+        if (course.scheduleEnabled) {
+            parseTimeRange(course.timeRange)?.let { (start, end) ->
+                if (start < end) add(Slot(course.scheduleDay, start, end))
+            }
+        }
+        course.extraSlots.forEach { extra ->
+            val start = starts.getOrNull(extra.startSlot - 1) ?: return@forEach
+            val end = starts.getOrNull(extra.endSlot - 1) ?: return@forEach
+            if (end >= start) add(Slot(extra.day, start, end + 45))
+        }
+    }.distinct()
+
+    fun inClass(courses: List<CourseHub>, nowMs: Long): Boolean {
+        val now = Instant.ofEpochMilli(nowMs).atZone(ZoneId.systemDefault())
+        val minute = now.hour * 60 + now.minute
+        return courses.any { hub -> slots(hub).any { it.day == now.dayOfWeek.value && minute in it.start until it.end } }
+    }
+
+    // Relative labels are resolved against creation, never against a later refresh.
+    // Unknown legacy creation time or ambiguous text must not manufacture a deadline.
+    fun deadline(todo: CourseTodoItem): Long? {
+        val label = todo.dueLabel.trim().replace('：', ':')
+        val time = Regex("""(\d{1,2}:\d{2})$""").find(label)?.value
+        val minutes = if (time == null) 23 * 60 + 59 else parseTimeMinutes(time) ?: return null
+        val key = if (time != null) label.removeSuffix(time).trim() else label
+        val zone = ZoneId.systemDefault()
+        val base = Instant.ofEpochMilli(todo.createdAt).atZone(zone).toLocalDate()
+        val absolute = Regex("""\d{4}-\d{2}-\d{2}""").matches(key)
+        if (!absolute && todo.createdAt <= 0) return null
+        val date = runCatching {
+            when {
+                absolute -> LocalDate.parse(key)
+                key == "今天" || key == "今晚" -> base
+                key == "明天" -> base.plusDays(1)
+                key == "后天" -> base.plusDays(2)
+                Regex("""(下周|本周|这周|周)[一二三四五六日天]""").matches(key) -> {
+                    val target = "一二三四五六日".indexOf(key.last()).let { if (it < 0) 7 else it + 1 }
+                    val offset = target - base.dayOfWeek.value
+                    val nextWeek = key.startsWith("下周") || (key.startsWith("周") && offset < 0)
+                    base.plusDays(offset.toLong() + if (nextWeek) 7L else 0L)
+                }
+                Regex("""\d{1,2}月\d{1,2}[日号]""").matches(key) -> {
+                    val month = key.substringBefore("月").toInt()
+                    val day = key.substringAfter("月").dropLast(1).toInt()
+                    LocalDate.of(base.year + if (base.monthValue == 12 && month == 1) 1 else 0, month, day)
+                }
+                else -> return null
+            }
+        }.getOrNull() ?: return null
+        return date.atTime(minutes / 60, minutes % 60).atZone(zone).toInstant().toEpochMilli()
+    }
+
     fun computeTasks(
         courses: List<CourseHub>,
         nowEpochMs: Long,
-        nowDayOfWeek: Int, // 1=Mon..7=Sun
+        nowDayOfWeek: Int,
         nowHour: Int,
         nowMinute: Int,
+        reviews: List<ReviewQueueItem> = emptyList(),
     ): List<ScheduledClockTask> {
-        val nowMin = nowHour * 60 + nowMinute
         val tasks = mutableListOf<ScheduledClockTask>()
-
+        val nowMin = nowHour * 60 + nowMinute
+        val minuteStart = nowEpochMs - nowEpochMs % MIN_MS
+        fun task(key: String, type: AgentEventType, id: String, name: String, at: Long, payload: Map<String, String>) {
+            tasks += ScheduledClockTask(key, type, id, name, at, (at - nowEpochMs).coerceAtLeast(0L), payload)
+        }
         for (hub in courses) {
-            val slot = parseTimeRange(hub.timeRange)
-            if (slot != null) {
-                val (startMin, endMin) = slot
-                val preMin = (startMin - PRE_CLASS_LEAD_MIN).coerceAtLeast(0)
-                val preDelay = nextOccurrenceDelayMs(hub.scheduleDay, preMin, nowDayOfWeek, nowMin)
-                tasks += ScheduledClockTask(
-                    uniqueName = "agent_pre_${hub.id}_${hub.scheduleDay}",
-                    eventType = AgentEventType.CLASS_BEFORE_30M,
-                    courseId = hub.id,
-                    courseName = hub.name,
-                    scheduledEpochMs = nowEpochMs + preDelay,
-                    delayMs = preDelay,
-                    payload = mapOf("timeRange" to hub.timeRange, "room" to hub.room),
-                )
-
-                val postMin = (endMin + POST_CLASS_LAG_MIN).coerceAtMost(23 * 60 + 59)
-                val postDelay = nextOccurrenceDelayMs(hub.scheduleDay, postMin, nowDayOfWeek, nowMin)
-                tasks += ScheduledClockTask(
-                    uniqueName = "agent_post_${hub.id}_${hub.scheduleDay}",
-                    eventType = AgentEventType.CLASS_AFTER_10M,
-                    courseId = hub.id,
-                    courseName = hub.name,
-                    scheduledEpochMs = nowEpochMs + postDelay,
-                    delayMs = postDelay,
-                    payload = mapOf("timeRange" to hub.timeRange),
-                )
+            for (slot in slots(hub)) {
+                val key = "${hub.id}-${slot.day}-${slot.start}-${slot.end}"
+                val startDelay = nextOccurrenceDelayMs(slot.day, slot.start, nowDayOfWeek, nowMin)
+                val pre = minuteStart + startDelay - PRE_CLASS_LEAD_MIN * MIN_MS
+                val post = minuteStart + nextOccurrenceDelayMs(slot.day, slot.end + POST_CLASS_LAG_MIN, nowDayOfWeek, nowMin)
+                task("pre-$key", AgentEventType.CLASS_BEFORE_30M, hub.id, hub.name, pre,
+                    mapOf("startMs" to (minuteStart + startDelay).toString()))
+                task("post-$key", AgentEventType.CLASS_AFTER_10M, hub.id, hub.name, post, emptyMap())
             }
-
-            // Schedule 24h-before deadline reminder for uncompleted todos
-            hub.todos.filter { !it.done && it.dueLabel.isNotBlank() }.forEachIndexed { idx, todo ->
-                val remindDelay = parseRelativeDueHours(todo.dueLabel)?.let { dueHours ->
-                    ((dueHours - 24.0).coerceAtLeast(0.05) * 60.0 * MIN_MS).toLong()
-                } ?: return@forEachIndexed
-                tasks += ScheduledClockTask(
-                    uniqueName = "agent_due_${hub.id}_${todo.id}",
-                    eventType = AgentEventType.ASSIGNMENT_DUE_24H,
-                    courseId = hub.id,
-                    courseName = hub.name,
-                    scheduledEpochMs = nowEpochMs + remindDelay,
-                    delayMs = remindDelay,
-                    payload = mapOf("title" to todo.title, "dueLabel" to todo.dueLabel),
-                )
+            for (todo in hub.todos) {
+                if (todo.done) continue
+                val due = deadline(todo) ?: continue
+                if (due <= nowEpochMs) continue
+                val at = maxOf(due - DAY_MS, todo.createdAt)
+                task("assignment-${hub.id}-${todo.id}-$due", AgentEventType.ASSIGNMENT_DUE_24H, hub.id, hub.name, at,
+                    mapOf("title" to todo.title, "todoId" to todo.id, "dueLabel" to todo.dueLabel, "dueAt" to due.toString()))
             }
         }
-
-        // Daily 21:00 wrap-up
-        val wrapTargetMin = DAILY_WRAP_HOUR * 60
-        val wrapDelay = if (wrapTargetMin > nowMin) {
-            (wrapTargetMin - nowMin) * MIN_MS
-        } else {
-            DAY_MS - (nowMin - wrapTargetMin) * MIN_MS
+        reviews.filter { it.stageIndex < 3 && it.dueAt > 0 }.forEach { review ->
+            task("review-${review.id}-${review.attempt}", AgentEventType.REVIEW_DUE,
+                review.courseId.orEmpty(), review.courseName, review.dueAt, mapOf(
+                    "reviewId" to review.id, "attempt" to review.attempt.toString(),
+                    "goalId" to review.goalId, "topicId" to review.topicId, "dueAt" to review.dueAt.toString(),
+                ))
         }
-        tasks += ScheduledClockTask(
-            uniqueName = "agent_daily_wrap_21h",
-            eventType = AgentEventType.DAILY_WRAP_21H,
-            courseId = "",
-            courseName = "今日学习日结",
-            scheduledEpochMs = nowEpochMs + wrapDelay,
-            delayMs = wrapDelay,
-        )
-
+        val today = minuteStart + (DAILY_WRAP_HOUR * 60 - nowMin) * MIN_MS
+        task("daily", AgentEventType.DAILY_WRAP_21H, "", "今日学习日结",
+            if (today > nowEpochMs) today else today + DAY_MS, emptyMap())
         return tasks
     }
 
-    private fun parseRelativeDueHours(dueLabel: String): Double? = when {
-        dueLabel.contains("明天") -> 24.0
-        dueLabel.contains("今晚") -> 6.0
-        dueLabel.contains("后天") -> 48.0
-        dueLabel.contains("本周五") || dueLabel.contains("周五") -> 72.0
-        dueLabel.contains("下周三") -> 120.0
-        else -> null
+    fun at(courses: List<CourseHub>, reviews: List<ReviewQueueItem>, now: Long): List<ScheduledClockTask> {
+        val local = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
+        return computeTasks(courses, now, local.dayOfWeek.value, local.hour, local.minute, reviews)
     }
+
+    fun due(courses: List<CourseHub>, reviews: List<ReviewQueueItem>, now: Long): List<ScheduledClockTask> =
+        at(courses, reviews, now - STALE_PRE_CLASS_THRESHOLD_MS).filter { task ->
+            task.scheduledEpochMs <= now && when (task.eventType) {
+                AgentEventType.CLASS_BEFORE_30M -> now < task.payload.getValue("startMs").toLong()
+                AgentEventType.ASSIGNMENT_DUE_24H -> now < task.payload.getValue("dueAt").toLong()
+                AgentEventType.REVIEW_DUE -> now - task.scheduledEpochMs < DAY_MS
+                else -> now - task.scheduledEpochMs <= STALE_PRE_CLASS_THRESHOLD_MS
+            }
+        }.sortedBy { it.scheduledEpochMs }
 
     /**
      * WorkManager latency guard: pre-class preview events delayed past 2 hours are stale
@@ -186,147 +232,131 @@ object ClockScheduleCalculator {
     }
 }
 
-/**
- * Callback hook registered by the notification layer so clock workers can emit system notifications
- * without creating circular package dependencies.
+internal fun ScheduledClockTask.eventId(): String =
+    "clk-" + UUID.nameUUIDFromBytes("$uniqueName:$scheduledEpochMs".toByteArray(Charsets.UTF_8))
+
+/** Applies exactly one clock evaluation to committed data. A submitted receipt means
+ * Android accepted the notification, not that the student opened it.
  */
-object AgentClockNotifierBridge {
-    @Volatile
-    var onClockEventFired: ((context: Context, event: AgentEvent) -> Unit)? = null
+internal fun dispatchDueClockEvents(
+    current: PersistedAgentState,
+    now: Long,
+    attempt: Int,
+    bus: AgentEventBus,
+    recorded: (String) -> Boolean,
+    dispatch: (ScheduledClockTask) -> String,
+): Boolean {
+    val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+    val inClass = ClockScheduleCalculator.inClass(current.courseHubs, now)
+    var retry = false
+    for (task in ClockScheduleCalculator.due(current.courseHubs, current.reviewQueue, now)) {
+        val eventId = task.eventId()
+        if (recorded(eventId)) continue
+        val receipt = NotificationDispatchPolicy.blockedByPolicy(current, task.eventType, now) ?: dispatch(task)
+        if (receipt == "failed" && attempt < 2) {
+            retry = true
+            continue
+        }
+        bus.publish(
+            AgentEvent(
+                id = eventId,
+                dedupKey = eventId,
+                type = task.eventType,
+                courseId = task.courseId,
+                courseName = task.courseName,
+                timestampEpochMs = now,
+                suppressedNotification = receipt != "submitted",
+                payload = task.payload + mapOf(
+                    "scheduledMs" to task.scheduledEpochMs.toString(),
+                    "actualTriggerMs" to now.toString(),
+                    "delivery" to receipt,
+                ),
+            ),
+            hour,
+            inClass,
+        )
+    }
+    return retry
 }
 
-/**
- * Background CoroutineWorker executing scheduled Agent clock triggers safely.
- * Persisted by WorkManager across device reboots; never crashes the host app.
- */
+/** No Activity callback: every invocation re-reads the committed state and current policy. */
 class AgentClockWorker(
     appContext: Context,
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
-
-    override suspend fun doWork(): Result {
-        return runCatching {
-            val typeStr = inputData.getString(KEY_EVENT_TYPE) ?: return Result.success()
-            val eventType = AgentEventType.entries.firstOrNull { it.name == typeStr }
-                ?: return Result.success()
-            val scheduledMs = inputData.getLong(KEY_SCHEDULED_MS, 0L)
-            val actualNow = System.currentTimeMillis()
-
-            // Skip stale pre-class events delayed > 2 hours
-            if (ClockScheduleCalculator.isEventExpired(eventType, scheduledMs, actualNow)) {
-                return Result.success()
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        try {
+            dispatchLock.withLock {
+                val context = applicationContext
+                val current = AgentLocalStore.load(context)
+                val now = System.currentTimeMillis()
+                AgentClockScheduler.scheduleNext(context, current.courseHubs, current.reviewQueue, now)
+                val retry = SqlitePerceptionStore(context).use { store ->
+                    dispatchDueClockEvents(
+                        current, now, runAttemptCount, AgentEventBus(store),
+                        recorded = { eventId ->
+                            store.readableDatabase.rawQuery(
+                                "SELECT 1 FROM agent_events WHERE id = ? LIMIT 1",
+                                arrayOf(eventId),
+                            ).use { it.moveToFirst() }
+                        },
+                        dispatch = { task -> AgentNotificationDispatcher.dispatchClock(context, task) },
+                    )
+                }
+                if (retry) Result.retry() else Result.success()
             }
-
-            val courseId = inputData.getString(KEY_COURSE_ID).orEmpty()
-            val courseName = inputData.getString(KEY_COURSE_NAME).orEmpty()
-            val title = inputData.getString(KEY_TITLE).orEmpty()
-            val dueLabel = inputData.getString(KEY_DUE_LABEL).orEmpty()
-
-            val cal = Calendar.getInstance()
-            val hour = cal.get(Calendar.HOUR_OF_DAY)
-            val store = SqlitePerceptionStore(applicationContext)
-            val bus = AgentEventBus(store)
-            val payload = buildMap {
-                put("scheduledMs", scheduledMs.toString())
-                put("actualTriggerMs", actualNow.toString())
-                if (title.isNotBlank()) put("title", title)
-                if (dueLabel.isNotBlank()) put("dueLabel", dueLabel)
-            }
-            val evt = bus.publish(
-                event = AgentEvent(
-                    id = "clk-${eventType.name}-${courseId.ifBlank { "global" }}-$actualNow",
-                    type = eventType,
-                    courseId = courseId,
-                    courseName = courseName,
-                    payload = payload,
-                    timestampEpochMs = actualNow,
-                ),
-                hourOfDay = hour,
-                inClassNow = false,
-            )
-
-            AgentClockNotifierBridge.onClockEventFired?.invoke(applicationContext, evt)
-            Result.success()
-        }.getOrElse {
-            Result.success() // Never crash app or infinite-retry on bad clock payload
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            if (runAttemptCount < 2) Result.retry() else Result.failure()
         }
     }
 
-    companion object {
-        const val KEY_EVENT_TYPE = "eventType"
-        const val KEY_COURSE_ID = "courseId"
-        const val KEY_COURSE_NAME = "courseName"
-        const val KEY_SCHEDULED_MS = "scheduledMs"
-        const val KEY_TITLE = "title"
-        const val KEY_DUE_LABEL = "dueLabel"
+    private companion object {
+        val dispatchLock = Mutex()
     }
 }
 
 /**
- * Dynamic WorkManager scheduler that coalesces and reschedules all clock triggers
- * whenever the timetable changes. Survives device reboots via WorkManager persistence.
+ * Keep one next wake-up per distinct instant. A durable periodic sweep repairs missed
+ * scheduling (reboot, process death, wall-clock changes). Obsolete work carries no
+ * user payload and only evaluates the latest live schedule, so it cannot replay old dates.
  */
 object AgentClockScheduler {
     const val TAG_AGENT_CLOCK = "class_agent_clock"
-    private const val DAILY_WRAP_WORK_NAME = "agent_daily_wrap_21h_periodic"
+    private const val RECONCILE = "class_agent_clock_reconcile_v2"
 
-    fun rescheduleAll(context: Context, courses: List<CourseHub>) {
-        runCatching {
-            val wm = WorkManager.getInstance(context)
-            wm.cancelAllWorkByTag(TAG_AGENT_CLOCK)
-
-            val cal = Calendar.getInstance()
-            val nowMs = cal.timeInMillis
-            val isoDay = ClockScheduleCalculator.calendarDayToIso(cal.get(Calendar.DAY_OF_WEEK))
-            val tasks = ClockScheduleCalculator.computeTasks(
-                courses = courses,
-                nowEpochMs = nowMs,
-                nowDayOfWeek = isoDay,
-                nowHour = cal.get(Calendar.HOUR_OF_DAY),
-                nowMinute = cal.get(Calendar.MINUTE),
-            )
-
-            for (task in tasks) {
-                if (task.eventType == AgentEventType.DAILY_WRAP_21H) {
-                    val periodic = PeriodicWorkRequestBuilder<AgentClockWorker>(24, TimeUnit.HOURS)
-                        .setInitialDelay(task.delayMs.coerceAtLeast(1_000L), TimeUnit.MILLISECONDS)
-                        .addTag(TAG_AGENT_CLOCK)
-                        .setInputData(
-                            workDataOf(
-                                AgentClockWorker.KEY_EVENT_TYPE to task.eventType.name,
-                                AgentClockWorker.KEY_COURSE_ID to "",
-                                AgentClockWorker.KEY_COURSE_NAME to task.courseName,
-                                AgentClockWorker.KEY_SCHEDULED_MS to task.scheduledEpochMs,
-                            ),
-                        )
-                        .build()
-                    wm.enqueueUniquePeriodicWork(
-                        DAILY_WRAP_WORK_NAME,
-                        ExistingPeriodicWorkPolicy.UPDATE,
-                        periodic,
-                    )
-                } else {
-                    val req = OneTimeWorkRequestBuilder<AgentClockWorker>()
-                        .setInitialDelay(task.delayMs.coerceAtLeast(1_000L), TimeUnit.MILLISECONDS)
-                        .addTag(TAG_AGENT_CLOCK)
-                        .setInputData(
-                            workDataOf(
-                                AgentClockWorker.KEY_EVENT_TYPE to task.eventType.name,
-                                AgentClockWorker.KEY_COURSE_ID to task.courseId,
-                                AgentClockWorker.KEY_COURSE_NAME to task.courseName,
-                                AgentClockWorker.KEY_SCHEDULED_MS to task.scheduledEpochMs,
-                                AgentClockWorker.KEY_TITLE to (task.payload["title"] ?: ""),
-                                AgentClockWorker.KEY_DUE_LABEL to (task.payload["dueLabel"] ?: ""),
-                            ),
-                        )
-                        .build()
-                    wm.enqueueUniqueWork(
-                        task.uniqueName,
-                        ExistingWorkPolicy.REPLACE,
-                        req,
-                    )
-                }
-            }
+    fun rescheduleAll(context: Context, courses: List<CourseHub>, reviews: List<ReviewQueueItem> = emptyList()) {
+        val wm = WorkManager.getInstance(context)
+        wm.cancelUniqueWork("agent_daily_wrap_21h_periodic")
+        wm.enqueueUniquePeriodicWork(
+            RECONCILE,
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<AgentClockWorker>(30, TimeUnit.MINUTES)
+                .addTag(TAG_AGENT_CLOCK)
+                .build(),
+        )
+        val now = System.currentTimeMillis()
+        scheduleNext(context, courses, reviews, now)
+        val due = ClockScheduleCalculator.due(courses, reviews, now)
+        if (due.isNotEmpty()) {
+            val id = UUID.nameUUIDFromBytes(due.map { it.eventId() }.sorted().joinToString().toByteArray())
+            enqueue(wm, "agent_due_$id", 0L)
         }
+    }
+
+    internal fun scheduleNext(context: Context, courses: List<CourseHub>, reviews: List<ReviewQueueItem>, now: Long) {
+        val next = ClockScheduleCalculator.at(courses, reviews, now)
+            .filter { it.scheduledEpochMs > now }
+            .minByOrNull { it.scheduledEpochMs } ?: return
+        enqueue(WorkManager.getInstance(context), "agent_at_${next.scheduledEpochMs}", next.delayMs)
+    }
+
+    private fun enqueue(wm: WorkManager, name: String, delay: Long) {
+        val work = OneTimeWorkRequestBuilder<AgentClockWorker>()
+            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
+            .addTag(TAG_AGENT_CLOCK)
+            .build()
+        wm.enqueueUniqueWork(name, ExistingWorkPolicy.KEEP, work)
     }
 }

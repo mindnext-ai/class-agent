@@ -1,5 +1,14 @@
 package com.classagent.app.agent.runtime
 
+import com.classagent.app.agent.perception.AgentEventCategory
+import com.classagent.app.agent.perception.KnowledgeMasteryRecord
+import com.classagent.app.agent.perception.MasteryCalculator
+import com.classagent.app.agent.trust.AgentTrustConfig
+import com.classagent.app.domain.model.ClassArchiveItem
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import com.classagent.app.agent.execution.AgentToolCall
+import com.classagent.app.agent.execution.ToolExecutionResult
 import com.classagent.app.agent.execution.AgentWorkspaceGateway
 import com.classagent.app.agent.execution.ToolExecutionStatus
 import com.classagent.app.agent.perception.AgentEvent
@@ -12,9 +21,6 @@ import com.classagent.app.domain.model.ChatEntry
 import com.classagent.app.domain.model.CourseHub
 import com.classagent.app.domain.model.CourseNoteItem
 import com.classagent.app.domain.model.CourseTodoItem
-import com.classagent.app.domain.model.LearningLoopEngine
-import com.classagent.app.domain.model.QuizOption
-import com.classagent.app.domain.model.QuizQuestion
 import com.classagent.app.domain.model.ReviewQueueItem
 
 data class AssignmentExtraction(
@@ -39,6 +45,7 @@ object AssignmentTranscriptExtractor {
 
     fun extract(transcript: String): AssignmentExtraction? {
         val text = transcript.trim()
+        if (Regex("不用交|不需要交|不必交|无需交|不交作业|没有作业|取消作业|不用提交").containsMatchIn(text)) return null
         if (text.isEmpty() || !assignmentKeyword.containsMatchIn(text)) return null
 
         val dueMatch = duePattern.find(text)
@@ -78,18 +85,170 @@ class ComposeAgentWorkspaceGateway(
     private val courseHubs: MutableList<CourseHub>,
     private val reviewQueue: MutableList<ReviewQueueItem>,
     private val feed: MutableList<ChatEntry>,
-    private val onNotify: (title: String, body: String, reason: String) -> Unit,
-    private val masteryMirror: MutableMap<String, Double> = linkedMapOf(),
+    private val onNotify: (title: String, body: String, reason: String) -> Boolean,
+    private val measurements: com.classagent.app.agent.perception.AgentEventBus? = null,
 ) : AgentWorkspaceGateway {
 
+    override fun applyLearningCommand(call: AgentToolCall): ToolExecutionResult? {
+        val p = call.params
+        if (call.toolName == "send_notification") {
+            val id = sendNotification(p.getValue("title"), p.getValue("body"))
+            return if (id.isBlank()) {
+                ToolExecutionResult(ToolExecutionStatus.SUPPRESSED, "通知未提交系统")
+            } else ToolExecutionResult(ToolExecutionStatus.EXECUTED, "通知已提交系统", mapOf("notificationId" to id))
+        }
+        // Mastery is derived exclusively from a validated answer, never a model-supplied number.
+        if (call.toolName == "update_mastery") {
+            return ToolExecutionResult(ToolExecutionStatus.FORBIDDEN, "掌握度必须由有效作答更新")
+        }
+        val course = p["courseId"] ?: return null
+        val hub = courseHubs.firstOrNull { it.id == course }
+            ?: return ToolExecutionResult(ToolExecutionStatus.FAILED, "冲突：找不到目标课程")
+        return when (call.toolName) {
+            "generate_quiz" -> {
+                val review = p["reviewId"]?.let { id -> reviewQueue.firstOrNull { it.id == id && it.courseId == course } }
+                val card = if (review != null) {
+                    if (review.attempt.toString() != p["attempt"] || review.stageIndex >= 3) {
+                        return ToolExecutionResult(ToolExecutionStatus.FAILED, "冲突：本轮复习已更新")
+                    }
+                    StudyEvidence.practice(review)
+                } else {
+                    val source = p["sourceId"].orEmpty()
+                    val questions = StudyEvidence.questions(
+                        course, source, p["evidence"].orEmpty(), p["questionCount"]?.toIntOrNull()?.coerceIn(1, 5) ?: 3,
+                    )
+                    if (questions.isEmpty()) {
+                        return ToolExecutionResult(ToolExecutionStatus.SUPPRESSED, "原文不足，未出题")
+                    }
+                    ChatEntry.QuizCard(
+                        id = "quiz-${StudyEvidence.key(course, source)}",
+                        title = "《${hub.name}》课后回忆",
+                        subtitle = "依据本节录音原文 · 共 ${questions.size} 题",
+                        questions = questions, courseId = course, sourceId = source,
+                    )
+                }
+                if (feed.any { it.id == card.id }) {
+                    return ToolExecutionResult(ToolExecutionStatus.SKIPPED_IDEMPOTENT, "已有同轮题卡")
+                }
+                feed.add(card)
+                check(feed.last() == card)
+                ToolExecutionResult(
+                    ToolExecutionStatus.EXECUTED, "已生成 ${card.questions.size} 道原文题",
+                    mapOf("quizId" to card.id, "questionCount" to card.questions.size.toString()),
+                )
+            }
+            "schedule_review" -> reschedule(call)
+            "summarize_recording" -> {
+                val id = saveRecordingNote(course, hub.name, p.getValue("title"), p.getValue("content"))
+                val stored = courseHubs[courseIndex(course)].notes.single { it.id == id }
+                check(stored.content == p["content"])
+                ToolExecutionResult(
+                    ToolExecutionStatus.EXECUTED, "已归档课堂原文",
+                    mapOf("noteId" to id, "version" to StudyEvidence.key(stored.toString())),
+                )
+            }
+            "extract_assignments", "create_todo" -> {
+                val title = p.getValue("title")
+                val due = p["dueLabel"] ?: "待确认"
+                if (hub.todos.any { !it.done && it.title == title && it.dueLabel == due }) {
+                    return ToolExecutionResult(ToolExecutionStatus.SKIPPED_IDEMPOTENT, "同一待办已存在")
+                }
+                val id = "todo-agent-${java.util.UUID.randomUUID()}"
+                val item = CourseTodoItem(
+                    id, title, due, sourceHint = "课堂原文 · ${p["sourceId"].orEmpty()}",
+                    createdAt = p["recordedAt"]?.toLongOrNull() ?: System.currentTimeMillis(),
+                )
+                courseHubs[courseIndex(course)] = hub.copy(todos = listOf(item) + hub.todos)
+                val stored = courseHubs[courseIndex(course)].todos.single { it.id == id }
+                check(stored.title == title && stored.dueLabel == due)
+                ToolExecutionResult(
+                    ToolExecutionStatus.EXECUTED, "已创建待办「$title」· $due",
+                    mapOf("todoId" to id, "version" to StudyEvidence.key(stored.toString())),
+                )
+            }
+            else -> null
+        }
+    }
+
+    private fun reschedule(call: AgentToolCall): ToolExecutionResult {
+        val p = call.params
+        val raw = p["question"] ?: return ToolExecutionResult(ToolExecutionStatus.SUPPRESSED, "缺少真实题目")
+        val question = StudyEvidence.decode(raw)
+        val course = p.getValue("courseId")
+        val topic = p.getValue("topicId")
+        val index = reviewQueue.indexOfFirst { it.courseId == course && (it.topicId == topic || it.id == p["reviewId"]) }
+        val previous = reviewQueue.getOrNull(index)
+        if ((previous?.attempt ?: -1).toString() != p["expectedAttempt"]) {
+            return ToolExecutionResult(ToolExecutionStatus.FAILED, "冲突：已有更新的复测结果")
+        }
+        val interval = p.getValue("intervalDays").toInt()
+        require(interval in setOf(1, 3, 7, 15))
+        val now = p.getValue("answeredAt").toLong()
+        val due = now + interval * 86_400_000L
+        val stage = listOf(1, 3, 7, 15).indexOf(interval)
+        val label = if (stage == 3) "已完成 7 天复测" else {
+            val date = java.time.Instant.ofEpochMilli(due).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+            "${interval}天轮 · $date 到期"
+        }
+        val updated = ReviewQueueItem(
+            id = previous?.id ?: "rq-${StudyEvidence.key(course, topic)}",
+            courseId = course, courseName = p.getValue("courseName"),
+            knowledgePointTitle = p.getValue("topicTitle"),
+            questionPrompt = question.prompt, options = question.options,
+            correctKey = question.correctKey, explanation = question.explanation,
+            stageIndex = stage, dueLabel = label, completedCount = (previous?.completedCount ?: 0) +
+                (if (previous != null && p["correct"] == "true") 1 else 0),
+            lastReviewedLabel = now.toString(), topicId = topic, goalId = p.getValue("goalId"),
+            dueAt = due, attempt = (previous?.attempt ?: 0) + 1, sourceId = p["sourceId"].orEmpty(),
+            mastery = p.getValue("mastery").toDouble(), intervalDays = interval,
+            difficulty = p.getValue("difficulty").toInt().coerceIn(1, 3),
+        )
+        if (index < 0) reviewQueue.add(0, updated) else reviewQueue[index] = updated
+        check(reviewQueue.first { it.id == updated.id } == updated)
+        return ToolExecutionResult(
+            ToolExecutionStatus.EXECUTED, label,
+            mapOf("reviewId" to updated.id, "version" to StudyEvidence.key(updated.toString())),
+            preStateSnapshot = previous?.let(StudyEvidence::encodeReview),
+        )
+    }
+
+    override fun compensateLearningCommand(call: AgentToolCall, result: ToolExecutionResult): Boolean {
+        val course = call.params["courseId"] ?: return false
+        val hub = courseHubs.firstOrNull { it.id == course } ?: return false
+        val output = result.output
+        fun unchanged(value: Any) = output["version"] == StudyEvidence.key(value.toString())
+        return when (call.toolName) {
+            "generate_quiz" -> feed.removeAll {
+                it is ChatEntry.QuizCard && it.courseId == course && it.id == output["quizId"] && !it.submitted &&
+                    it.selectedAnswers.isEmpty() && it.openAnswer.isBlank()
+            }
+            "schedule_review" -> {
+                val i = reviewQueue.indexOfFirst { it.courseId == course && it.id == output["reviewId"] }
+                if (i < 0 || !unchanged(reviewQueue[i])) return false
+                val previous = result.preStateSnapshot
+                if (previous == null) reviewQueue.removeAt(i) else reviewQueue[i] = StudyEvidence.decodeReview(previous)
+                true
+            }
+            "summarize_recording" -> {
+                val item = hub.notes.firstOrNull { it.id == output["noteId"] } ?: return false
+                unchanged(item) && removeNote(course, item.id)
+            }
+            "create_todo", "extract_assignments" -> {
+                val item = hub.todos.firstOrNull { it.id == output["todoId"] } ?: return false
+                unchanged(item) && deleteTodo(course, item.id)
+            }
+            else -> false
+        }
+    }
+
     private fun courseIndex(courseId: String): Int =
-        courseHubs.indexOfFirst { it.id == courseId }.takeIf { it >= 0 }
-            ?: if (courseHubs.isNotEmpty()) 0 else -1
+        courseHubs.indexOfFirst { it.id == courseId }
 
     override fun createTodo(courseId: String, title: String, dueLabel: String, sourceHint: String): String {
-        val id = "todo-agent-${System.currentTimeMillis()}-${(100..999).random()}"
+        val id = "todo-agent-${java.util.UUID.randomUUID()}"
         val idx = courseIndex(courseId)
-        if (idx >= 0) {
+        require(idx >= 0) { "找不到目标课程" }
+        run {
             val hub = courseHubs[idx]
             val item = CourseTodoItem(id = id, title = title, dueLabel = dueLabel, done = false, sourceHint = sourceHint)
             courseHubs[idx] = hub.copy(todos = listOf(item) + hub.todos)
@@ -98,7 +257,7 @@ class ComposeAgentWorkspaceGateway(
     }
 
     override fun deleteTodo(courseId: String, todoId: String): Boolean {
-        val idx = courseHubs.indexOfFirst { hub -> hub.todos.any { it.id == todoId } }
+        val idx = courseHubs.indexOfFirst { hub -> hub.id == courseId && hub.todos.any { it.id == todoId } }
         if (idx < 0) return false
         val hub = courseHubs[idx]
         courseHubs[idx] = hub.copy(todos = hub.todos.filterNot { it.id == todoId })
@@ -106,10 +265,10 @@ class ComposeAgentWorkspaceGateway(
     }
 
     override fun getTodoDone(courseId: String, todoId: String): Boolean? =
-        courseHubs.flatMap { it.todos }.firstOrNull { it.id == todoId }?.done
+        courseHubs.firstOrNull { it.id == courseId }?.todos?.firstOrNull { it.id == todoId }?.done
 
     override fun updateTodoStatus(courseId: String, todoId: String, done: Boolean): Boolean {
-        val idx = courseHubs.indexOfFirst { hub -> hub.todos.any { it.id == todoId } }
+        val idx = courseHubs.indexOfFirst { hub -> hub.id == courseId && hub.todos.any { it.id == todoId } }
         if (idx < 0) return false
         val hub = courseHubs[idx]
         courseHubs[idx] = hub.copy(
@@ -118,61 +277,23 @@ class ComposeAgentWorkspaceGateway(
         return true
     }
 
-    override fun scheduleReview(courseId: String, courseName: String, topicTitle: String, intervalDays: Int): String {
-        val id = "rq-agent-${System.currentTimeMillis()}-${(100..999).random()}"
-        val stageIdx = when (intervalDays) {
-            1 -> 0
-            3 -> 1
-            7 -> 2
-            else -> 2
-        }
-        val item = ReviewQueueItem(
-            id = id,
-            courseId = courseId.takeIf { it.isNotBlank() },
-            courseName = courseName,
-            knowledgePointTitle = topicTitle,
-            questionPrompt = "请回顾《$courseName》中「$topicTitle」的核心条件与常见易错点。",
-            options = listOf(
-                QuizOption("A", "能独立复述定义、条件与推导步骤"),
-                QuizOption("B", "记得大概概念但细节模糊"),
-                QuizOption("C", "需要重新看课堂原文"),
-            ),
-            correctKey = "A",
-            explanation = "若无法独立复述适用条件，建议点击「回听原句」巩固。",
-            stageIndex = stageIdx,
-            dueLabel = "${intervalDays}天轮 · 今日到期",
-            completedCount = 0,
-        )
-        if (reviewQueue.none { it.knowledgePointTitle == topicTitle && it.courseName == courseName }) {
-            reviewQueue.add(0, item)
-        }
-        return id
-    }
+    override fun scheduleReview(courseId: String, courseName: String, topicTitle: String, intervalDays: Int): String =
+        error("复习必须经带题目与版本的注册表命令提交")
 
     override fun removeReview(reviewId: String): Boolean =
         reviewQueue.removeAll { it.id == reviewId }
 
-    override fun generateQuiz(courseId: String, courseName: String, topicTitle: String, questionCount: Int): String {
-        val id = "quiz-agent-${System.currentTimeMillis()}-${(100..999).random()}"
-        val questions = LearningLoopEngine.buildPostClassQuizQuestions(courseName, topicTitle).take(questionCount.coerceIn(1, 5))
-        feed.add(
-            ChatEntry.QuizCard(
-                id = id,
-                title = "《$courseName》课后 ${questions.size} 题巩固",
-                subtitle = "由小研自动生成 · 答错自动按 1/3/7 天排入遗忘曲线",
-                questions = questions,
-            ),
-        )
-        return id
-    }
+    override fun generateQuiz(courseId: String, courseName: String, topicTitle: String, questionCount: Int): String =
+        error("出题必须经带原文或复习 ID 的注册表命令提交")
 
     override fun removeQuiz(quizId: String): Boolean =
         feed.removeAll { it.id == quizId }
 
     override fun saveRecordingNote(courseId: String, courseName: String, title: String, content: String): String {
-        val id = "note-agent-${System.currentTimeMillis()}-${(100..999).random()}"
+        val id = "note-agent-${java.util.UUID.randomUUID()}"
         val idx = courseIndex(courseId)
-        if (idx >= 0) {
+        require(idx >= 0) { "找不到目标课程" }
+        run {
             val hub = courseHubs[idx]
             val note = CourseNoteItem(id = id, title = title, content = content, dateLabel = "刚刚")
             courseHubs[idx] = hub.copy(notes = listOf(note) + hub.notes)
@@ -181,7 +302,7 @@ class ComposeAgentWorkspaceGateway(
     }
 
     override fun removeNote(courseId: String, noteId: String): Boolean {
-        val idx = courseHubs.indexOfFirst { hub -> hub.notes.any { it.id == noteId } }
+        val idx = courseHubs.indexOfFirst { hub -> hub.id == courseId && hub.notes.any { it.id == noteId } }
         if (idx < 0) return false
         val hub = courseHubs[idx]
         courseHubs[idx] = hub.copy(notes = hub.notes.filterNot { it.id == noteId })
@@ -189,16 +310,15 @@ class ComposeAgentWorkspaceGateway(
     }
 
     override fun getMastery(courseId: String, topicId: String): Double? =
-        masteryMirror["$courseId::$topicId"]
+        measurements?.mastery(courseId, topicId)?.mastery
 
     override fun setMastery(courseId: String, courseName: String, topicId: String, topicTitle: String, value: Double) {
-        masteryMirror["$courseId::$topicId"] = value.coerceIn(0.0, 1.0)
+        error("掌握度由作答事实派生")
     }
 
     override fun sendNotification(title: String, body: String): String {
         val id = "notif-${System.currentTimeMillis()}"
-        onNotify(title, body, body)
-        return id
+        return if (onNotify(title, body, body)) id else ""
     }
 
     override fun modifySchedule(courseId: String, newDay: Int, newTimeRange: String): Boolean {
@@ -221,15 +341,118 @@ data class RecordingPipelineResult(
 )
 
 /**
- * Connects real recording completion (and transcription failures) into the 5-layer Agent runtime.
- * Never crashes the host app: all exceptions are caught and written to the visible audit timeline.
+ * One UI-owned consumer for local writes. WorkManager publishes facts, never competing
+ * JSON snapshots. Event acknowledgements follow the atomic workspace save, never precede it.
  */
 class AgentRecordingPipeline(
     private val coordinator: AgentRuntimeCoordinator,
     private val onLogAction: (ActionLogItem) -> Unit,
     private val onNotify: (title: String, body: String, reason: String) -> Unit = { _, _, _ -> },
     private val clockMs: () -> Long = { System.currentTimeMillis() },
+    private val courses: List<CourseHub> = emptyList(),
+    private val reviews: List<ReviewQueueItem> = emptyList(),
+    private val archives: List<ClassArchiveItem> = emptyList(),
+    private val feed: MutableList<ChatEntry> = mutableListOf(),
+    private val gateway: AgentWorkspaceGateway? = null,
+    private val allowHomework: () -> Boolean = { true },
+    private val liveTrust: (() -> AgentTrustConfig)? = null,
+    private val changed: () -> Unit = {},
+    saved: String = "",
 ) {
+    private val bus = coordinator.eventBus
+    private val budget = coordinator.budget
+    private val lock = Mutex()
+    private var journal = StudyJournal(saved, feed)
+    private val day = 86_400_000L
+    private val zone get() = java.time.ZoneId.systemDefault()
+    private fun date(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone)
+    private fun refresh() {
+        liveTrust?.let { coordinator.updateTrustConfig(it()) }
+        budget.rollDayIfNeeded(date(clockMs()).toLocalDate().toString())
+    }
+
+    init {
+        budget.restore(journal.budget)
+        refresh()
+    }
+
+    val approvals get() = journal.jobs.values.filter { it.approval }
+    val cloudOrigin get() = journal.cloudOrigin
+
+    fun setCloudOrigin(origin: String) {
+        journal.cloudOrigin = origin
+        changed()
+    }
+
+    fun serialize() = journal.encode(feed, budget.state)
+    fun acknowledgeSaved() {
+        journal.handled.toList().forEach { id ->
+            bus.markProcessed(id)
+            journal.handled.remove(id)
+        }
+    }
+
+    fun clear() {
+        journal = StudyJournal("", feed)
+        bus.clear()
+        feed.removeAll { it is ChatEntry.QuizCard || it is ChatEntry.QuizResultCard }
+        changed()
+    }
+
+    fun snapshot(now: Long = clockMs()): LearnerStateSnapshot {
+        val current = date(now)
+        val activeDays = journal.answers.values.map { date(it).toLocalDate() }.toSet()
+        var cursor = current.toLocalDate()
+        var streak = 0
+        while (cursor in activeDays) {
+            streak++
+            cursor = cursor.minusDays(1)
+        }
+        val pending = courses.flatMap { h ->
+            h.todos.filter { todo ->
+                !todo.done && ClockScheduleCalculator.deadline(todo)?.let { it in now..(now + day) } == true
+            }
+                .map { "${h.name} · ${it.title} · ${it.dueLabel}" }
+        }
+        return bus.buildSnapshot(
+            courses.map { hub ->
+                CourseStateSummary(
+                    hub.id, hub.name, noteCount = hub.notes.size,
+                    pendingTodoCount = hub.pendingTodoCount,
+                    recordingCount = archives.count { it.courseId == hub.id },
+                )
+            },
+            remainingTodayCourses = courses.count {
+                it.scheduleEnabled && it.scheduleDay == current.dayOfWeek.value &&
+                    (ClockScheduleCalculator.parseTimeRange(it.timeRange)?.first ?: -1) > current.hour * 60 + current.minute
+            },
+            upcomingDeadlines = pending,
+            streakDays = streak,
+            dueReviewCount = reviews.count { it.stageIndex < 3 && it.dueAt in 1..now },
+            nowEpochMs = now,
+        )
+    }
+
+    private fun log(
+        title: String,
+        reason: String,
+        summary: String,
+        courseId: String? = null,
+        target: String? = null,
+        undo: Boolean = false,
+    ): String {
+        val id = "agent-" + java.util.UUID.randomUUID()
+        val moment = date(clockMs()).toLocalDateTime().withNano(0).toString().replace('T', ' ')
+        onLogAction(
+            ActionLogItem(
+                id, title, detail = reason, reason = reason, resultSummary = summary,
+                targetCourseId = courseId, targetItemId = target, timestampLabel = moment,
+                actionType = if (undo) "verified_write" else "info",
+            ),
+        )
+        return id
+    }
+
     suspend fun onRecordingCompleted(
         courseId: String,
         courseName: String,
@@ -240,285 +463,306 @@ class AgentRecordingPipeline(
         isOnline: Boolean = true,
         hourOfDay: Int = 14,
         inClassNow: Boolean = false,
-    ): RecordingPipelineResult {
-        return runCatching {
-            val now = clockMs()
-            val snapshot = coordinator.eventBus.buildSnapshot(
-                courses = listOf(CourseStateSummary(courseId, courseName, recordingCount = 1)),
-                remainingTodayCourses = 0,
-                upcomingDeadlines = emptyList(),
-                streakDays = 1,
-                dueReviewCount = 0,
-                nowEpochMs = now,
-            )
-
-            // Transcription failure path: emit event + degraded audit entry (never silently dropped)
-            if (transcript.isNullOrBlank()) {
-                val failReason = errorReason?.ifBlank { "语音转写未返回有效文本" } ?: "语音转写未返回有效文本"
-                coordinator.eventBus.publish(
-                    AgentEvent(
-                        id = "rec-fail-$now",
-                        type = AgentEventType.RECORDING_FINISHED,
-                        courseId = courseId,
-                        courseName = courseName,
-                        dedupKey = "RECORDING_FAILED:$courseId:$now",
-                        payload = mapOf(
-                            "courseId" to courseId,
-                            "topic" to topic,
-                            "durationSec" to "%.1f".format(durationSec),
-                            "status" to "asr_failed",
-                            "error" to failReason,
-                        ),
-                        timestampEpochMs = now,
-                    ),
-                    hourOfDay = hourOfDay,
-                    inClassNow = inClassNow,
-                )
-                onLogAction(
-                    ActionLogItem(
-                        id = "log-asr-fail-$now",
-                        title = "录音转写失败 · 已降级存档",
-                        detail = "《$courseName》录音时长 ${"%.0f".format(durationSec)}s，原音频已保留",
-                        actionType = "info",
-                        targetCourseId = courseId,
-                        timestampLabel = "刚刚",
-                        reason = failReason,
-                        resultSummary = "未丢失录音，可在网络恢复后重试转写",
-                    ),
-                )
-                return@runCatching RecordingPipelineResult(
-                    succeeded = false,
-                    summary = "转写失败：$failReason",
-                )
-            }
-
-            val extraction = AssignmentTranscriptExtractor.extract(transcript)
-            val payload = mutableMapOf(
-                "courseId" to courseId,
-                "topic" to topic,
-                "transcript" to transcript,
-                "durationSec" to "%.1f".format(durationSec),
-            )
-            if (extraction != null) {
-                payload["assignmentTitle"] = extraction.title
-                payload["assignmentDue"] = extraction.dueLabel
-                payload["assignmentConfidence"] = extraction.confidence.toString()
-            }
-
-            val event = AgentEvent(
-                id = "rec-$now",
-                type = AgentEventType.RECORDING_FINISHED,
-                courseId = courseId,
-                courseName = courseName,
-                dedupKey = "RECORDING_FINISHED:$courseId:$now",
-                payload = payload,
-                timestampEpochMs = now,
-            )
-
-            // If paused, record event ONLY without executing actions
-            if (coordinator.trustConfig.paused) {
-                coordinator.eventBus.publish(event, hourOfDay = hourOfDay, inClassNow = inClassNow)
-                onLogAction(
-                    ActionLogItem(
-                        id = "log-paused-$now",
-                        title = "已感知录音结束（暂停中）",
-                        detail = "《$courseName》$topic（${"%.0f".format(durationSec)}s）已排队",
-                        actionType = "info",
-                        targetCourseId = courseId,
-                        timestampLabel = "刚刚",
-                        reason = "当前处于「一键暂停」状态，仅感知不行动",
-                        resultSummary = "恢复后自动汇总决策",
-                    ),
-                )
-                return@runCatching RecordingPipelineResult(
-                    succeeded = true,
-                    deferredPaused = true,
-                    summary = "暂停中：已记录事件，恢复后汇总执行",
-                )
-            }
-
-            // If offline, plan locally via rule engine and enqueue actions for automatic replay on reconnect
-            if (!isOnline) {
-                coordinator.eventBus.publish(event, hourOfDay = hourOfDay, inClassNow = inClassNow)
-                val offlinePlan = coordinator.planner.planForEvent(event, snapshot)
-                var queued = 0
-                offlinePlan.goals.forEach { goal ->
-                    goal.steps.forEach { step ->
-                        coordinator.verifier.enqueueOffline(step)
-                        queued++
-                    }
-                    coordinator.budget.releaseGoalSlot()
-                }
-                onLogAction(
-                    ActionLogItem(
-                        id = "log-offline-$now",
-                        title = "离线排队待同步（$queued 步）",
-                        detail = "《$courseName》录音已完成，网络恢复后自动补执行笔记/待办/复习题",
-                        actionType = "info",
-                        targetCourseId = courseId,
-                        timestampLabel = "刚刚",
-                        reason = "当前处于离线/飞行模式，防止动作丢失",
-                        resultSummary = "已排队 $queued 项动作等待联网重放",
-                    ),
-                )
-                return@runCatching RecordingPipelineResult(
-                    succeeded = true,
-                    queuedOffline = true,
-                    summary = "离线已排队 $queued 项动作",
-                )
-            }
-
-            val (plan, reports) = coordinator.handleEvent(
-                event = event,
-                snapshot = snapshot,
-                hourOfDay = hourOfDay,
-                inClassNow = inClassNow,
-                isOnline = true,
-            )
-
-            var noteCreated = false
-            var todoCreated = false
-            var quizCreated = false
-            val planGoals = plan?.goals.orEmpty()
-            reports.forEachIndexed { gIdx, report ->
-                val goal = planGoals.getOrNull(gIdx)
-                report.results.forEachIndexed { sIdx, res ->
-                    val step = goal?.steps?.getOrNull(sIdx)
-                    val actionType = when (step?.toolName) {
-                        "extract_assignments", "create_todo" -> {
-                            if (res.status == ToolExecutionStatus.EXECUTED) todoCreated = true
-                            "add_todo"
-                        }
-                        "generate_quiz" -> {
-                            if (res.status == ToolExecutionStatus.EXECUTED) quizCreated = true
-                            "generate_quiz"
-                        }
-                        "summarize_recording" -> {
-                            if (res.status == ToolExecutionStatus.EXECUTED) noteCreated = true
-                            "add_note"
-                        }
-                        "schedule_review" -> "enqueue_review"
-                        else -> "info"
-                    }
-                    val targetId = res.output["todoId"] ?: res.output["quizId"] ?: res.output["noteId"] ?: res.output["reviewId"]
-                    onLogAction(
-                        ActionLogItem(
-                            id = "log-agent-${now}-$gIdx-$sIdx",
-                            title = res.message,
-                            detail = "《$courseName》· ${step?.toolName ?: "agent"}",
-                            actionType = actionType,
-                            targetCourseId = courseId,
-                            targetItemId = targetId,
-                            timestampLabel = "刚刚",
-                            reason = step?.reason ?: goal?.reason.orEmpty(),
-                            resultSummary = if (res.status == ToolExecutionStatus.EXECUTED) "已执行（可撤销）" else res.status.name,
-                        ),
-                    )
-                }
-            }
-
-            val summary = buildString {
-                append("《$courseName》课后闭环：")
-                val parts = mutableListOf<String>()
-                if (noteCreated) parts += "笔记已归档"
-                if (todoCreated) parts += "待办已创建(${extraction?.dueLabel ?: "待核实"})"
-                if (quizCreated) parts += "3道复习题已生成"
-                append(if (parts.isEmpty()) "已完成记录" else parts.joinToString(" · "))
-            }
-            if (noteCreated || todoCreated || quizCreated) {
-                onNotify("课后整理完成：$courseName", summary, planGoals.firstOrNull()?.reason ?: summary)
-            }
-            RecordingPipelineResult(
-                succeeded = true,
-                noteCreated = noteCreated,
-                todoCreated = todoCreated,
-                quizCreated = quizCreated,
-                summary = summary,
-            )
-        }.getOrElse { exc ->
-            val now = clockMs()
-            onLogAction(
-                ActionLogItem(
-                    id = "log-bg-err-$now",
-                    title = "后台任务异常",
-                    detail = "《$courseName》录音后续处理失败",
-                    actionType = "info",
-                    targetCourseId = courseId,
-                    timestampLabel = "刚刚",
-                    reason = exc.message ?: exc.javaClass.simpleName,
-                    resultSummary = "已隔离异常，主应用不受影响",
-                ),
-            )
-            RecordingPipelineResult(succeeded = false, summary = "后台异常已隔离：${exc.message}")
+        sessionId: String = "rec-" + java.util.UUID.randomUUID(),
+        recordedAt: Long? = null,
+    ): RecordingPipelineResult = lock.withLock {
+        val now = clockMs()
+        if (sessionId in journal.recorded) return@withLock RecordingPipelineResult(true, summary = "已处理该录音")
+        val failed = transcript.isNullOrBlank()
+        val event = AgentEvent(
+            id = if (failed) "failure-$sessionId" else sessionId,
+            type = AgentEventType.RECORDING_FINISHED, courseId = courseId, courseName = courseName,
+            dedupKey = "recording:$sessionId:$failed",
+            payload = mapOf(
+                "topic" to topic, "transcript" to transcript.orEmpty(), "durationSec" to durationSec.toString(),
+                "status" to if (failed) "asr_failed" else "ready",
+                "error" to errorReason.orEmpty(),
+            ),
+            timestampEpochMs = recordedAt ?: now,
+        )
+        try {
+            val recorded = bus.publish(event, hourOfDay, inClassNow)
+            processRecording(recorded, isOnline)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (e: Exception) {
+            log("课堂整理待重试", "录音 $sessionId", e.javaClass.simpleName, courseId)
+            RecordingPipelineResult(false, summary = "课堂处理失败，保留原音")
         }
     }
 
-    fun replayOfflineActions(isOnline: Boolean): Int {
-        if (!isOnline) return 0
-        val replayed = coordinator.verifier.flushOfflineQueue(true)
-        val executedCount = replayed.count { it.status == ToolExecutionStatus.EXECUTED }
-        if (executedCount > 0) {
-            onLogAction(
-                ActionLogItem(
-                    id = "log-replay-${clockMs()}",
-                    title = "网络恢复 · 自动补执行 $executedCount 项动作",
-                    detail = "离线期间排队的课后整理任务已全部完成",
-                    actionType = "info",
-                    timestampLabel = "刚刚",
-                    reason = "检测到网络连接恢复，自动重放本地待同步队列",
-                    resultSummary = "成功补执行 $executedCount 项",
+    private suspend fun processRecording(event: AgentEvent, online: Boolean): RecordingPipelineResult {
+        val data = event.payload
+        val text = data["transcript"].orEmpty()
+        if (text.isBlank() || data["status"] != "ready") {
+            finish(event)
+            log("录音转写失败", data["error"].orEmpty().ifBlank { "没有可验证原文" }, "未创建题目或笔记", event.courseId)
+            return RecordingPipelineResult(false, summary = "未取得有效课堂原文")
+        }
+        if (event.id in journal.recorded || (gateway != null && archives.none { it.id == event.id && it.courseId == event.courseId })) {
+            finish(event)
+            return RecordingPipelineResult(false, summary = "录音已处理或来源已删除")
+        }
+        refresh()
+        if (coordinator.trustConfig.paused) return RecordingPipelineResult(true, deferredPaused = true)
+        val extra = if (allowHomework()) AssignmentTranscriptExtractor.extract(text) else null
+        val payload = data.toMutableMap()
+        if (extra != null) {
+            payload["assignmentTitle"] = extra.title
+            payload["assignmentDue"] = extra.dueLabel
+            payload["assignmentConfidence"] = extra.confidence.toString()
+        }
+        val before = journal
+        val plan = coordinator.planner.planForEvent(event.copy(payload = payload), snapshot(), allowNetwork = online)
+        plan.goals.forEach { budget.releaseGoalSlot() }
+        refresh()
+        if (before !== journal || coordinator.trustConfig.paused) return RecordingPipelineResult(true, deferredPaused = true)
+        if (gateway != null && archives.none { it.id == event.id && it.courseId == event.courseId }) {
+            finish(event)
+            return RecordingPipelineResult(false, summary = "来源已删除")
+        }
+        if (plan.deferredGoals.isNotEmpty()) return RecordingPipelineResult(false, summary = "等待可用执行额度")
+        val done = linkedSetOf<String>()
+        for (goal in plan.goals) {
+            for (step in goal.steps) {
+                val bound = step.copy(params = step.params + mapOf(
+                    "sourceId" to event.id, "recordedAt" to event.timestampEpochMs.toString(),
+                ))
+                val job = StudyCommand(bound, event.timestampEpochMs, "${plan.source} · ${goal.reason}")
+                if (runJob(job) == ToolExecutionStatus.EXECUTED) done += step.toolName
+            }
+        }
+        journal.recorded += event.id
+        finish(event)
+        return RecordingPipelineResult(
+            succeeded = true,
+            noteCreated = "summarize_recording" in done, todoCreated = "extract_assignments" in done,
+            quizCreated = "generate_quiz" in done, summary = "已执行 ${done.size} 项，待确认 ${approvals.size} 项",
+        )
+    }
+
+    private fun finish(event: AgentEvent) {
+        journal.handled += event.id
+        changed()
+    }
+
+    private fun runJob(job: StudyCommand, confirmed: Boolean = false): ToolExecutionStatus {
+        refresh()
+        val call = job.call
+        val id = call.idempotencyKey
+        val old = journal.jobs[id]
+        val now = clockMs()
+        val course = call.params["courseId"]
+        val source = call.params["sourceId"].orEmpty()
+        val disabled = call.toolName == "extract_assignments" && !allowHomework()
+        val deleted = gateway != null && source.startsWith("rec-") && archives.none { it.id == source && it.courseId == course }
+        val result = if (disabled || deleted || now - job.at > 7L * day) {
+            ToolExecutionResult(ToolExecutionStatus.SUPPRESSED, "来源过期、已删除或设置关闭")
+        } else coordinator.executeStep(call, confirmed)
+        journal.jobs.remove(id)
+        val status = result.status
+        val explanation = "${job.source} · ${call.reason}"
+        when (status) {
+            ToolExecutionStatus.EXECUTED -> {
+                val output = result.output
+                val target = output["noteId"] ?: output["todoId"] ?: output["quizId"] ?: output["reviewId"]
+                val undo = result.undoToken != null && target != null
+                val logId = log(result.message, explanation, "已核验 · $id", course, target, undo)
+                if (undo) journal.receipts[logId] = StudyReceipt(call, result)
+            }
+            ToolExecutionStatus.NEEDS_CONFIRMATION -> {
+                journal.jobs[id] = job.copy(approval = true)
+                if (old?.approval != true) log("待确认 · ${call.toolName}", explanation, "未执行", course)
+            }
+            ToolExecutionStatus.DEFERRED_BUDGET, ToolExecutionStatus.DEFERRED_PAUSED -> {
+                val wake = if (status == ToolExecutionStatus.DEFERRED_BUDGET) {
+                    date(now).toLocalDate().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+                } else now
+                journal.jobs[id] = job.copy(wakeAt = wake)
+                if (old == null) log("已延后", explanation, result.message, course)
+            }
+            ToolExecutionStatus.FAILED -> {
+                val retry = job.failures < 1 && !result.message.startsWith("冲突")
+                if (retry) journal.jobs[id] = job.copy(failures = job.failures + 1, wakeAt = now + 30_000L)
+                log(if (retry) "失败，稍后重试" else "需要检查，已停止重试", explanation, result.message, course)
+            }
+            else -> log("未执行", explanation, result.message, course)
+        }
+        changed()
+        return status
+    }
+
+    fun decide(id: String, approve: Boolean): Boolean {
+        val job = journal.jobs[id]?.takeIf { it.approval } ?: return false
+        refresh()
+        if (!approve) {
+            journal.jobs.remove(id)
+            log("已拒绝", job.call.reason, "不再执行", job.call.params["courseId"])
+            changed()
+            return true
+        }
+        if (coordinator.trustConfig.paused) return false
+        return runJob(job, confirmed = true) == ToolExecutionStatus.EXECUTED
+    }
+
+    fun undo(id: String): Boolean {
+        val receipt = journal.receipts[id] ?: return false
+        val token = receipt.result.undoToken
+        val undone = if (token != null) coordinator.registry.undo(token)
+        else gateway?.compensateLearningCommand(receipt.call, receipt.result) == true
+        if (!undone) return false
+        journal.receipts.remove(id)
+        coordinator.verifier.recordUndo()
+        changed()
+        return true
+    }
+
+    /**
+     * Persist each graded observation as an absolute result before materialising it. A crash
+     * between SQLite and the workspace file replays the same score rather than applying a delta twice.
+     */
+    fun submit(card: ChatEntry.QuizCard): Boolean {
+        if (card.questions.isEmpty() || card.questions.distinctBy { it.id }.size != card.questions.size ||
+            card.questions.any { q -> !StudyEvidence.valid(q) || q.options.none { it.key == card.selectedAnswers[q.id] } }
+        ) return false
+        val course = courses.firstOrNull { it.id == card.courseId } ?: return card.courseId == null
+        val now = clockMs()
+        val original = card.reviewId?.let { id -> reviews.firstOrNull { it.id == id && it.courseId == course.id } }
+        if (card.reviewId != null) {
+            if (original == null) return false
+            val current = StudyEvidence.practice(original)
+            if (card.id != current.id && !card.id.startsWith(current.id + "-early-")) return false
+            if (card.questions != current.questions) return false
+        }
+        for (q in card.questions) {
+            val key = "answer-" + StudyEvidence.key(course.id, card.id, q.id)
+            if (key in journal.answers) continue
+            // Use the original absolute measurement even after the event merge window.
+            val pending = bus.pendingGrade(key)
+            if (pending != null) {
+                applyAnswer(pending)
+                if (pending.payload["correct"] != (card.selectedAnswers[q.id] == q.correctKey).toString()) return false
+                continue
+            }
+            val topic = original?.topicId?.ifBlank { null } ?: StudyEvidence.key(course.id, card.sourceId, q.prompt)
+            val prior = original ?: reviews.firstOrNull { it.courseId == course.id && it.topicId == topic }
+            val prev = bus.mastery(course.id, topic)
+            val before = prev?.let {
+                MasteryCalculator.applyDailyDecay(it.mastery, (now - it.lastUpdatedEpochMs).coerceAtLeast(0) / day.toDouble())
+            } ?: prior?.mastery ?: 0.60
+            val correct = card.selectedAnswers[q.id] == q.correctKey
+            val score = if (correct) MasteryCalculator.onAnswerCorrect(before) else MasteryCalculator.onAnswerWrong(before)
+            val fields = mapOf(
+                "topicTitle" to q.prompt.take(48), "topicId" to topic, "question" to StudyEvidence.encode(original?.let(StudyEvidence::question) ?: q),
+                "sourceId" to card.sourceId, "card" to card.id, "correct" to correct.toString(),
+                "before" to before.toString(), "mastery" to score.toString(),
+                "goalId" to (prior?.goalId?.ifBlank { null } ?: "goal-$key"),
+                "expectedAttempt" to (prior?.attempt ?: -1).toString(),
+                "reviewId" to prior?.id.orEmpty(),
+            )
+            val event = bus.publish(
+                AgentEvent(
+                    id = key, type = AgentEventType.QUIZ_COMPLETED,
+                    courseId = course.id, courseName = course.name, dedupKey = key, payload = fields,
+                    timestampEpochMs = now,
+                ),
+                date(now).hour,
+            )
+            applyAnswer(event)
+        }
+        changed()
+        return true
+    }
+
+    private fun applyAnswer(event: AgentEvent) {
+        if (event.id in journal.answers) return finish(event)
+        val p = event.payload
+        val topic = p.getValue("topicId")
+        val correct = p.getValue("correct").toBooleanStrict()
+        val goal = p.getValue("goalId")
+        val score = p.getValue("mastery").toDouble()
+        val prior = reviews.firstOrNull { it.courseId == event.courseId && it.id == p["reviewId"] }
+        val verifier = coordinator.verifier
+        verifier.registerReviewGoal(
+            goal, event.courseId, topic, p.getValue("before").toDouble(), prior?.intervalDays ?: 1, prior?.difficulty ?: 2,
+        )
+        val outcome = checkNotNull(verifier.recordReviewOutcome(goal, if (correct) 1.0 else 0.0))
+        val early = prior != null && prior.dueAt > event.timestampEpochMs
+        val plan = if (early && correct) null else coordinator.planner.afterAnswer(
+            event.copy(payload = p + ("difficulty" to outcome.difficultyLevel.toString())),
+            correct, prior != null, outcome.reviewIntervalDays, score,
+        )
+        val title = p.getValue("topicTitle")
+        val previous = bus.mastery(event.courseId, topic)
+        if (previous == null || previous.lastUpdatedEpochMs <= event.timestampEpochMs) {
+            bus.saveMeasurement(
+                KnowledgeMasteryRecord(
+                    event.courseId, event.courseName, topic, title, score, event.timestampEpochMs,
+                    if (plan == null) prior?.dueAt else if (outcome.reviewIntervalDays == 15) null else event.timestampEpochMs + outcome.reviewIntervalDays * day,
                 ),
             )
         }
-        return executedCount
+        journal.answers[event.id] = event.timestampEpochMs
+        val summary = when {
+            early && correct -> "提前练习，保持原到期日"
+            plan == null -> "无需追加复习"
+            correct -> "延长复测间隔"
+            else -> "缩短间隔，下一轮可回看原文"
+        }
+        log(
+            if (correct) "本题答对" else "本题答错",
+            "$title · 掌握度 ${"%.2f".format(score)}", summary, event.courseId,
+        )
+        plan?.steps?.forEach { runJob(StudyCommand(it, event.timestampEpochMs, "复测反馈 · $goal")) }
+        finish(event)
     }
 
+    /** Foreground catch-up. A cold Worker can independently deliver an already scheduled reminder. */
+    suspend fun reconcile(online: Boolean): Int = lock.withLock {
+        refresh()
+        val now = clockMs()
+        var processed = 0
+        for (event in bus.pendingEvents().sortedBy { it.timestampEpochMs }) {
+            if (event.id in journal.handled) continue
+            if (event.courseId.isNotEmpty() && gateway != null && courses.none { it.id == event.courseId }) {
+                finish(event)
+                continue
+            }
+            when {
+                event.type == AgentEventType.RECORDING_FINISHED -> {
+                    if (coordinator.trustConfig.paused) continue
+                    processRecording(event, online)
+                }
+                event.type == AgentEventType.QUIZ_COMPLETED && event.payload.containsKey("question") -> applyAnswer(event)
+                event.category == AgentEventCategory.CLOCK -> {
+                    log("排期 · ${event.courseName}", event.type.name, event.payload["delivery"] ?: "仅记录", event.courseId)
+                    finish(event)
+                }
+                else -> finish(event)
+            }
+            processed++
+        }
+        refresh()
+        if (!coordinator.trustConfig.paused) {
+            journal.jobs.values.toList().filter { !it.approval && it.wakeAt <= now }.forEach {
+                if (runJob(it) == ToolExecutionStatus.EXECUTED) processed++
+            }
+            val excluded = journal.recorded + journal.jobs.keys
+            coordinator.planner.dueReviews(reviews, now, excluded).forEach { step ->
+                runJob(StudyCommand(step, now, "按到期日和掌握度排序"))
+                journal.recorded += step.idempotencyKey
+            }
+        }
+        processed
+    }
+
+    suspend fun replayOfflineActions(isOnline: Boolean): Int = if (isOnline) reconcile(true) else 0
+
+    @Suppress("UNUSED_PARAMETER")
     suspend fun resumeFromPause(
         snapshot: LearnerStateSnapshot,
         hourOfDay: Int,
         inClassNow: Boolean,
         isOnline: Boolean,
-    ): Int {
-        val pending = coordinator.eventBus.pendingEvents()
-        var processed = 0
-        for (evt in pending) {
-            runCatching {
-                val (plan, reports) = coordinator.handleEvent(
-                    event = evt,
-                    snapshot = snapshot,
-                    hourOfDay = hourOfDay,
-                    inClassNow = inClassNow,
-                    isOnline = isOnline,
-                )
-                if (plan != null) {
-                    processed++
-                    onLogAction(
-                        ActionLogItem(
-                            id = "log-resume-${clockMs()}-$processed",
-                            title = "恢复行动 · 汇总处理事件",
-                            detail = "${evt.courseName.ifBlank { "学习" }} · ${evt.type.name}",
-                            actionType = "info",
-                            targetCourseId = evt.courseId.ifBlank { null },
-                            timestampLabel = "刚刚",
-                            reason = "暂停期间累计事件已恢复执行（${reports.size} 个目标）",
-                            resultSummary = "已补齐决策",
-                        ),
-                    )
-                }
-            }.onFailure { exc ->
-                onLogAction(
-                    ActionLogItem(
-                        id = "log-resume-err-${clockMs()}",
-                        title = "恢复汇总异常",
-                        detail = evt.type.name,
-                        actionType = "info",
-                        timestampLabel = "刚刚",
-                        reason = exc.message ?: "未知错误",
-                        resultSummary = "已隔离异常",
-                    ),
-                )
-            }
-        }
-        return processed
-    }
+    ): Int = reconcile(isOnline)
 }

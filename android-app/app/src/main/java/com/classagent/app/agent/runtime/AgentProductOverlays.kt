@@ -270,6 +270,8 @@ fun AgentPrivacyAndUsageSection(
     onExportAllData: () -> Unit,
     onDeleteAllData: () -> Unit,
 ) {
+    var confirmDeleteAll by remember { mutableStateOf(false) }
+
     ContentSurfaceCard(tokens = tokens, cornerRadius = 18.dp) {
         Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -299,28 +301,74 @@ fun AgentPrivacyAndUsageSection(
                 color = tokens.textSecondary,
                 lineHeight = 17.sp,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Box(
+            if (confirmDeleteAll) {
+                Column(
                     modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(tokens.surfaceElevated)
-                        .clickable { onExportAllData() }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(tokens.danger.copy(alpha = 0.08f))
+                        .border(0.8.dp, tokens.danger.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("导出全部数据", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                    Text(
+                        "确认清空全部本地课程、录音文件、感知事件、记忆与日志？此操作不可撤销。",
+                        fontSize = 12.sp,
+                        color = tokens.danger,
+                        lineHeight = 17.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                .background(tokens.surfaceElevated)
+                                .clickable { confirmDeleteAll = false }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("取消", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = tokens.textPrimary)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                .background(tokens.danger)
+                                .clickable {
+                                    confirmDeleteAll = false
+                                    onDeleteAllData()
+                                }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text("确认删除", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = tokens.onAccent)
+                        }
+                    }
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(tokens.danger.copy(alpha = 0.12f))
-                        .clickable { onDeleteAllData() }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("删除全部数据", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.danger)
+            } else {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(tokens.surfaceElevated)
+                            .clickable { onExportAllData() }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("导出数据摘要", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(tokens.danger.copy(alpha = 0.12f))
+                            .clickable { confirmDeleteAll = true }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("删除全部数据", fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = tokens.danger)
+                    }
                 }
             }
         }

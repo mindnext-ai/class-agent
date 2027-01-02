@@ -121,9 +121,12 @@ internal fun BoxScope.ClassAgentOverlaysHost(
     onDismissSaveToCourse: () -> Unit,
     selectedArchiveDetail: ClassArchiveItem?,
     onDeleteArchive: (ClassArchiveItem) -> Unit,
+    onPlayArchive: (ClassArchiveItem) -> Unit,
+    onRetryAsr: () -> Unit,
     onDismissArchiveDetail: () -> Unit,
     showConsentDialog: Boolean,
-    onAcceptConsentAndStart: () -> Unit,
+    hasLocalAsr: Boolean,
+    onAcceptConsentAndStart: (Boolean) -> Unit,
     onDismissConsent: () -> Unit,
     showLiveSheet: Boolean,
     isRecording: Boolean,
@@ -144,6 +147,37 @@ internal fun BoxScope.ClassAgentOverlaysHost(
     onAskAudioFollowUp: (String) -> Unit,
     onDismissAudioEvidence: () -> Unit,
 ) {
+    val confirmClear = remember { androidx.compose.runtime.mutableStateOf(false) }
+    val pendingDelete = remember { androidx.compose.runtime.mutableStateOf<ClassArchiveItem?>(null) }
+    if (confirmClear.value || pendingDelete.value != null) {
+        val item = pendingDelete.value
+        fun dismissDelete() {
+            confirmClear.value = false
+            pendingDelete.value = null
+        }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = ::dismissDelete,
+            title = { Text(if (item == null) "清空本地资料？" else "删除本机录音？") },
+            text = {
+                Text(
+                    if (item == null) {
+                        "将删除本机课程资料、记忆、错题、复习清单、行动日志和所有原音（包括待转写片段）。此操作无法撤销，不含云端数据。"
+                    } else {
+                        "将删除《${item.courseName}》${item.dateLabel}的原音和档案。此操作无法撤销，不含笔记、作业或云端数据。"
+                    },
+                )
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = {
+                    dismissDelete()
+                    if (item == null) onDeleteAllData() else onDeleteArchive(item)
+                }) { Text("确认删除") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = ::dismissDelete) { Text("保留") }
+            },
+        )
+    }
     // Full-screen Settings overlay (accessed from SideDrawer & Mode Popover)
     AnimatedVisibility(
         visible = showSettingsOverlay,
@@ -191,7 +225,7 @@ internal fun BoxScope.ClassAgentOverlaysHost(
                 onUndoLog = onUndoLog,
                 monthlyCloudCalls = monthlyCloudCalls,
                 onExportAllData = onExportAllData,
-                onDeleteAllData = onDeleteAllData,
+                onDeleteAllData = { confirmClear.value = true },
                 topPadding = statusTop + 60.dp,
                 bottomPadding = navBottom + 32.dp,
             )
@@ -373,8 +407,8 @@ internal fun BoxScope.ClassAgentOverlaysHost(
         onDismissRequest = onDismissArchiveDetail,
         buttons = {
             selectedArchiveDetail?.let { item ->
-                GlassDialogButton("删除此节课", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                    onDeleteArchive(item)
+                GlassDialogButton("删除本机录音", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    pendingDelete.value = item
                 }
             }
             GlassDialogButton("关闭", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
@@ -383,10 +417,20 @@ internal fun BoxScope.ClassAgentOverlaysHost(
         },
     ) {
         selectedArchiveDetail?.let { item ->
+            if (!item.audioFilePath.isNullOrBlank()) {
+                GlassDialogButton("回放原音", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                    onPlayArchive(item)
+                }
+                if (item.topic.endsWith("待转写")) {
+                    GlassDialogButton("重试转写", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                        onRetryAsr()
+                    }
+                }
+            }
             Text("日期：${item.dateLabel}  ·  时长：${item.durationLabel}", fontSize = 13.sp, color = subInkColor)
             Text("快捷标记数：${item.markerCount} 条${if (item.hasPendingTodo) "（含待办）" else ""}", fontSize = 13.sp, color = inkColor)
             Text(
-                "隐私说明：该节课堂记录默认仅保存在本机/个人授权空间内，可随时一键删除全部关联数据。",
+                "删除本机录音与档案不会删除已生成的笔记、作业或云端索引。",
                 fontSize = 12.sp,
                 color = subInkColor,
                 lineHeight = 18.sp,
@@ -405,17 +449,26 @@ internal fun BoxScope.ClassAgentOverlaysHost(
             GlassDialogButton("取消", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
                 onDismissConsent()
             }
-            GlassDialogButton("已知晓并开始", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
-                onAcceptConsentAndStart()
+            GlassDialogButton(if (hasLocalAsr) "本机转写" else "仅录音", isPrimary = true, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                onAcceptConsentAndStart(false)
             }
         },
     ) {
         Text(
-            "录音仅用于本节课实时转写、重点标记与复习问答，传输全程加密且默认仅本人可见。请在开始前确认已征得授课教师同意；可随时一键删除单节课全部数据。",
+            if (hasLocalAsr) {
+                "请在取得课堂录音许可后开始。原音存于本机，端侧模型转写。文本同步和规划以云端设置为准。"
+            } else {
+                "请先取得课堂录音许可。仅录音将原音保存在本机，不转写。选择云转写会把本节录音分段发送至 $backendBaseUrl，断网后在重连或下次打开时继续。"
+            },
             fontSize = 13.5.sp,
             color = inkColor.copy(alpha = 0.88f),
             lineHeight = 20.sp,
         )
+        if (!hasLocalAsr) {
+            GlassDialogButton("同意云转写并录音", isPrimary = false, darkTheme = darkTheme, inkColor = inkColor, accentColor = accentColor) {
+                onAcceptConsentAndStart(true)
+            }
+        }
     }
 
     PrismalGlassModalDialog(

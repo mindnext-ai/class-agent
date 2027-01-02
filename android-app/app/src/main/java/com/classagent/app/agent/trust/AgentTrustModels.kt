@@ -1,6 +1,8 @@
 package com.classagent.app.agent.trust
 
 import com.classagent.app.agent.decision.AgentBudgetGovernor
+import com.classagent.app.agent.decision.AgentGoal
+import com.classagent.app.agent.decision.AgentGoalType
 import com.classagent.app.agent.decision.AgentPlan
 import com.classagent.app.agent.decision.AgentPlanner
 import com.classagent.app.agent.execution.AgentToolCall
@@ -50,10 +52,10 @@ object AgentTrustGate {
         if (permission == ToolPermissionLevel.FORBIDDEN) {
             return ToolExecutionStatus.FORBIDDEN
         }
-        if (userConfirmed) return null
         if (config.paused) {
             return ToolExecutionStatus.DEFERRED_PAUSED
         }
+        if (userConfirmed) return null
         return when (config.autonomyLevel) {
             AutonomyLevel.QUIET -> ToolExecutionStatus.NEEDS_CONFIRMATION
             AutonomyLevel.STANDARD -> if (permission == ToolPermissionLevel.CONFIRM) {
@@ -88,6 +90,32 @@ class AgentRuntimeCoordinator(
      * Publishes an event into Perception. If paused, event is recorded only (no action executed).
      * Otherwise plans & executes respecting TrustGate, Budgets, and Verifier rollback.
      */
+    fun executeStep(call: AgentToolCall, userConfirmed: Boolean = false): ToolExecutionResult {
+        val spec = registry.specOf(call.toolName)
+            ?: return ToolExecutionResult(ToolExecutionStatus.FAILED, "未知工具")
+        val gate = AgentTrustGate.evaluate(call, spec.permission, trustConfig, userConfirmed)
+        if (gate != null) return ToolExecutionResult(gate, "权限策略：$gate")
+        if (!userConfirmed && registry.needsApproval(call)) {
+            return ToolExecutionResult(ToolExecutionStatus.NEEDS_CONFIRMATION, "来源置信度不足")
+        }
+        if (!budget.consumeGoalSlot()) return ToolExecutionResult(ToolExecutionStatus.DEFERRED_BUDGET, "并发目标已满")
+        val type = when (call.toolName) {
+            "schedule_review", "update_mastery" -> AgentGoalType.REVIEW
+            "generate_quiz" -> if ("reviewId" in call.params) AgentGoalType.REVIEW else AgentGoalType.QUIZ
+            "create_todo", "extract_assignments", "update_todo" -> AgentGoalType.ASSIGNMENT
+            else -> AgentGoalType.ORGANIZE
+        }
+        val goal = AgentGoal(
+            call.idempotencyKey, type,
+            call.toolName, call.reason, steps = listOf(call),
+        )
+        return verifier.executeGoal(
+            goal,
+            allowConfirmLevelAutonomously = trustConfig.autonomyLevel == AutonomyLevel.AUTONOMOUS,
+            userConfirmed = userConfirmed,
+        ).results.single()
+    }
+
     suspend fun handleEvent(
         event: AgentEvent,
         snapshot: LearnerStateSnapshot,
@@ -99,9 +127,14 @@ class AgentRuntimeCoordinator(
         if (trustConfig.paused) {
             return null to emptyList()
         }
-        val plan = planner.planForEvent(recorded, snapshot)
+        val plan = planner.planForEvent(recorded, snapshot, allowNetwork = isOnline)
         val reports = mutableListOf<GoalExecutionReport>()
         for (goal in plan.goals) {
+            if (trustConfig.paused) {
+                budget.releaseGoalSlot()
+                reports += GoalExecutionReport(goal.id, emptyList(), succeeded = false)
+                continue
+            }
             // Respect QUIET mode: convert every step to confirmation suggestion without mutating state
             val blockedStatuses = goal.steps.mapNotNull { step ->
                 val spec = registry.specOf(step.toolName) ?: return@mapNotNull null
@@ -115,7 +148,7 @@ class AgentRuntimeCoordinator(
                     )
                 }
                 budget.releaseGoalSlot()
-                reports += GoalExecutionReport(goal.id, results, succeeded = true)
+                reports += GoalExecutionReport(goal.id, results, succeeded = false)
                 continue
             }
             val allowConfirmAuto = trustConfig.autonomyLevel == AutonomyLevel.AUTONOMOUS
@@ -126,7 +159,7 @@ class AgentRuntimeCoordinator(
             )
             reports += report
         }
-        eventBus.markProcessed(recorded.id)
+        if (reports.all { it.succeeded } && plan.deferredGoals.isEmpty()) eventBus.markProcessed(recorded.id)
         return plan to reports
     }
 }

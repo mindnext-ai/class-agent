@@ -76,6 +76,7 @@ enum class AgentEventType(val category: AgentEventCategory) {
     CLASS_AFTER_10M(AgentEventCategory.CLOCK),
     DAILY_WRAP_21H(AgentEventCategory.CLOCK),
     ASSIGNMENT_DUE_24H(AgentEventCategory.CLOCK),
+    REVIEW_DUE(AgentEventCategory.CLOCK),
 
     // Behavior triggers
     RECORDING_FINISHED(AgentEventCategory.BEHAVIOR),

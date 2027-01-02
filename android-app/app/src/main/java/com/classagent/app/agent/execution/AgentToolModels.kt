@@ -31,6 +31,8 @@ enum class ToolExecutionStatus {
     FAILED,
     ROLLED_BACK,
     DEFERRED_PAUSED,
+    DEFERRED_BUDGET,
+    SUPPRESSED,
 }
 
 data class ToolExecutionResult(
@@ -56,6 +58,9 @@ data class ToolSpec(
  * All writes performed by the Agent flow through this gateway.
  */
 interface AgentWorkspaceGateway {
+    /** A production adapter can return a checked receipt for an evidence-bound command. */
+    fun applyLearningCommand(call: AgentToolCall): ToolExecutionResult? = null
+    fun compensateLearningCommand(call: AgentToolCall, result: ToolExecutionResult): Boolean = false
     fun createTodo(courseId: String, title: String, dueLabel: String, sourceHint: String): String
     fun deleteTodo(courseId: String, todoId: String): Boolean
     fun getTodoDone(courseId: String, todoId: String): Boolean?

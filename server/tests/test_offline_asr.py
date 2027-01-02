@@ -90,12 +90,14 @@ def test_load_audio_stereo_resample_and_split() -> None:
     assert 14 * 16000 <= chunks[0][1] <= 16 * 16000
 
 
-def test_offline_asr_status_endpoint() -> None:
+@pytest.mark.parametrize("ready", [True, False])
+def test_offline_asr_status_endpoint(monkeypatch, ready: bool) -> None:
+    monkeypatch.setattr(get_providers().asr_local, "is_ready", lambda: ready)
     client = TestClient(app)
     resp = client.get("/api/v1/asr/offline/status", headers=AUTH_HEADERS)
     assert resp.status_code == 200
     data = resp.json()
-    assert data == {"ready": True}
+    assert data == {"ready": ready}
     assert "model_dir" not in data
     assert "model_file" not in data
     assert "engine" not in data

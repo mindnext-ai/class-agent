@@ -86,36 +86,23 @@ class AgentVerifier(
         goal: AgentGoal,
         isOnline: Boolean = true,
         allowConfirmLevelAutonomously: Boolean = false,
+        userConfirmed: Boolean = false,
     ): GoalExecutionReport {
         val executedResults = mutableListOf<ToolExecutionResult>()
         val undoTokens = mutableListOf<String>()
 
         try {
             for (step in goal.steps) {
-                if (!isOnline && step.toolName == "send_notification") {
-                    enqueueOffline(step)
-                    executedResults += ToolExecutionResult(
-                        status = ToolExecutionStatus.SKIPPED_IDEMPOTENT,
-                        message = "离线状态：通知已加入本地待同步队列",
-                    )
+                if (step.toolName == "send_notification" && !isOnline) {
+                    executedResults += ToolExecutionResult(ToolExecutionStatus.SUPPRESSED, "静默或禁止通知")
                     continue
                 }
-                if (step.toolName == "send_notification" && !budget.canSendNotification()) {
-                    executedResults += ToolExecutionResult(
-                        status = ToolExecutionStatus.SKIPPED_IDEMPOTENT,
-                        message = "已达今日推送上限（${budget.config.maxDailyNotifications} 条）",
-                    )
+                if (!budget.canExecuteAction() || (step.toolName == "send_notification" && !budget.canSendNotification())) {
+                    executedResults += ToolExecutionResult(ToolExecutionStatus.DEFERRED_BUDGET, "预算已用完，下一业务日重新检查")
                     continue
                 }
-                if (!budget.canExecuteAction()) {
-                    executedResults += ToolExecutionResult(
-                        status = ToolExecutionStatus.SKIPPED_IDEMPOTENT,
-                        message = "已达今日主动动作上限（${budget.config.maxDailyActions} 次）",
-                    )
-                    continue
-                }
-
                 val res = registry.execute(
+                    userConfirmed = userConfirmed,
                     call = step,
                     allowConfirmLevelAutonomously = allowConfirmLevelAutonomously,
                 )
@@ -144,7 +131,11 @@ class AgentVerifier(
                             succeeded = false,
                             rolledBackCount = rolledBack,
                             escalatedToUser = consecutiveFailures >= 2,
-                            failureCategory = FailureCategory.TOOL_ERROR,
+                            failureCategory = when {
+                            res.status == ToolExecutionStatus.FORBIDDEN || res.message.startsWith("Missing") -> FailureCategory.SCHEMA_INVALID
+                            res.message.startsWith("冲突") -> FailureCategory.DATA_CONFLICT
+                            else -> FailureCategory.TOOL_ERROR
+                        },
                             failureDetail = res.message,
                         )
                     }
@@ -157,7 +148,9 @@ class AgentVerifier(
             return GoalExecutionReport(
                 goalId = goal.id,
                 results = executedResults,
-                succeeded = true,
+                succeeded = executedResults.all {
+                    it.status == ToolExecutionStatus.EXECUTED || it.status == ToolExecutionStatus.SKIPPED_IDEMPOTENT
+                },
             )
         } finally {
             budget.releaseGoalSlot()

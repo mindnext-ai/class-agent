@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main ]
   pull_request:
@@ -46,4 +47,11 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
       - name: Run ktlint, unit tests, and slim debug build
-        run: ./gradlew ktlintCheck testSlimDebugUnitTest assembleSlimDebug --console=plain
+        run: ./gradlew --continue testSlimDebugUnitTest assembleSlimDebug ktlintCheck --console=plain
+      - name: Publish Android unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: slim-debug-test-reports
+          path: android-app/app/build/reports/tests/testSlimDebugUnitTest/
+          if-no-files-found: warn

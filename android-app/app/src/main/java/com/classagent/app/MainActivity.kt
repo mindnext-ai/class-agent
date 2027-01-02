@@ -43,8 +43,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ClassAgentComposeApp(
-                onRequestStartRecording = { onStarted, onDenied ->
-                    requestAndStartRecording(onStarted, onDenied)
+                onRequestStartRecording = { id, name, backend, onDenied ->
+                    requestAndStartRecording(id, name, backend, onDenied)
                 },
                 onStopRecording = {
                     val intent = Intent(this, RecordingForegroundService::class.java).apply {
@@ -85,10 +85,27 @@ class MainActivity : ComponentActivity() {
         ) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun requestAndStartRecording(onStarted: () -> Unit, onDenied: () -> Unit) {
+    private fun requestAndStartRecording(
+        id: String,
+        name: String,
+        backend: String,
+        onDenied: () -> Unit,
+    ) {
+        val start: () -> Unit = {
+            val intent = Intent(this, RecordingForegroundService::class.java).apply {
+                action = RecordingForegroundService.ACTION_START
+                putExtra(RecordingForegroundService.EXTRA_COURSE_ID, id)
+                putExtra(RecordingForegroundService.EXTRA_COURSE_NAME, name)
+                putExtra(RecordingForegroundService.EXTRA_BACKEND, backend)
+            }
+            try {
+                ContextCompat.startForegroundService(this, intent)
+            } catch (_: Exception) {
+                onDenied()
+            }
+        }
         if (hasRecordAudioPermission()) {
-            startRecordingService()
-            onStarted()
+            start()
             return
         }
         val perms = mutableListOf(Manifest.permission.RECORD_AUDIO)
@@ -98,19 +115,8 @@ class MainActivity : ComponentActivity() {
         ) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
         }
-        onPermissionGranted = {
-            startRecordingService()
-            onStarted()
-        }
+        onPermissionGranted = start
         onPermissionDenied = onDenied
         permissionLauncher.launch(perms.toTypedArray())
-    }
-
-    private fun startRecordingService() {
-        val intent = Intent(this, RecordingForegroundService::class.java).apply {
-            action = RecordingForegroundService.ACTION_START
-            putExtra(RecordingForegroundService.EXTRA_SESSION_ID, "draft-session")
-        }
-        ContextCompat.startForegroundService(this, intent)
     }
 }

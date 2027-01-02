@@ -58,6 +58,9 @@ sealed interface ChatEntry {
         val openPrompt: String? = null,
         val openAnswer: String = "",
         val submitted: Boolean = false,
+        val courseId: String? = null,
+        val sourceId: String = "",
+        val reviewId: String? = null,
     ) : ChatEntry
 
     data class QuizResultCard(
@@ -117,6 +120,14 @@ data class ReviewQueueItem(
     val dueLabel: String = "1天轮 · 今日到期",
     val completedCount: Int = 0,
     val lastReviewedLabel: String? = null,
+    val topicId: String = "",
+    val goalId: String = "",
+    val dueAt: Long = 0L,
+    val attempt: Int = 0,
+    val sourceId: String = "",
+    val mastery: Double = 0.6,
+    val intervalDays: Int = 1,
+    val difficulty: Int = 2,
 )
 
 data class ClassArchiveItem(
@@ -130,6 +141,7 @@ data class ClassArchiveItem(
     val durationSeconds: Int = 2700,
     val audioFilePath: String? = null,
     val transcriptSegments: List<AudioTranscriptSegment> = emptyList(),
+    val courseId: String? = null,
 )
 
 data class ActionLogItem(
@@ -143,6 +155,7 @@ data class ActionLogItem(
     val timestampLabel: String = "刚刚",
     val reason: String = "",
     val resultSummary: String = "",
+    val expectedSchedule: String? = null,
 )
 
 object LearningLoopEngine {
@@ -289,17 +302,10 @@ object LearningLoopEngine {
         )
     }
 
-    /**
-     * Returns Triple(pendingCount, masteredCount, retentionPercent).
-     * Baseline 35% (no spaced repetition) up to 96% when all stages are mastered.
-     */
+    /** Completion share only. No claim about retention without a delayed test. */
     fun computeRetentionStats(items: List<ReviewQueueItem>): Triple<Int, Int, Int> {
-        if (items.isEmpty()) return Triple(0, 0, 88)
-        val pending = items.count { it.stageIndex < 3 }
-        val mastered = items.count { it.stageIndex >= 3 }
-        val avgStageRatio = items.sumOf { it.stageIndex.coerceIn(0, 3) }.toFloat() / (items.size * 3f)
-        val retention = (35f + avgStageRatio * 61f).toInt().coerceIn(35, 96)
-        return Triple(pending, mastered, retention)
+        val completed = items.count { it.stageIndex >= 3 }
+        return Triple(items.size - completed, completed, 100 * completed / items.size.coerceAtLeast(1))
     }
 
     fun buildPostClassQuizQuestions(courseName: String, topic: String): List<QuizQuestion> = when {

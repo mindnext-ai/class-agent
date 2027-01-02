@@ -3,11 +3,11 @@ from __future__ import annotations
 from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.core.security import get_current_user_id
-from app.services.rag_store import RagDocument, get_rag_store
+from app.services.rag_store import RagDocument, StaleSnapshot, get_rag_store
 
 router = APIRouter(prefix="/rag", tags=["rag"])
 
@@ -25,7 +25,8 @@ class RagDocInput(BaseModel):
 
 class RagUpsertRequest(BaseModel):
     documents: list[RagDocInput] = Field(default_factory=list, max_length=200)
-    replace_prefix: Optional[str] = Field(default=None, max_length=128)
+    replace_prefix: Optional[str] = Field(default=None, min_length=1, max_length=128)
+    replace_revision: Optional[int] = Field(default=None, ge=1, le=2**63 - 1)
 
 
 class RagSearchRequest(BaseModel):
@@ -40,15 +41,12 @@ async def rag_status(user_id: UUID = Depends(get_current_user_id)) -> dict:
 
 
 @router.post("/upsert")
-async def rag_upsert(
+def rag_upsert(
     payload: RagUpsertRequest,
     user_id: UUID = Depends(get_current_user_id),
 ) -> dict:
     store = get_rag_store()
     owner = str(user_id)
-    deleted = 0
-    if payload.replace_prefix:
-        deleted = store.delete_by_prefix(payload.replace_prefix, user_id=owner)
     docs = [
         RagDocument(
             doc_id=d.doc_id,
@@ -62,12 +60,20 @@ async def rag_upsert(
         )
         for d in payload.documents
     ]
-    upserted = store.upsert_documents(docs, user_id=owner, auto_embed=True)
+    try:
+        upserted, deleted = store.write_batch(
+            docs, user_id=owner, replace_prefix=payload.replace_prefix,
+            replace_revision=payload.replace_revision,
+        )
+    except StaleSnapshot as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Invalid document collection") from exc
     return {"upserted": upserted, "deleted": deleted, "stats": store.stats(user_id=owner)}
 
 
 @router.post("/search")
-async def rag_search(
+def rag_search(
     payload: RagSearchRequest,
     user_id: UUID = Depends(get_current_user_id),
 ) -> dict:

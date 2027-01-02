@@ -123,11 +123,11 @@ object IcsScheduleParser {
             kind = AgentCardKind.DAILY_BRIEF,
             badge = if (isToday) "今日课表 · 已同步" else "课表已导入 · 近期预览",
             title = if (isToday) "今天共有 ${todayCourses.size} 节课" else "已导入 ${courses.size} 节课程安排",
-            body = if (summaryLine.isNotBlank()) "$summaryLine。我已按时间排好预习与课后复习节奏，点我或直接回复就能调整。"
+            body = if (summaryLine.isNotBlank()) "$summaryLine。可根据现有待办和到期复习生成今晚建议。"
             else "已同步课表，点击下方按钮可让我帮你规划今晚学习顺序。",
             timeHint = "源自 .ics 课表",
             actions = listOf(
-                AgentCardAction("plan_evening", "按建议安排今晚", isPrimary = true),
+                AgentCardAction("plan_evening", "查看今晚建议", isPrimary = true),
                 AgentCardAction("dismiss", "知道了"),
             ),
         )

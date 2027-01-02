@@ -4,7 +4,6 @@ import com.classagent.app.domain.model.AudioTranscriptSegment
 import com.classagent.app.domain.model.ClassArchiveItem
 import com.classagent.app.domain.model.LearningLoopEngine
 import android.media.MediaPlayer
-import android.speech.tts.TextToSpeech
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,12 +53,10 @@ import com.styropyr0.prismal.components.PrismalGlassSlider
 import com.styropyr0.prismal.components.PrismalSegmentedControl
 import kotlinx.coroutines.delay
 import java.io.File
-import java.util.Locale
 
 /**
  * In-app Audio Evidence Player Sheet ("原文溯源 · 跳听录音时间点").
- * Uses MediaPlayer when a real local audio file exists on disk, or Chinese TTS
- * synchronized with verbatim timestamped classroom transcript segments for demo archives.
+ * No speech synthesis is substituted when a file is missing or unreadable.
  */
 @Composable
 fun AudioEvidencePlayerSheet(
@@ -76,42 +72,30 @@ fun AudioEvidencePlayerSheet(
 ) {
     BackHandler(onBack = onDismiss)
 
-    val context = LocalContext.current
-    val totalSec = archive.durationSeconds.coerceAtLeast(60)
+    val totalSec = archive.durationSeconds.coerceAtLeast(1)
     var currentSec by remember(archive.id, initialTimestampSec) {
         mutableIntStateOf(initialTimestampSec.coerceIn(0, totalSec))
     }
-    var isPlaying by remember(archive.id, initialTimestampSec) { mutableStateOf(true) }
-    var lastSpokenSegSec by remember(archive.id) { mutableIntStateOf(-1) }
-
     val realAudioFile = remember(archive.audioFilePath) {
         val path = archive.audioFilePath
-        if (path.isNullOrBlank()) null else File(path).takeIf { it.exists() && it.length() > 1024L && !path.endsWith(".pcm") }
+        if (path.isNullOrBlank()) null else File(path).takeIf { it.exists() && it.length() > 44L && !path.endsWith(".pcm") }
     }
 
     val mediaPlayer = remember(realAudioFile?.absolutePath) {
         if (realAudioFile == null) null
         else runCatching {
-            MediaPlayer().apply {
-                setDataSource(realAudioFile.absolutePath)
-                prepare()
+            val player = MediaPlayer()
+            try {
+                player.setDataSource(realAudioFile.absolutePath)
+                player.prepare()
+                player
+            } catch (e: Exception) {
+                player.release()
+                throw e
             }
         }.getOrNull()
     }
-
-    var ttsReady by remember { mutableStateOf(false) }
-    val tts = remember(context) {
-        var instance: TextToSpeech? = null
-        instance = TextToSpeech(context) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                val langRes = instance?.setLanguage(Locale.SIMPLIFIED_CHINESE)
-                ttsReady = langRes != TextToSpeech.LANG_MISSING_DATA && langRes != TextToSpeech.LANG_NOT_SUPPORTED
-                instance?.setSpeechRate(1.05f)
-            }
-        }
-        instance
-    }
-
+    var isPlaying by remember(mediaPlayer, initialTimestampSec) { mutableStateOf(mediaPlayer != null) }
     val segments = remember(archive.transcriptSegments, archive.topic) {
         if (archive.transcriptSegments.isNotEmpty()) archive.transcriptSegments
         else listOf(
@@ -130,24 +114,14 @@ fun AudioEvidencePlayerSheet(
     fun seekTo(sec: Int) {
         val clamped = sec.coerceIn(0, totalSec)
         currentSec = clamped
-        lastSpokenSegSec = -1
         mediaPlayer?.let { mp ->
             runCatching { mp.seekTo(clamped * 1000) }
         }
     }
 
     // Cleanup native playback resources on dismiss
-    DisposableEffect(mediaPlayer, tts) {
-        onDispose {
-            runCatching {
-                mediaPlayer?.stop()
-                mediaPlayer?.release()
-            }
-            runCatching {
-                tts.stop()
-                tts.shutdown()
-            }
-        }
+    DisposableEffect(mediaPlayer) {
+        onDispose { runCatching { mediaPlayer?.release() } }
     }
 
     // Sync real MediaPlayer play/pause & initial seek
@@ -163,19 +137,6 @@ fun AudioEvidencePlayerSheet(
                 if (isPlaying && !mediaPlayer.isPlaying) mediaPlayer.start()
                 else if (!isPlaying && mediaPlayer.isPlaying) mediaPlayer.pause()
             }
-        } else if (!isPlaying) {
-            runCatching { tts.stop() }
-        }
-    }
-
-    // Speak active segment when playing via TTS fallback
-    LaunchedEffect(isPlaying, activeSegment.timestampSec, ttsReady, mediaPlayer) {
-        if (mediaPlayer == null && isPlaying && ttsReady && lastSpokenSegSec != activeSegment.timestampSec) {
-            lastSpokenSegSec = activeSegment.timestampSec
-            runCatching {
-                tts.stop()
-                tts.speak(activeSegment.text, TextToSpeech.QUEUE_FLUSH, null, "seg-${activeSegment.timestampSec}")
-            }
         }
     }
 
@@ -190,7 +151,7 @@ fun AudioEvidencePlayerSheet(
                     isPlaying = false
                 }
             } else {
-                if (currentSec < totalSec) currentSec += 1 else isPlaying = false
+                isPlaying = false
             }
         }
     }
@@ -320,7 +281,7 @@ fun AudioEvidencePlayerSheet(
                         color = tokens.accent,
                     )
                     Text(
-                        if (realAudioFile != null) "原始课堂音频回放" else "原声模拟回放 · 同步字幕高亮",
+                        if (mediaPlayer != null) "原始课堂音频回放" else "原音不可用",
                         fontSize = 11.sp,
                         color = tokens.textTertiary,
                     )
@@ -348,14 +309,14 @@ fun AudioEvidencePlayerSheet(
                 )
 
                 // Native PrismalAGSL Liquid Glass Segmented Control for timestamp markers
-                if (segments.size >= 2) {
+                if (segments.size in 2..5) {
                     PrismalSegmentedControl(
                         labels = segments.map { LearningLoopEngine.formatTimestampSec(it.timestampSec) },
                         selectedIndex = activeSegIdx,
                         onSelected = { idx ->
                             segments.getOrNull(idx)?.let { seg ->
                                 seekTo(seg.timestampSec)
-                                isPlaying = true
+                                isPlaying = mediaPlayer != null
                             }
                         },
                         backdrop = backdrop,
@@ -368,14 +329,14 @@ fun AudioEvidencePlayerSheet(
                         chromaticAberration = chromatic * 0.2f,
                     )
                 } else {
-                    val onlySeg = segments.first()
+                    val onlySeg = activeSegment
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(DesignRadii.pill))
                             .background(tokens.accent)
                             .clickable {
                                 seekTo(onlySeg.timestampSec)
-                                isPlaying = true
+                                isPlaying = mediaPlayer != null
                             }
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
@@ -409,7 +370,7 @@ fun AudioEvidencePlayerSheet(
                     PrismalGlassButton(
                         onClick = {
                             if (!isPlaying && currentSec >= totalSec) seekTo(0)
-                            isPlaying = !isPlaying
+                            isPlaying = mediaPlayer != null && !isPlaying
                         },
                         backdrop = backdrop,
                         modifier = Modifier.size(54.dp),
@@ -444,7 +405,7 @@ fun AudioEvidencePlayerSheet(
 
             // Synchronized transcript list
             Text(
-                "课堂原文逐字稿（点击任意片段跳转）",
+                if (archive.transcriptSegments.isEmpty()) "暂无逐字稿" else "课堂转写（点击片段跳转）",
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = tokens.textSecondary,
@@ -479,7 +440,7 @@ fun AudioEvidencePlayerSheet(
                             )
                             .clickable {
                                 seekTo(seg.timestampSec)
-                                isPlaying = true
+                                isPlaying = mediaPlayer != null
                             }
                             .padding(horizontal = 13.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -530,8 +491,8 @@ fun AudioEvidencePlayerSheet(
                 }
             }
 
-            // Bottom action pill: ask follow-up about the active timestamp
-            PrismalGlassButton(
+            // Follow-up requires an actual transcript.
+            if (archive.transcriptSegments.isNotEmpty()) PrismalGlassButton(
                 onClick = {
                     val ts = LearningLoopEngine.formatTimestampSec(activeSegment.timestampSec)
                     onDismiss()

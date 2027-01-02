@@ -1,0 +1,144 @@
+name: Verify Class Agent and build test APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    env:
+      TZ: Asia/Shanghai
+      TEST_CLASSES: >-
+        com.classagent.app.agent.ClockDeliveryRegressionTest
+        com.classagent.app.agent.StudyLoopRegressionTest
+        com.classagent.app.asr.CaptureLoopTest
+        com.classagent.app.asr.RecordingFilesTest
+        com.classagent.app.data.AgentLocalStoreRegressionTest
+        com.classagent.app.data.InstallationIdentityTest
+        com.classagent.app.ui.CourseEditsRegressionTest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Run installation and planning API tests
+        working-directory: server
+        env:
+          ENV_LOCK_ENABLED: 'false'
+          CORS_ORIGINS: '["https://ci.example.com"]'
+        run: |
+          export JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+          python -m pip install -e ".[dev]"
+          python -m pytest -q tests/test_installation_sessions.py --junitxml=integration.xml
+
+      - name: Run all seven Android regression classes even if the backend fails
+        if: ${{ !cancelled() }}
+        working-directory: android-app
+        run: |
+          sdkmanager 'platforms;android-37.0' 'build-tools;36.0.0' 'platform-tools'
+          chmod +x gradlew
+          filters=()
+          for cls in $TEST_CLASSES; do
+            filters+=(--tests "$cls")
+          done
+          ./gradlew --console=plain --stacktrace :app:testSlimDebugUnitTest "${filters[@]}"
+
+      - name: Require the exact 40 Android and three backend tests with no skips
+        if: ${{ !cancelled() }}
+        run: |
+          python - <<'PY'
+          import os
+          import re
+          from collections import Counter
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          def verify(files, expected, count):
+              actual = []
+              failed = []
+              for filename in files:
+                  for case in ET.parse(filename).iter("testcase"):
+                      name = (case.get("classname", "").split(".")[-1], case.attrib["name"])
+                      actual.append(name)
+                      if any(elem.tag in {"error", "failure", "skipped"} for elem in case):
+                          failed.append(name)
+              if len(set(expected)) != count or Counter(actual) != Counter(expected) or failed:
+                  raise SystemExit(
+                      f"Expected {count}, observed {len(actual)}, failed or skipped {failed}, "
+                      f"missing {Counter(expected)-Counter(actual)}, extra {Counter(actual)-Counter(expected)}"
+                  )
+              print(f"All {count} named tests passed.")
+
+          verify([Path("server/integration.xml")], [
+              ("test_installation_sessions", "test_p0_01_two_new_installations_and_restart"),
+              ("test_installation_sessions", "test_p0_01_closed_demo_and_retired_session_generation"),
+              ("test_installation_sessions", "test_authenticated_plan_is_a_proposal_only"),
+          ], 3)
+          android = Path("android-app/app")
+          cases = []
+          for cls in os.environ["TEST_CLASSES"].split():
+              source = android / "src/test/java" / (cls.replace(".", "/") + ".kt")
+              methods = re.findall(r"@Test\s+fun\s+(\w+)\s*\(", source.read_text(encoding="utf-8"))
+              cases.extend((cls.rsplit(".", 1)[1], method) for method in methods)
+          verify((android / "build/test-results/testSlimDebugUnitTest").glob("TEST-*.xml"), cases, 40)
+          PY
+
+      - name: Assemble and verify the debug-signed slim APK
+        working-directory: android-app
+        run: |
+          ./gradlew --console=plain --stacktrace :app:assembleSlimDebug
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/slim/debug/*.apk)
+          [[ ${#apks[@]} -eq 1 ]]
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk="ClassAgent-slim-debug.apk"
+          cp "${apks[0]}" "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee signature.txt
+          "$tools/aapt" dump badging "$apk" > badging.txt
+          grep -F "package: name='com.classagent.app'" badging.txt
+          grep -F "sdkVersion:'26'" badging.txt
+          sha256sum "$apk" | tee SHA256SUMS
+
+      - name: Save verified APK and signature evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClassAgent-slim-debug
+          path: |
+            android-app/ClassAgent-slim-debug.apk
+            android-app/signature.txt
+            android-app/badging.txt
+            android-app/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Save test reports including failures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClassAgent-test-reports
+          path: |
+            server/integration.xml
+            android-app/app/build/test-results/testSlimDebugUnitTest/TEST-*.xml
+            android-app/app/build/reports/tests/testSlimDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 7

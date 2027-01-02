@@ -473,8 +473,8 @@ internal fun ProfileTab(
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Text("主动服务授权", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = inkColor)
-                SettingToggleRow("课前预习与作业提醒", enableClassReminder, onToggleClassReminder, backdrop, subInkColor)
-                SettingToggleRow("每日晨间简报（07:30）", enableDailyBrief, onToggleDailyBrief, backdrop, subInkColor)
+                SettingToggleRow("课前课后、作业与复习提醒", enableClassReminder, onToggleClassReminder, backdrop, subInkColor)
+                SettingToggleRow("每日学习日结（约 21:00）", enableDailyBrief, onToggleDailyBrief, backdrop, subInkColor)
                 SettingToggleRow("下课自动提取待办确认", enableHomeworkPrompt, onToggleHomeworkPrompt, backdrop, subInkColor)
             }
         }

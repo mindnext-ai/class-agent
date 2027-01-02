@@ -12,6 +12,7 @@ import org.json.JSONObject
  * Backed by SQLite on Android and an in-memory double for pure JVM unit tests.
  */
 interface AgentPerceptionStore {
+    fun clear()
     fun upsertMastery(record: KnowledgeMasteryRecord)
     fun getMastery(courseId: String, topicId: String): KnowledgeMasteryRecord?
     fun listMastery(): List<KnowledgeMasteryRecord>
@@ -26,6 +27,12 @@ interface AgentPerceptionStore {
 }
 
 class InMemoryPerceptionStore : AgentPerceptionStore {
+    override fun clear() {
+        events.clear()
+        mastery.clear()
+        latestSnapshot = null
+    }
+
     private val mastery = linkedMapOf<String, KnowledgeMasteryRecord>()
     private val events = linkedMapOf<String, AgentEvent>()
     private var latestSnapshot: LearnerStateSnapshot? = null
@@ -52,7 +59,7 @@ class InMemoryPerceptionStore : AgentPerceptionStore {
 
     override fun findRecentEvent(dedupKey: String, sinceEpochMs: Long): AgentEvent? =
         events.values
-            .filter { it.dedupKey == dedupKey && it.timestampEpochMs >= sinceEpochMs }
+            .filter { !it.processed && it.dedupKey == dedupKey && it.timestampEpochMs >= sinceEpochMs }
             .maxByOrNull { it.timestampEpochMs }
 
     override fun markEventProcessed(eventId: String) {
@@ -73,6 +80,17 @@ class InMemoryPerceptionStore : AgentPerceptionStore {
 class SqlitePerceptionStore(context: Context) :
     SQLiteOpenHelper(context, DB_NAME, null, DB_VERSION),
     AgentPerceptionStore {
+
+    override fun clear() {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            listOf("learner_snapshot", "learner_mastery", "agent_events").forEach { db.delete(it, null, null) }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+    }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
@@ -263,7 +281,7 @@ class SqlitePerceptionStore(context: Context) :
         readableDatabase.query(
             "agent_events",
             null,
-            "dedup_key = ? AND timestamp_ms >= ?",
+            "dedup_key = ? AND timestamp_ms >= ? AND processed = 0",
             arrayOf(dedupKey, sinceEpochMs.toString()),
             null,
             null,
@@ -326,6 +344,8 @@ class SqlitePerceptionStore(context: Context) :
                                             put("topicId", wt.topicId)
                                             put("topicTitle", wt.topicTitle)
                                             put("mastery", wt.mastery)
+                                    put("observed", wt.lastUpdatedEpochMs)
+                                    wt.reviewDueEpochMs?.let { put("due", it) }
                                         },
                                     )
                                 }
@@ -384,7 +404,8 @@ class SqlitePerceptionStore(context: Context) :
                                     topicId = w.optString("topicId"),
                                     topicTitle = w.optString("topicTitle"),
                                     mastery = w.optDouble("mastery", 0.0),
-                                    lastUpdatedEpochMs = json.optLong("generatedAtEpochMs", 0L),
+                                    lastUpdatedEpochMs = w.optLong("observed", json.optLong("generatedAtEpochMs", 0L)),
+                                reviewDueEpochMs = w.optLong("due", 0L).takeIf { it > 0 },
                                 ),
                             )
                         }
@@ -427,22 +448,34 @@ class SqlitePerceptionStore(context: Context) :
 class AgentEventBus(
     private val store: AgentPerceptionStore,
 ) {
+    fun clear() = store.clear()
+
+    fun mastery(courseId: String, topicId: String) = store.getMastery(courseId, topicId)
+
+    fun saveMeasurement(record: KnowledgeMasteryRecord) {
+        store.upsertMastery(record)
+    }
+
+    @Synchronized
     fun publish(
         event: AgentEvent,
         hourOfDay: Int,
         inClassNow: Boolean = false,
     ): AgentEvent {
-        val suppress = QuietWindowPolicy.shouldSuppressPush(hourOfDay, inClassNow)
+        val suppress = event.suppressedNotification || QuietWindowPolicy.shouldSuppressPush(hourOfDay, inClassNow)
         val existing = store.findRecentEvent(
             dedupKey = event.dedupKey,
             sinceEpochMs = event.timestampEpochMs - MERGE_WINDOW_MS,
         )
-        val saved = if (existing != null) {
+        if (existing?.id == event.id) return existing
+        val saved = if (existing != null && existing.timestampEpochMs <= event.timestampEpochMs &&
+            event.payload.isEmpty() && existing.payload.isEmpty() && !existing.processed
+        ) {
             existing.copy(
                 payload = existing.payload + event.payload,
                 timestampEpochMs = event.timestampEpochMs,
                 mergedCount = existing.mergedCount + 1,
-                suppressedNotification = existing.suppressedNotification && suppress,
+                suppressedNotification = suppress,
             )
         } else {
             event.copy(suppressedNotification = suppress)
@@ -450,6 +483,10 @@ class AgentEventBus(
         store.upsertEvent(saved)
         return saved
     }
+
+    /** A grade is immutable until the same workspace revision has been acknowledged. */
+    fun pendingGrade(id: String): AgentEvent? =
+        store.findRecentEvent(id, 0L)?.takeIf { it.id == id && it.type == AgentEventType.QUIZ_COMPLETED }
 
     fun pendingEvents(): List<AgentEvent> = store.listEvents(includeProcessed = false)
 
@@ -489,7 +526,7 @@ class AgentEventBus(
             topicTitle = topicTitle,
             mastery = nextValue,
             lastUpdatedEpochMs = nowEpochMs,
-            reviewDueEpochMs = if (MasteryCalculator.isWeak(nextValue)) nowEpochMs + DAY_MS else prev?.reviewDueEpochMs,
+            reviewDueEpochMs = if (MasteryCalculator.isWeak(nextValue)) nowEpochMs + DAY_MS else null,
         )
         store.upsertMastery(updated)
 
@@ -524,12 +561,13 @@ class AgentEventBus(
         nowEpochMs: Long,
     ): LearnerStateSnapshot {
         val masteryByCourse = store.listMastery()
-            .filter { record ->
+            .map { record ->
                 val elapsedDays = if (nowEpochMs > record.lastUpdatedEpochMs) {
                     (nowEpochMs - record.lastUpdatedEpochMs).toDouble() / DAY_MS
                 } else 0.0
-                MasteryCalculator.isWeak(MasteryCalculator.applyDailyDecay(record.mastery, elapsedDays))
+                record.copy(mastery = MasteryCalculator.applyDailyDecay(record.mastery, elapsedDays))
             }
+            .filter { MasteryCalculator.isWeak(it.mastery) }
             .groupBy { it.courseId }
 
         val enrichedCourses = courses.map { cs ->

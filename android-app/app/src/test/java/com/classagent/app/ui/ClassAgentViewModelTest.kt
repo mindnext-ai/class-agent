@@ -47,7 +47,7 @@ class ClassAgentViewModelTest {
     fun updateBackendBaseUrlRejectsPlaintextHttp() {
         val vm = ClassAgentViewModel()
         val before = vm.current.backendBaseUrl
-        assertFalse(vm.updateBackendBaseUrl("http://45.205.29.84:8001/api/v1"))
+        assertFalse(vm.updateBackendBaseUrl("http://198.51.100.10:8001/api/v1"))
         assertEquals(before, vm.current.backendBaseUrl)
     }
 

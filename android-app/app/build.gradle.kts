@@ -41,7 +41,7 @@ android {
         getByName("debug") {
             val debugUrl = (project.findProperty("CLASS_AGENT_DEBUG_API_BASE_URL") as? String)
                 ?: (project.findProperty("CLASS_AGENT_API_BASE_URL") as? String)
-                ?: "https://45-205-29-84.sslip.io/api/v1"
+                ?: "https://api.classagent.example/api/v1"
             buildConfigField("String", "API_BASE_URL", "\"$debugUrl\"")
         }
         getByName("release") {
@@ -56,7 +56,7 @@ android {
             }
             val releaseUrl = (project.findProperty("CLASS_AGENT_RELEASE_API_BASE_URL") as? String)
                 ?: (project.findProperty("CLASS_AGENT_API_BASE_URL") as? String)
-                ?: "https://45-205-29-84.sslip.io/api/v1"
+                ?: "https://api.classagent.example/api/v1"
             buildConfigField("String", "API_BASE_URL", "\"$releaseUrl\"")
         }
     }
@@ -149,4 +149,5 @@ dependencies {
     add("offlineImplementation", files("libs/sherpa-onnx-static-link-onnxruntime-2.0.4.aar"))
 
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

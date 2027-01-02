@@ -12,9 +12,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.classagent.app.MainActivity
-import com.classagent.app.agent.perception.AgentEvent
 import com.classagent.app.agent.perception.AgentEventType
 import com.classagent.app.agent.perception.QuietWindowPolicy
+import com.classagent.app.data.AgentLocalStore
+import com.classagent.app.data.PersistedAgentState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -28,6 +29,20 @@ import java.util.Locale
  * - gracefully degrades to Feed-only when Android 13+ permission is denied
  */
 object NotificationDispatchPolicy {
+    fun blockedByPolicy(state: PersistedAgentState, type: AgentEventType?, now: Long): String? {
+        val hour = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.HOUR_OF_DAY)
+        return when {
+            state.agentPaused -> "paused"
+            state.autonomyLevelKey !in setOf("standard", "autonomous") -> "quiet"
+            type == AgentEventType.DAILY_WRAP_21H && !state.enableDailyBrief -> "disabled"
+            type != AgentEventType.DAILY_WRAP_21H && !state.enableClassReminder -> "disabled"
+            type == AgentEventType.ASSIGNMENT_DUE_24H && !state.enableHomeworkPrompt -> "disabled"
+            QuietWindowPolicy.isLateNight(hour) -> "night"
+            ClockScheduleCalculator.inClass(state.courseHubs, now) -> "class"
+            else -> null
+        }
+    }
+
     const val MAX_DAILY_NOTIFICATIONS = 3
 
     fun canNotify(
@@ -97,20 +112,58 @@ object AgentNotificationDispatcher {
         inClassNow: Boolean = false,
         paused: Boolean = false,
     ): Boolean {
-        return runCatching {
-            val hasPerm = hasNotificationPermission(context)
-            val sentToday = dailySentCount(context)
-            if (!NotificationDispatchPolicy.canNotify(hasPerm, paused, hourOfDay, inClassNow, sentToday)) {
-                return@runCatching false
-            }
+        if (paused || QuietWindowPolicy.shouldSuppressPush(hourOfDay, inClassNow)) return false
+        val state = runCatching { AgentLocalStore.load(context) }.getOrNull() ?: return false
+        if (NotificationDispatchPolicy.blockedByPolicy(state, null, System.currentTimeMillis()) != null) return false
+        return submit(context, title, body, reason, logId) == "submitted"
+    }
 
+    internal fun dispatchClock(context: Context, task: ScheduledClockTask): String {
+        val state = AgentLocalStore.load(context)
+        val now = System.currentTimeMillis()
+        val due = ClockScheduleCalculator.due(state.courseHubs, state.reviewQueue, now)
+        if (due.none { it.eventId() == task.eventId() }) return "expired"
+        NotificationDispatchPolicy.blockedByPolicy(state, task.eventType, now)?.let { return it }
+        val (title, body) = when (task.eventType) {
+            AgentEventType.CLASS_BEFORE_30M -> {
+                val left = (task.payload.getValue("startMs").toLong() - now + 59_999) / 60_000
+                "课前预习：${task.courseName}" to "约 $left 分钟后上课，看看上次留下的问题。"
+            }
+            AgentEventType.CLASS_AFTER_10M -> "课后整理：${task.courseName}" to "检查这节课的笔记和待办。"
+            AgentEventType.DAILY_WRAP_21H -> "今日学习日结" to "查看待办和复习安排。"
+            AgentEventType.ASSIGNMENT_DUE_24H -> "作业提醒：${task.courseName}" to "请核对作业截止时间。"
+            AgentEventType.REVIEW_DUE -> "复习到期：${task.courseName}" to "有到期的复习题，可以开始练习。"
+            else -> return "unsupported"
+        }
+        return submit(context, title, body, body, task.eventId())
+    }
+
+    /** Reserve a slot before dispatch. Reconcile an interrupted submission as uncertain. */
+    @Synchronized
+    private fun submit(context: Context, title: String, body: String, reason: String, logId: String): String {
+        return try {
+            val policy = context.getSharedPreferences("class_agent_trust", Context.MODE_PRIVATE)
+            if (policy.getBoolean("paused", false)) return "paused"
+            if (policy.getBoolean("quiet", false)) return "quiet"
+            if (!hasNotificationPermission(context)) return "denied"
+            val manager = NotificationManagerCompat.from(context)
+            if (!manager.areNotificationsEnabled()) return "denied"
             ensureChannel(context)
+            val channel = context.getSystemService(NotificationManager::class.java)?.getNotificationChannel(CHANNEL_ID)
+            if (channel == null || channel.importance == NotificationManager.IMPORTANCE_NONE) return "denied"
+            val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val day = todayKey()
+            val sameDay = sp.getString(KEY_DAY, "") == day
+            val sentToday = if (sameDay) sp.getInt(KEY_COUNT, 0) else 0
+            val receipts = if (sameDay) sp.getStringSet("receipts", emptySet()).orEmpty() else emptySet()
+            if (logId.isNotBlank() && logId in receipts) return "submitted"
+            if (logId.isNotBlank() && logId == sp.getString("reserved", "")) return "uncertain"
+            if (sentToday >= NotificationDispatchPolicy.MAX_DAILY_NOTIFICATIONS) return "quota"
             val intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(EXTRA_OPEN_TAB, TAB_FEED)
                 if (logId.isNotBlank()) putExtra(EXTRA_HIGHLIGHT_LOG_ID, logId)
             }
-            val sp = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val notifId = 2000 + (sp.getInt(KEY_NOTIF_SEQ, 0) % 500)
             val pi = PendingIntent.getActivity(
                 context,
@@ -130,49 +183,36 @@ object AgentNotificationDispatcher {
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .build()
 
-            NotificationManagerCompat.from(context).notify(notifId, notification)
-            sp.edit()
-                .putString(KEY_DAY, todayKey())
+            val reserved = sp.edit()
+                .putString(KEY_DAY, day)
+                .putStringSet("receipts", receipts)
+                .putString("reserved", logId)
                 .putInt(KEY_COUNT, sentToday + 1)
                 .putInt(KEY_NOTIF_SEQ, notifId + 1)
-                .apply()
-            true
-        }.getOrDefault(false)
-    }
-
-    /** Connects background AgentClockWorker events directly to budgeted system notifications. */
-    fun registerClockBridge() {
-        AgentClockNotifierBridge.onClockEventFired = { context, event: AgentEvent ->
-            if (!event.suppressedNotification) {
-                val (title, reason) = when (event.type) {
-                    AgentEventType.CLASS_BEFORE_30M ->
-                        "课前 30 分钟：${event.courseName}" to "距离上课还有 30 分钟，建议快速回顾上节薄弱点。"
-                    AgentEventType.CLASS_AFTER_10M ->
-                        "课后整理：${event.courseName}" to "下课 10 分钟内整理要点与作业可显著提高留存。"
-                    AgentEventType.DAILY_WRAP_21H ->
-                        "今日学习日结" to "21:00 定时汇总：查看今日掌握度变化与明日安排。"
-                    AgentEventType.ASSIGNMENT_DUE_24H ->
-                        "作业截止提醒：${event.payload["title"] ?: event.courseName}" to "距离截止不足 24 小时，建议优先完成。"
-                    else -> "学习提醒" to "点击查看动态详情。"
-                }
-                val sp = context.getSharedPreferences("class_agent_trust", Context.MODE_PRIVATE)
-                val paused = sp.getBoolean("paused", false)
-                postProactiveNotification(
-                    context = context,
-                    title = title,
-                    body = reason,
-                    reason = reason,
-                    logId = event.id,
-                    paused = paused,
-                )
+                .commit()
+            if (!reserved) return "failed"
+            try {
+                manager.notify(notifId, notification)
+            } catch (failure: RuntimeException) {
+                sp.edit().remove("reserved").putInt(KEY_COUNT, sentToday).commit()
+                return if (failure is SecurityException) "denied" else "failed"
             }
+            val sent = if (logId.isNotBlank()) receipts + logId else receipts
+            sp.edit().remove("reserved").putStringSet("receipts", sent).commit()
+            "submitted"
+        } catch (_: Exception) {
+            "failed"
         }
     }
 
-    fun syncPausedState(context: Context, paused: Boolean) {
+    // Legacy Activity calls remain harmless. Workers dispatch directly from applicationContext.
+    fun registerClockBridge() = Unit
+
+    fun syncPausedState(context: Context, paused: Boolean, autonomyLevelKey: String = "standard") {
         context.getSharedPreferences("class_agent_trust", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("paused", paused)
+            .putBoolean("quiet", autonomyLevelKey == "quiet")
             .apply()
     }
 }

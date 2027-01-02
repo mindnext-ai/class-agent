@@ -23,6 +23,7 @@ data class CourseTodoItem(
     val dueLabel: String,
     val done: Boolean = false,
     val sourceHint: String = "手动添加",
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 @Immutable
@@ -88,6 +89,7 @@ data class CourseHub(
     val chapters: List<CourseChapterItem> = emptyList(),
     val mindMap: CourseMindMapNode,
     val notes: List<CourseNoteItem> = emptyList(),
+    val scheduleEnabled: Boolean = true,
 ) {
     val progressPercent: Int
         get() {

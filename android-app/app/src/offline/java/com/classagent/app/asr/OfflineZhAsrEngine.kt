@@ -8,19 +8,21 @@ import com.k2fsa.sherpa.onnx.OfflineParaformerModelConfig
 import com.k2fsa.sherpa.onnx.OfflineRecognizer
 import com.k2fsa.sherpa.onnx.OfflineRecognizerConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import kotlin.math.sqrt
 
 data class OfflineAsrResult(
     val text: String,
     val durationSec: Float,
     val elapsedMs: Long,
     val modelName: String = OfflineZhAsrEngine.MODEL_LABEL,
+    val windows: List<TranscriptWindow> = emptyList(),
 ) {
     val rtf: Float
         get() = if (durationSec > 0f) (elapsedMs / 1000f) / durationSec else 0f
@@ -64,7 +66,7 @@ object OfflineZhAsrEngine {
             }
         }
         if (destFile.exists()) destFile.delete()
-        tmp.renameTo(destFile)
+        check(tmp.renameTo(destFile)) { "Cannot publish offline model" }
         Log.i(TAG, "Copied $assetPath -> ${destFile.absolutePath} (${destFile.length()} bytes)")
     }
 
@@ -102,90 +104,30 @@ object OfflineZhAsrEngine {
     }
 
     suspend fun transcribePcmFile(context: Context, pcmFile: File): OfflineAsrResult? = withContext(Dispatchers.IO) {
-        if (!pcmFile.exists() || pcmFile.length() < 3200L) return@withContext null
-        val ok = ensureInitialized(context)
-        if (!ok) return@withContext null
-        val bytes = pcmFile.readBytes()
-        val sampleCount = bytes.size / 2
-        if (sampleCount <= 0) return@withContext null
-        val floats = FloatArray(sampleCount)
-        val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        for (i in 0 until sampleCount) {
-            floats[i] = (bb.short.toFloat() / 32768f).coerceIn(-1f, 1f)
-        }
-        transcribePcm16k(floats)
-    }
-
-    fun transcribePcm16k(samples: FloatArray): OfflineAsrResult? {
-        val rec = recognizer ?: return null
-        if (samples.isEmpty()) return null
-        val t0 = System.currentTimeMillis()
-        val durationSec = samples.size.toFloat() / SAMPLE_RATE.toFloat()
-        val chunks = splitLongAudio(samples, SAMPLE_RATE, maxChunkSec = 25f)
-        val builder = StringBuilder()
-        for (chunk in chunks) {
-            val stream = rec.createStream()
-            try {
-                stream.acceptWaveform(chunk, SAMPLE_RATE)
-                rec.decode(stream)
-                val raw = rec.getResult(stream).text
-                val cleaned = ZhStemHotwordCorrector.normalize(raw)
-                if (cleaned.isNotEmpty()) {
-                    builder.append(cleaned)
+        if (!pcmFile.exists() || PcmWindows.payloadSize(pcmFile) <= 0) return@withContext null
+        if (!ensureInitialized(context)) return@withContext null
+        val job = currentCoroutineContext()
+        initMutex.withLock {
+            val rec = recognizer ?: return@withLock null
+            val t0 = System.currentTimeMillis()
+            val windows = PcmWindows.decode(pcmFile, { job.ensureActive() }) { bytes ->
+                val bb = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+                val samples = FloatArray(bytes.size / 2) { bb.short.toFloat() / 32768f }
+                val stream = rec.createStream()
+                try {
+                    stream.acceptWaveform(samples, SAMPLE_RATE)
+                    rec.decode(stream)
+                    ZhStemHotwordCorrector.normalize(rec.getResult(stream).text)
+                } finally {
+                    stream.release()
                 }
-            } finally {
-                stream.release()
             }
+            OfflineAsrResult(
+                text = windows.joinToString("\n") { it.text },
+                durationSec = PcmWindows.payloadSize(pcmFile) / PcmWindows.BYTES_PER_SECOND.toFloat(),
+                elapsedMs = System.currentTimeMillis() - t0,
+                windows = windows,
+            )
         }
-        val finalText = ZhStemHotwordCorrector.normalize(builder.toString())
-        val elapsedMs = System.currentTimeMillis() - t0
-        Log.i(TAG, "Transcribed ${"%.2f".format(durationSec)}s in ${elapsedMs}ms: $finalText")
-        return OfflineAsrResult(
-            text = finalText,
-            durationSec = durationSec,
-            elapsedMs = elapsedMs,
-        )
-    }
-
-    private fun splitLongAudio(samples: FloatArray, sampleRate: Int, maxChunkSec: Float): List<FloatArray> {
-        val maxLen = (maxChunkSec * sampleRate).toInt()
-        if (samples.size <= maxLen) return listOf(samples)
-        val minLen = 5 * sampleRate
-        val win = (0.05f * sampleRate).toInt().coerceAtLeast(1)
-        val out = mutableListOf<FloatArray>()
-        var pos = 0
-        while (pos < samples.size) {
-            if (samples.size - pos <= maxLen) {
-                out.add(samples.copyOfRange(pos, samples.size))
-                break
-            }
-            val start = pos + minLen
-            val end = (pos + maxLen).coerceAtMost(samples.size)
-            val nFrames = (end - start) / win
-            val splitAt = if (nFrames <= 1) {
-                end
-            } else {
-                val tailStart = (nFrames * 0.4f).toInt()
-                var bestIdx = tailStart
-                var bestRms = Float.MAX_VALUE
-                for (f in tailStart until nFrames) {
-                    var sumSq = 0.0
-                    val base = start + f * win
-                    for (k in 0 until win) {
-                        val v = samples[base + k].toDouble()
-                        sumSq += v * v
-                    }
-                    val rms = sqrt(sumSq / win).toFloat()
-                    if (rms < bestRms) {
-                        bestRms = rms
-                        bestIdx = f
-                    }
-                }
-                start + bestIdx * win + win / 2
-            }
-            out.add(samples.copyOfRange(pos, splitAt))
-            pos = splitAt
-        }
-        return out
     }
 }

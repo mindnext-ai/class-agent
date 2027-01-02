@@ -24,6 +24,7 @@ import com.classagent.app.domain.model.SoulPreset
 import com.classagent.app.domain.model.WrongQuestionItem
 import org.json.JSONArray
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.io.File
 
 data class PersistedAgentState(
@@ -45,6 +46,10 @@ data class PersistedAgentState(
     val onboardingCompleted: Boolean = false,
     val monthlyCloudCalls: Int = 0,
     val cloudCallsMonthKey: String = "",
+    val agentLedger: String = "",
+    val enableClassReminder: Boolean = true,
+    val enableDailyBrief: Boolean = true,
+    val enableHomeworkPrompt: Boolean = true,
 )
 
 /**
@@ -55,11 +60,117 @@ data class PersistedAgentState(
 object AgentLocalStore {
     private const val FILE_NAME = "class_agent_state.json"
 
-    fun load(context: Context): PersistedAgentState {
-        val file = File(context.filesDir, FILE_NAME)
-        if (!file.exists()) return defaults()
-        return runCatching {
-            val json = JSONObject(file.readText(Charsets.UTF_8))
+    fun load(context: Context): PersistedAgentState = files(context.filesDir).load()
+
+    fun restoreBackup(context: Context): Result<Unit> = runCatching { files(context.filesDir).restoreBackup() }
+
+    fun hasBackup(context: Context): Boolean = files(context.filesDir).hasBackup()
+
+    fun save(context: Context, state: PersistedAgentState): Result<Unit> =
+        runCatching { files(context.filesDir).save(state) }
+
+    internal fun files(directory: File) = StateFiles(
+        target = File(directory, FILE_NAME),
+        empty = ::defaults,
+        decode = ::decode,
+        encode = ::encode,
+    )
+
+    // Schema 1 predated the ledger. Schema 2 always emitted these fields, so a missing
+    // value or a type mismatch is corruption, not permission to synthesize empty data.
+    private fun validateV2(root: JSONObject) {
+        fun JSONObject.strings(vararg keys: String) {
+            keys.forEach { key -> require(get(key) is String) { "Invalid text field: $key" } }
+        }
+        fun JSONObject.numbers(vararg keys: String) {
+            keys.forEach { key -> require(get(key) is Number) { "Invalid numeric field: $key" } }
+        }
+        fun JSONObject.flags(vararg keys: String) {
+            keys.forEach { key -> require(get(key) is Boolean) { "Invalid flag: $key" } }
+        }
+        fun JSONObject.rows(key: String, validate: (JSONObject) -> Unit) {
+            val array = getJSONArray(key)
+            for (i in 0 until array.length()) validate(array.getJSONObject(i))
+        }
+        fun checkNode(node: JSONObject) {
+            node.strings("id", "title", "mastery")
+            node.rows("children", ::checkNode)
+        }
+        root.strings("agentLedger", "autonomyLevelKey", "backendBaseUrl", "cloudCallsMonthKey")
+        root.flags("agentPaused", "enableClassReminder", "enableDailyBrief", "enableHomeworkPrompt", "studyModeEnabled", "onboardingCompleted")
+        root.numbers("acceptedCount", "dismissedCount", "undoneCount", "monthlyCloudCalls")
+        root.getJSONObject("soul").strings("agentName", "userCallName", "preset", "customPrompt")
+        root.rows("memories") {
+            it.strings("id", "content", "type", "source")
+            it.flags("pinned")
+        }
+        root.rows("archives") { archive ->
+            archive.strings("id", "courseName", "topic", "dateLabel", "durationLabel")
+            archive.numbers("durationSeconds", "markerCount")
+            archive.flags("hasPendingTodo")
+            if (archive.has("audioFilePath")) archive.strings("audioFilePath")
+            archive.rows("transcriptSegments") {
+                it.strings("label", "text")
+                it.numbers("timestampSec")
+            }
+        }
+        root.rows("actionLogs") {
+            it.strings("id", "title", "detail", "actionType", "timestampLabel")
+            it.flags("undone")
+        }
+        root.rows("courses") { it.strings("id", "title", "location", "dateKey", "startTime", "endTime") }
+        root.rows("courseHubs") { course ->
+            course.strings("id", "name", "teacher", "room", "timeRange", "credit", "semester", "examCountdown", "weekRange")
+            course.numbers("scheduleDay", "startSlot", "endSlot", "colorIndex")
+            course.flags("scheduleEnabled", "autoStudyMode")
+            course.rows("extraSlots") {
+                it.numbers("day", "startSlot", "endSlot")
+                it.strings("room")
+            }
+            course.rows("todos") {
+                it.strings("id", "title", "dueLabel", "sourceHint")
+                it.flags("done")
+                it.numbers("createdAt")
+            }
+            course.rows("knowledgePoints") {
+                it.strings("id", "title", "summary", "mastery")
+                it.numbers("importance")
+            }
+            course.rows("chapters") {
+                it.strings("id", "title")
+                it.flags("completed")
+                it.numbers("keyPointsCount")
+            }
+            course.rows("notes") { it.strings("id", "title", "content", "dateLabel") }
+            checkNode(course.getJSONObject("mindMap"))
+        }
+        root.rows("wrongQuestions") { question ->
+            question.strings("id", "quizTitle", "prompt", "correctKey", "explanation")
+            question.numbers("nextReviewDays")
+            question.rows("options") { it.strings("key", "label") }
+        }
+        root.rows("reviewQueue") { review ->
+            review.strings("id", "courseName", "knowledgePointTitle", "questionPrompt", "correctKey", "explanation", "dueLabel", "topicId", "goalId", "sourceId")
+            review.numbers("stageIndex", "completedCount", "dueAt", "attempt", "mastery", "intervalDays", "difficulty")
+            review.rows("options") { it.strings("key", "label") }
+        }
+    }
+
+    private fun decode(source: String): PersistedAgentState =
+        JSONTokener(source).let { reader ->
+            val json = reader.nextValue() as JSONObject
+            require(reader.nextClean() == '\u0000') { "Trailing data in state" }
+            val schema = if (json.has("schema")) json.get("schema") else 1
+            require(schema == 1 || schema == 2) { "Unsupported state version" }
+            if (schema == 2) validateV2(json) else require(!json.has("agentLedger")) { "Missing state version" }
+            // A partially written or foreign document is never a first launch.
+            json.getJSONObject("soul")
+            val fields = listOf("memories", "archives", "actionLogs", "courses", "wrongQuestions", "courseHubs", "reviewQueue")
+            fields.forEach { key ->
+                if (json.has(key) || json.optInt("schema", 1) == 2 || key in setOf("memories", "archives", "actionLogs")) {
+                    json.getJSONArray(key)
+                }
+            }
 
             val soulObj = json.optJSONObject("soul")
             val presetKey = soulObj?.optString("preset", SoulPreset.WARM_BUDDY.key) ?: SoulPreset.WARM_BUDDY.key
@@ -74,7 +185,7 @@ object AgentLocalStore {
             val memories = buildList {
                 val arr = json.optJSONArray("memories") ?: JSONArray()
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
+                    val o = arr.getJSONObject(i)
                     val typeName = o.optString("type", MemoryType.PROFILE.name)
                     val type = MemoryType.entries.firstOrNull { it.name == typeName } ?: MemoryType.PROFILE
                     add(
@@ -93,12 +204,12 @@ object AgentLocalStore {
             val archives = buildList {
                 val arr = json.optJSONArray("archives") ?: JSONArray()
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
+                    val o = arr.getJSONObject(i)
                     val id = o.optString("id", "a-$i")
                     val parsedSegments = buildList {
                         val sArr = o.optJSONArray("transcriptSegments") ?: JSONArray()
                         for (j in 0 until sArr.length()) {
-                            val s = sArr.optJSONObject(j) ?: continue
+                            val s = sArr.getJSONObject(j)
                             add(
                                 AudioTranscriptSegment(
                                     timestampSec = s.optInt("timestampSec", 0),
@@ -113,13 +224,14 @@ object AgentLocalStore {
                     add(
                         ClassArchiveItem(
                             id = id,
+                            courseId = o.optString("courseId", "").ifBlank { null },
                             courseName = o.optString("courseName", "未分类课程"),
                             topic = o.optString("topic", "课堂记录"),
                             dateLabel = o.optString("dateLabel", "今天"),
                             durationLabel = o.optString("durationLabel", "00:00"),
                             markerCount = o.optInt("markerCount", 0),
                             hasPendingTodo = o.optBoolean("hasPendingTodo", false),
-                            durationSeconds = o.optInt("durationSeconds", fallbackSample?.durationSeconds ?: 2700),
+                            durationSeconds = o.optInt("durationSeconds", fallbackSample?.durationSeconds ?: 2700).coerceAtLeast(1),
                             audioFilePath = o.optString("audioFilePath", "").ifBlank { null },
                             transcriptSegments = segments,
                         ),
@@ -130,7 +242,7 @@ object AgentLocalStore {
             val actionLogs = buildList {
                 val arr = json.optJSONArray("actionLogs") ?: JSONArray()
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
+                    val o = arr.getJSONObject(i)
                     add(
                         ActionLogItem(
                             id = o.optString("id", "l-$i"),
@@ -143,6 +255,7 @@ object AgentLocalStore {
                             timestampLabel = o.optString("timestampLabel", "刚刚"),
                             reason = o.optString("reason", ""),
                             resultSummary = o.optString("resultSummary", ""),
+                            expectedSchedule = o.optString("expectedSchedule", "").ifBlank { null },
                         ),
                     )
                 }
@@ -151,11 +264,11 @@ object AgentLocalStore {
             val reviewQueue = buildList {
                 val arr = json.optJSONArray("reviewQueue") ?: JSONArray()
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
+                    val o = arr.getJSONObject(i)
                     val opts = buildList {
                         val oArr = o.optJSONArray("options") ?: JSONArray()
                         for (j in 0 until oArr.length()) {
-                            val opt = oArr.optJSONObject(j) ?: continue
+                            val opt = oArr.getJSONObject(j)
                             add(QuizOption(opt.optString("key"), opt.optString("label")))
                         }
                     }
@@ -175,6 +288,14 @@ object AgentLocalStore {
                             dueLabel = o.optString("dueLabel", "1天轮 · 今日到期"),
                             completedCount = o.optInt("completedCount", 0),
                             lastReviewedLabel = o.optString("lastReviewedLabel", "").ifBlank { null },
+                            topicId = o.optString("topicId", ""),
+                            goalId = o.optString("goalId", ""),
+                            dueAt = o.optLong("dueAt", 0L),
+                            attempt = o.optInt("attempt", 0),
+                            sourceId = o.optString("sourceId", ""),
+                            mastery = o.optDouble("mastery", 0.6),
+                            intervalDays = o.optInt("intervalDays", 1),
+                            difficulty = o.optInt("difficulty", 2).coerceIn(1, 3),
                         ),
                     )
                 }
@@ -183,7 +304,7 @@ object AgentLocalStore {
             val courses = buildList {
                 val arr = json.optJSONArray("courses") ?: JSONArray()
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
+                    val o = arr.getJSONObject(i)
                     add(
                         CourseScheduleItem(
                             id = o.optString("id", "c-$i"),
@@ -200,11 +321,11 @@ object AgentLocalStore {
             val wrongQuestions = buildList {
                 val arr = json.optJSONArray("wrongQuestions") ?: JSONArray()
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
+                    val o = arr.getJSONObject(i)
                     val opts = buildList {
                         val oArr = o.optJSONArray("options") ?: JSONArray()
                         for (j in 0 until oArr.length()) {
-                            val opt = oArr.optJSONObject(j) ?: continue
+                            val opt = oArr.getJSONObject(j)
                             add(QuizOption(opt.optString("key"), opt.optString("label")))
                         }
                     }
@@ -227,7 +348,7 @@ object AgentLocalStore {
             val courseHubs = buildList {
                 val arr = json.optJSONArray("courseHubs") ?: JSONArray()
                 for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
+                    val o = arr.getJSONObject(i)
                     val name = o.optString("name", "").trim()
                     if (name.isEmpty()) continue
                     add(
@@ -237,6 +358,7 @@ object AgentLocalStore {
                             teacher = o.optString("teacher", "任课教师"),
                             room = o.optString("room", ""),
                             scheduleDay = o.optInt("scheduleDay", 1).coerceIn(1, 7),
+                            scheduleEnabled = o.optBoolean("scheduleEnabled", true),
                             startSlot = o.optInt("startSlot", 1).coerceIn(1, 10),
                             endSlot = o.optInt("endSlot", 2).coerceIn(1, 10),
                             timeRange = o.optString("timeRange", "08:00-09:40"),
@@ -258,11 +380,19 @@ object AgentLocalStore {
                 }
             }
 
+            // Reject lossy parses (malformed rows used to be silently filtered out and
+            // immediately persisted, destroying the last recoverable copy).
+            val sizes = listOf(memories.size, archives.size, actionLogs.size, courses.size, wrongQuestions.size, courseHubs.size, reviewQueue.size)
+            fields.zip(sizes).forEach { (key, count) ->
+                require((json.optJSONArray(key)?.length() ?: 0) == count) { "Invalid row in $key" }
+            }
+            val ledger = json.optString("agentLedger", "")
+            if (ledger.isNotBlank()) com.classagent.app.agent.runtime.StudyJournal(ledger, mutableListOf())
             PersistedAgentState(
                 soul = soul,
-                memories = if (memories.isEmpty()) AgentSoulEngine.initialMemories() else memories,
-                archives = if (archives.isEmpty()) AgentSampleData.initialArchives() else archives,
-                actionLogs = if (actionLogs.isEmpty()) AgentSampleData.initialLogs() else actionLogs,
+                memories = memories,
+                archives = archives,
+                actionLogs = actionLogs,
                 acceptedCount = json.optInt("acceptedCount", 3),
                 undoneCount = json.optInt("undoneCount", 0),
                 dismissedCount = json.optInt("dismissedCount", 1),
@@ -272,20 +402,27 @@ object AgentLocalStore {
                 ),
                 courses = courses,
                 wrongQuestions = wrongQuestions,
-                courseHubs = if (courseHubs.isEmpty()) CourseSampleData.initialCourses() else courseHubs,
+                courseHubs = courseHubs,
                 reviewQueue = if (json.has("reviewQueue")) reviewQueue else AgentSampleData.initialReviewQueue(),
                 autonomyLevelKey = json.optString("autonomyLevelKey", "standard").ifBlank { "standard" },
                 agentPaused = json.optBoolean("agentPaused", false),
                 onboardingCompleted = json.optBoolean("onboardingCompleted", false),
                 monthlyCloudCalls = json.optInt("monthlyCloudCalls", 0),
                 cloudCallsMonthKey = json.optString("cloudCallsMonthKey", ""),
+                agentLedger = json.optString("agentLedger", ""),
+                enableClassReminder = json.optBoolean("enableClassReminder", true),
+                enableDailyBrief = json.optBoolean("enableDailyBrief", true),
+                enableHomeworkPrompt = json.optBoolean("enableHomeworkPrompt", true),
             )
-        }.getOrElse { defaults() }
-    }
+        }
 
-    fun save(context: Context, state: PersistedAgentState) {
-        runCatching {
-            val root = JSONObject().apply {
+    private fun encode(state: PersistedAgentState): String =
+        JSONObject().apply {
+                put("schema", 2)
+                put("agentLedger", state.agentLedger)
+                put("enableClassReminder", state.enableClassReminder)
+                put("enableDailyBrief", state.enableDailyBrief)
+                put("enableHomeworkPrompt", state.enableHomeworkPrompt)
                 put(
                     "soul",
                     JSONObject().apply {
@@ -318,6 +455,7 @@ object AgentLocalStore {
                             put(
                                 JSONObject().apply {
                                     put("id", a.id)
+                                    if (!a.courseId.isNullOrBlank()) put("courseId", a.courseId)
                                     put("courseName", a.courseName)
                                     put("topic", a.topic)
                                     put("dateLabel", a.dateLabel)
@@ -348,7 +486,7 @@ object AgentLocalStore {
                 put(
                     "actionLogs",
                     JSONArray().apply {
-                        state.actionLogs.take(50).forEach { l ->
+                        state.actionLogs.forEach { l ->
                             put(
                                 JSONObject().apply {
                                     put("id", l.id)
@@ -361,6 +499,7 @@ object AgentLocalStore {
                                     put("timestampLabel", l.timestampLabel)
                                     if (l.reason.isNotBlank()) put("reason", l.reason)
                                     if (l.resultSummary.isNotBlank()) put("resultSummary", l.resultSummary)
+                                    if (!l.expectedSchedule.isNullOrBlank()) put("expectedSchedule", l.expectedSchedule)
                                 },
                             )
                         }
@@ -369,7 +508,7 @@ object AgentLocalStore {
                 put(
                     "reviewQueue",
                     JSONArray().apply {
-                        state.reviewQueue.take(80).forEach { r ->
+                        state.reviewQueue.forEach { r ->
                             put(
                                 JSONObject().apply {
                                     put("id", r.id)
@@ -383,6 +522,14 @@ object AgentLocalStore {
                                     put("dueLabel", r.dueLabel)
                                     put("completedCount", r.completedCount)
                                     if (!r.lastReviewedLabel.isNullOrBlank()) put("lastReviewedLabel", r.lastReviewedLabel)
+                                    put("topicId", r.topicId)
+                                    put("goalId", r.goalId)
+                                    put("dueAt", r.dueAt)
+                                    put("attempt", r.attempt)
+                                    put("sourceId", r.sourceId)
+                                    put("mastery", r.mastery)
+                                    put("intervalDays", r.intervalDays)
+                                    put("difficulty", r.difficulty)
                                     put(
                                         "options",
                                         JSONArray().apply {
@@ -431,7 +578,7 @@ object AgentLocalStore {
                 put(
                     "wrongQuestions",
                     JSONArray().apply {
-                        state.wrongQuestions.take(60).forEach { w ->
+                        state.wrongQuestions.forEach { w ->
                             put(
                                 JSONObject().apply {
                                     put("id", w.id)
@@ -467,6 +614,7 @@ object AgentLocalStore {
                                     put("teacher", c.teacher)
                                     put("room", c.room)
                                     put("scheduleDay", c.scheduleDay)
+                                    put("scheduleEnabled", c.scheduleEnabled)
                                     put("startSlot", c.startSlot)
                                     put("endSlot", c.endSlot)
                                     put("timeRange", c.timeRange)
@@ -487,18 +635,12 @@ object AgentLocalStore {
                         }
                     },
                 )
-            }
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
-            val target = File(context.filesDir, FILE_NAME)
-            tmp.writeText(root.toString(), Charsets.UTF_8)
-            tmp.renameTo(target)
-        }
-    }
+        }.toString()
 
     private fun parseExtraSlots(arr: JSONArray?): List<CourseTimeSlot> = buildList {
         if (arr == null) return@buildList
         for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
+            val o = arr.getJSONObject(i)
             add(
                 CourseTimeSlot(
                     day = o.optInt("day", 1).coerceIn(1, 7),
@@ -526,9 +668,9 @@ object AgentLocalStore {
     private fun parseTodos(arr: JSONArray?): List<CourseTodoItem> = buildList {
         if (arr == null) return@buildList
         for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
+            val o = arr.getJSONObject(i)
             val title = o.optString("title", "").trim()
-            if (title.isEmpty()) continue
+            require(title.isNotEmpty())
             add(
                 CourseTodoItem(
                     id = o.optString("id", "todo-$i"),
@@ -536,6 +678,7 @@ object AgentLocalStore {
                     dueLabel = o.optString("dueLabel", "待定"),
                     done = o.optBoolean("done", false),
                     sourceHint = o.optString("sourceHint", "手动添加"),
+                    createdAt = o.optLong("createdAt", Regex("""\d{13}""").find(o.optString("id"))?.value?.toLongOrNull() ?: 0L),
                 ),
             )
         }
@@ -550,6 +693,7 @@ object AgentLocalStore {
                     put("dueLabel", t.dueLabel)
                     put("done", t.done)
                     put("sourceHint", t.sourceHint)
+                    put("createdAt", t.createdAt)
                 },
             )
         }
@@ -558,9 +702,9 @@ object AgentLocalStore {
     private fun parseKnowledgePoints(arr: JSONArray?): List<CourseKnowledgePoint> = buildList {
         if (arr == null) return@buildList
         for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
+            val o = arr.getJSONObject(i)
             val title = o.optString("title", "").trim()
-            if (title.isEmpty()) continue
+            require(title.isNotEmpty())
             val mastery = KnowledgeMastery.entries.firstOrNull { it.name == o.optString("mastery") }
                 ?: KnowledgeMastery.LEARNING
             add(
@@ -592,9 +736,9 @@ object AgentLocalStore {
     private fun parseChapters(arr: JSONArray?): List<CourseChapterItem> = buildList {
         if (arr == null) return@buildList
         for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
+            val o = arr.getJSONObject(i)
             val title = o.optString("title", "").trim()
-            if (title.isEmpty()) continue
+            require(title.isNotEmpty())
             add(
                 CourseChapterItem(
                     id = o.optString("id", "ch-$i"),
@@ -625,7 +769,7 @@ object AgentLocalStore {
         val children = buildList {
             val arr = o.optJSONArray("children") ?: JSONArray()
             for (i in 0 until arr.length()) {
-                val c = arr.optJSONObject(i) ?: continue
+                val c = arr.getJSONObject(i)
                 add(parseMindMapNode(c))
             }
         }
@@ -652,9 +796,9 @@ object AgentLocalStore {
     private fun parseNotes(arr: JSONArray?): List<CourseNoteItem> = buildList {
         if (arr == null) return@buildList
         for (i in 0 until arr.length()) {
-            val o = arr.optJSONObject(i) ?: continue
+            val o = arr.getJSONObject(i)
             val title = o.optString("title", "").trim()
-            if (title.isEmpty()) continue
+            require(title.isNotEmpty())
             add(
                 CourseNoteItem(
                     id = o.optString("id", "note-$i"),

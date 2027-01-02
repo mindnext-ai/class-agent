@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     app_env: str = "development"
     app_name: str = "Class Agent API"
-    cors_origins: List[str] = ["https://45-205-29-84.sslip.io"]
+    cors_origins: List[str] = ["https://api.classagent.example"]
 
     # Database
     database_url: str = "postgresql+asyncpg://class_agent:class_agent_dev@localhost:5432/class_agent"

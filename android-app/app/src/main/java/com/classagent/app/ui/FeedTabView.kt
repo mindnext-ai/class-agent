@@ -78,7 +78,11 @@ fun FeedTabView(
     agentPaused: Boolean = false,
     onChangeAutonomyLevel: (AutonomyLevel) -> Unit = {},
     onToggleAgentPaused: (Boolean) -> Unit = {},
-    onCompleteReviewRound: (reviewId: String) -> Unit,
+    approvals: List<com.classagent.app.agent.runtime.StudyCommand>,
+    onDecision: (String, Boolean) -> Unit,
+    backendUrl: String,
+    cloudOrigin: String,
+    onCloudChange: (Boolean) -> Unit,
     onPracticeReviewItem: (ReviewQueueItem) -> Unit,
     onUndoActionLog: (logId: String) -> Unit,
     onDiscussInChat: (courseId: String?, prompt: String) -> Unit,
@@ -96,7 +100,7 @@ fun FeedTabView(
 
     val (pendingCount, masteredCount, retentionPct) = LearningLoopEngine.computeRetentionStats(reviewQueue)
 
-    val items = remember(courseHubs, wrongQuestionCount) {
+    val items = remember(courseHubs.toList(), wrongQuestionCount) {
         val list = mutableListOf<LearningFeedItem>()
 
         // Live review nudges from course weak points
@@ -299,6 +303,42 @@ fun FeedTabView(
                 }
             }
 
+            if (showAuditSection) {
+                val enabled = cloudOrigin == backendUrl && backendUrl.isNotBlank()
+                ContentSurfaceCard(tokens = tokens, cornerRadius = 18.dp) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("云端索引与规划", color = tokens.textPrimary, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "开启后将课程笔记、转写原文、知识点和待办同步到 $backendUrl，向规划服务提供学习统计。关闭后停止后续同步。原音另行授权。",
+                            fontSize = 12.sp, color = tokens.textSecondary,
+                        )
+                        androidx.compose.material3.TextButton(onClick = { onCloudChange(!enabled) }) {
+                            Text(if (enabled) "停止后续同步" else "同意并开启")
+                        }
+                    }
+                }
+                approvals.forEach { job ->
+                    val call = job.call
+                    val course = courseHubs.firstOrNull { it.id == call.params["courseId"] }
+                    ContentSurfaceCard(tokens = tokens, cornerRadius = 18.dp) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("需要确认 · ${course?.name.orEmpty()}", color = tokens.textPrimary)
+                            Text(call.reason, color = tokens.textSecondary, fontSize = 13.sp)
+                            val details = listOf("title", "dueLabel", "topicTitle", "content").mapNotNull { call.params[it] }
+                            Text(details.joinToString(" · ").take(240), color = tokens.textPrimary, fontSize = 13.sp)
+                            Row {
+                                androidx.compose.material3.TextButton(
+                                    enabled = !agentPaused && course != null,
+                                    onClick = { onDecision(call.idempotencyKey, true) },
+                                ) { Text("确认执行") }
+                                androidx.compose.material3.TextButton(onClick = { onDecision(call.idempotencyKey, false) }) {
+                                    Text("拒绝")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             // Empty state guidance when user has no courses and no actions yet
             if (courseHubs.isEmpty() && actionLogs.isEmpty() && reviewQueue.isEmpty()) {
                 ContentSurfaceCard(tokens = tokens, cornerRadius = 20.dp) {
@@ -368,7 +408,7 @@ fun FeedTabView(
                     ) {
                         RetentionMetricPill("待复习", "$pendingCount 项", tokens.warning, tokens)
                         RetentionMetricPill("已巩固", "$masteredCount 项", tokens.success, tokens)
-                        RetentionMetricPill("7日留存率", "$retentionPct%", tokens.accent, tokens)
+                        RetentionMetricPill("复测完成率", "$retentionPct%", tokens.accent, tokens)
                     }
 
                     // Progress track
@@ -427,7 +467,7 @@ fun FeedTabView(
                                                 if (isMastered) tokens.success else tokens.textSecondary.copy(alpha = 0.5f),
                                                 RoundedCornerShape(6.dp),
                                             )
-                                            .clickable(enabled = !isMastered) { onCompleteReviewRound(item.id) },
+                                            .clickable(enabled = !isMastered) { onPracticeReviewItem(item) },
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         if (isMastered) {
@@ -533,7 +573,7 @@ fun FeedTabView(
                             )
                         }
                         Text(
-                            "${actionLogs.count { !it.undone }} 条生效",
+                            "${actionLogs.size} 条记录",
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                             color = tokens.textSecondary,
@@ -550,7 +590,7 @@ fun FeedTabView(
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             actionLogs.take(if (selectedFilter == 2) 20 else 5).forEach { log ->
                                 val statusColor = if (log.undone) tokens.textTertiary else tokens.success
-                                val canUndo = !log.undone
+                                val canUndo = !log.undone && log.actionType != "info" && !log.targetItemId.isNullOrBlank()
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -573,7 +613,7 @@ fun FeedTabView(
                                                     .padding(horizontal = 5.dp, vertical = 1.dp),
                                             ) {
                                                 Text(
-                                                    if (log.undone) "已撤销" else "已执行",
+                                                    if (log.undone) "已撤销" else if (log.actionType == "info") "记录" else "已执行",
                                                     fontSize = 10.sp,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = statusColor,

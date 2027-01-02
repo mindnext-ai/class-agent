@@ -10,6 +10,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import com.classagent.app.agent.runtime.AgentNotificationDispatcher
 import com.classagent.app.ui.ClassAgentComposeApp
@@ -19,6 +20,8 @@ class MainActivity : ComponentActivity() {
     private var onPermissionDenied: (() -> Unit)? = null
     private var openTabRequest = mutableIntStateOf(-1)
     private var openTabSeq = mutableIntStateOf(0)
+    private var openHighlightLogId = mutableStateOf<String?>(null)
+    private var openCourseId = mutableStateOf<String?>(null)
 
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -54,6 +57,8 @@ class MainActivity : ComponentActivity() {
                 },
                 openTabRequest = openTabRequest.intValue,
                 openTabSignal = openTabSeq.intValue,
+                highlightLogId = openHighlightLogId.value,
+                deepLinkCourseId = openCourseId.value,
                 onRequestNotificationPermission = {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                         !AgentNotificationDispatcher.hasNotificationPermission(this)
@@ -72,8 +77,14 @@ class MainActivity : ComponentActivity() {
 
     private fun handleDeepLinkIntent(intent: Intent?) {
         val target = intent?.getIntExtra(AgentNotificationDispatcher.EXTRA_OPEN_TAB, -1) ?: -1
-        if (target >= 0) {
-            openTabRequest.intValue = target
+        val highlightLog = intent?.getStringExtra(AgentNotificationDispatcher.EXTRA_HIGHLIGHT_LOG_ID)
+            ?.takeIf { it.isNotBlank() }
+        val courseId = intent?.getStringExtra(AgentNotificationDispatcher.EXTRA_COURSE_ID)
+            ?.takeIf { it.isNotBlank() }
+        if (target >= 0 || highlightLog != null || courseId != null) {
+            if (target >= 0) openTabRequest.intValue = target
+            openHighlightLogId.value = highlightLog
+            openCourseId.value = courseId
             openTabSeq.intValue += 1
         }
     }

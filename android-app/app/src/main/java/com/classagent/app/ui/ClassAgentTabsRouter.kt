@@ -129,6 +129,9 @@ internal fun ClassAgentSecondaryTab(
     onAcceptedIncrement: () -> Unit,
     onUndoActionLog: (String) -> Unit,
     onShowToast: (String) -> Unit,
+    highlightLogId: String? = null,
+    deepLinkCourseId: String? = null,
+    deepLinkSignal: Int = 0,
 ) {
     when (selectedTab) {
         1 -> ScheduleTabView(
@@ -345,6 +348,9 @@ internal fun ClassAgentSecondaryTab(
                 onSelectCourseHub(courseId)
                 onSelectTab(2)
             },
+            highlightLogId = highlightLogId,
+            deepLinkCourseId = deepLinkCourseId,
+            deepLinkSignal = deepLinkSignal,
             backdrop = backdrop,
             chromatic = chromatic,
             tokens = tokens,

@@ -63,6 +63,7 @@ object AgentNotificationDispatcher {
     const val CHANNEL_ID = "class_agent_proactive"
     const val EXTRA_OPEN_TAB = "extra_open_tab"
     const val EXTRA_HIGHLIGHT_LOG_ID = "extra_highlight_log_id"
+    const val EXTRA_COURSE_ID = "extra_course_id"
     const val TAB_FEED = 4
 
     private const val PREFS_NAME = "class_agent_notif_budget"
@@ -135,12 +136,19 @@ object AgentNotificationDispatcher {
             AgentEventType.REVIEW_DUE -> "复习到期：${task.courseName}" to "有到期的复习题，可以开始练习。"
             else -> return "unsupported"
         }
-        return submit(context, title, body, body, task.eventId())
+        return submit(context, title, body, body, task.eventId(), courseId = task.courseId)
     }
 
     /** Reserve a slot before dispatch. Reconcile an interrupted submission as uncertain. */
     @Synchronized
-    private fun submit(context: Context, title: String, body: String, reason: String, logId: String): String {
+    private fun submit(
+        context: Context,
+        title: String,
+        body: String,
+        reason: String,
+        logId: String,
+        courseId: String = "",
+    ): String {
         return try {
             val policy = context.getSharedPreferences("class_agent_trust", Context.MODE_PRIVATE)
             if (policy.getBoolean("paused", false)) return "paused"
@@ -163,6 +171,7 @@ object AgentNotificationDispatcher {
                 flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(EXTRA_OPEN_TAB, TAB_FEED)
                 if (logId.isNotBlank()) putExtra(EXTRA_HIGHLIGHT_LOG_ID, logId)
+                if (courseId.isNotBlank()) putExtra(EXTRA_COURSE_ID, courseId)
             }
             val notifId = 2000 + (sp.getInt(KEY_NOTIF_SEQ, 0) % 500)
             val pi = PendingIntent.getActivity(

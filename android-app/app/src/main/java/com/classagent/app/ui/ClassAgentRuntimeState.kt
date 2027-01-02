@@ -44,8 +44,10 @@ import com.classagent.app.domain.model.ReviewQueueItem
 import com.classagent.app.domain.model.WrongQuestionItem
 import com.classagent.app.domain.model.buildRagDocsFromCourses
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Stable
 internal class ClassAgentRuntimeBundle(
@@ -262,13 +264,13 @@ internal fun ClassAgentSideEffects(
             agentPaused = uiState.agentPaused,
             onboardingCompleted = uiState.onboardingCompleted,
             monthlyCloudCalls = uiState.monthlyCloudCalls,
-            cloudCallsMonthKey = currentMonthKey,
+            cloudCallsMonthKey = uiState.cloudCallsMonthKey.ifBlank { currentMonthKey },
             agentLedger = bundle.recordingPipeline.serialize(),
             enableHomeworkPrompt = uiState.enableHomeworkPrompt,
             enableClassReminder = uiState.enableClassReminder,
             enableDailyBrief = uiState.enableDailyBrief,
         )
-        val result = AgentLocalStore.save(context, saved)
+        val result = withContext(Dispatchers.IO) { AgentLocalStore.save(context, saved) }
         if (result.isFailure) {
             committed.value = null
             vm.showToast("本地保存失败，已保留上一版，未同步变更")
@@ -277,29 +279,37 @@ internal fun ClassAgentSideEffects(
         committed.value = saved
         runCatching {
             bundle.recordingPipeline.acknowledgeSaved()
-            RecordingFiles.acknowledge(
-                context.noBackupFilesDir,
-                saved.archives.filter {
-                    it.audioFilePath != null &&
-                        (it.transcriptSegments.isNotEmpty() || it.topic == "未检测到语音" || it.topic == "本机录音")
-                }.map { it.id },
-            )
+            withContext(Dispatchers.IO) {
+                RecordingFiles.acknowledge(
+                    context.noBackupFilesDir,
+                    saved.archives.filter {
+                        it.audioFilePath != null &&
+                            (it.transcriptSegments.isNotEmpty() || it.topic == "未检测到语音" || it.topic == "本机录音")
+                    }.map { it.id },
+                )
+            }
         }.onFailure { vm.showToast("存档已写入，等待确认处理进度") }
     }
     val state = committed.value
-    LaunchedEffect(state?.courseHubs, state?.reviewQueue) {
-        if (state != null) AgentClockScheduler.rescheduleAll(context, state.courseHubs, state.reviewQueue)
+    val scheduleSig = state?.let { RuntimeSyncSignatures.scheduleSignature(it.courseHubs, it.reviewQueue) }
+    LaunchedEffect(scheduleSig) {
+        if (state != null) {
+            withContext(Dispatchers.IO) {
+                AgentClockScheduler.rescheduleAll(context, state.courseHubs, state.reviewQueue)
+            }
+        }
     }
     LaunchedEffect(uiState.backendBaseUrl) {
         vm.setBackendHealth(ClassAgentApiClient.checkHealth(uiState.backendBaseUrl))
     }
     val origin = remember(bundle.journalRevision.longValue) { bundle.recordingPipeline.cloudOrigin }
-    LaunchedEffect(state?.courseHubs, state?.backendBaseUrl, origin, uiState.agentPaused) {
+    val ragSig = state?.let { RuntimeSyncSignatures.ragSignature(it.courseHubs) }
+    LaunchedEffect(ragSig, state?.backendBaseUrl, origin, uiState.agentPaused) {
         if (state == null || state.agentPaused || uiState.agentPaused || origin.isBlank() ||
             state.backendBaseUrl != origin || state.courseHubs.isEmpty()
         ) return@LaunchedEffect
         delay(750L)
-        val docs = buildRagDocsFromCourses(state.courseHubs)
+        val docs = withContext(Dispatchers.Default) { buildRagDocsFromCourses(state.courseHubs) }
         if (docs.isNotEmpty() && !ClassAgentApiClient.syncRagDocuments(documents = docs, replacePrefix = "hub:", baseUrl = origin)) {
             vm.showToast("云端索引未更新，本机资料已保存")
         }

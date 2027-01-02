@@ -27,9 +27,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,6 +89,9 @@ fun FeedTabView(
     onUndoActionLog: (logId: String) -> Unit,
     onDiscussInChat: (courseId: String?, prompt: String) -> Unit,
     onOpenCourse: (courseId: String) -> Unit,
+    highlightLogId: String? = null,
+    deepLinkCourseId: String? = null,
+    deepLinkSignal: Int = 0,
     @Suppress("UNUSED_PARAMETER") backdrop: PrismalBackdrop,
     @Suppress("UNUSED_PARAMETER") chromatic: Float,
     tokens: DesignColorTokens,
@@ -97,6 +102,16 @@ fun FeedTabView(
     // 0=全部, 1=遗忘曲线, 2=小研动作, 3=小研点子, 4=学科前沿
     var selectedFilter by remember { mutableIntStateOf(0) }
     val bookmarkedIds = remember { mutableStateMapOf<String, Boolean>() }
+    var dismissedDeepLinkSignal by remember { mutableIntStateOf(-1) }
+    LaunchedEffect(deepLinkSignal, highlightLogId) {
+        if (deepLinkSignal > 0 && !highlightLogId.isNullOrBlank() && selectedFilter != 0 && selectedFilter != 2) {
+            selectedFilter = 2
+        }
+    }
+    val deepLinkCourse = remember(deepLinkSignal, deepLinkCourseId, courseHubs.toList()) {
+        if (deepLinkSignal <= 0 || deepLinkCourseId.isNullOrBlank()) null
+        else courseHubs.firstOrNull { it.id == deepLinkCourseId }
+    }
 
     val (pendingCount, masteredCount, retentionPct) = LearningLoopEngine.computeRetentionStats(reviewQueue)
 
@@ -119,46 +134,46 @@ fun FeedTabView(
             }
         }
 
-        // Proactive learning ideas with explicit trust cue
-        val firstCourse = courseHubs.firstOrNull()
-        list += LearningFeedItem(
-            id = "idea-exam-sprint",
-            category = FeedCategory.IDEA,
-            title = "我可以帮你把近期重点课整理成考前速记清单",
-            body = "自动汇总你在修的 ${courseHubs.size} 门课程待办、薄弱知识点与课堂录音标记，生成一页式复习清单与时间排期。",
-            trustNote = "在写入你的笔记或日程前，我会先停下来等你点头确认，且每一步均可撤销。",
-            timeAgo = "15分钟",
-            courseId = firstCourse?.id,
-            discussPrompt = "帮我把目前在修课程的薄弱知识点和临近待办整理成一份本周考前速记清单",
-        )
+        // Proactive learning ideas with explicit trust cue (honest empty state when no courses yet)
+        if (courseHubs.isNotEmpty()) {
+            val firstCourse = courseHubs.first()
+            list += LearningFeedItem(
+                id = "idea-exam-sprint",
+                category = FeedCategory.IDEA,
+                title = "我可以帮你把近期重点课整理成考前速记清单",
+                body = "自动汇总你在修的 ${courseHubs.size} 门课程待办、薄弱知识点与课堂录音标记，生成一页式复习清单与时间排期。",
+                trustNote = "在写入你的笔记或日程前，我会先停下来等你点头确认，且每一步均可撤销。",
+                timeAgo = "学习建议",
+                courseId = firstCourse.id,
+                discussPrompt = "帮我把目前在修课程的薄弱知识点和临近待办整理成一份本周考前速记清单",
+            )
+        } else {
+            list += LearningFeedItem(
+                id = "idea-first-step",
+                category = FeedCategory.IDEA,
+                title = "先导入课表或开始第一次课堂录音",
+                body = "添加课程后，这里会按真实待办、薄弱知识点与到期复习生成提醒与复习建议。",
+                timeAgo = "新手引导",
+                discussPrompt = "帮我规划一下如何用好 Class Agent 整理第一周的课程和作业",
+            )
+        }
 
-        list += LearningFeedItem(
-            id = "idea-contest",
-            category = FeedCategory.IDEA,
-            title = "我可以备齐软件创新大赛的作品说明与演示提纲",
-            body = "结合当前端侧离线 ASR（Paraformer-zh）与云端 Hybrid RAG（BAAI/bge-m3）架构，整理核心技术亮点、对比数据与答辩 FAQ。",
-            trustNote = "仅生成草稿，不会替你提交任何报名或修改仓库。",
-            timeAgo = "1小时",
-            courseId = firstCourse?.id,
-            discussPrompt = "帮我整理一份软件创新大赛作品说明骨架，突出端侧离线语音与混合 RAG 检索亮点",
-        )
-
-        // Curated discipline & AI learning frontier items
+        // Study method references (no unverified numerical gain claims or fake timestamps)
         list += LearningFeedItem(
             id = "news-rag-study",
             category = FeedCategory.FRONTIER,
-            title = "向量混合检索（BM25 + Dense RRF）在课程问答中的最佳实践",
-            body = "实测表明：针对中文理工科术语，先做 FTS5 字符二元切词召回，再融合 bge-m3 向量语义与相似度门限，能显著减少无关幻觉。",
-            timeAgo = "30分钟",
-            discussPrompt = "用通俗例子讲讲 BM25 + 向量 RRF 融合排序为什么比纯向量检索更适合查课件？",
+            title = "混合检索（FTS5 + 向量 RRF）在课程问答中的应用",
+            body = "针对中文理工科术语，结合字符二元全文检索与向量语义召回，可以同时兼顾公式/专有名词精确匹配与语义相似查询。",
+            timeAgo = "方法参考",
+            discussPrompt = "用通俗例子讲讲 BM25 + 向量 RRF 融合排序为什么适合查课件？",
         )
 
         list += LearningFeedItem(
             id = "news-feynman-ai",
             category = FeedCategory.FRONTIER,
-            title = "费曼教学法 + 主动回忆：期末高分复习研究速览",
-            body = "认知科学对比实验显示，比起反复划重点，向他人（或 AI）口述推导并回答追问，在算法与高数证明题上得分平均高出 21%。",
-            timeAgo = "2小时",
+            title = "费曼教学法与主动回忆复习建议",
+            body = "相较于反复被动浏览划重点，尝试用自己的话复述推导并接受追问，更容易提前暴露概念盲区与步骤遗漏。",
+            timeAgo = "方法参考",
             discussPrompt = "我想用费曼教学法复习，你先挑一个我最薄弱的知识点让我讲给你听",
         )
 
@@ -218,6 +233,41 @@ fun FeedTabView(
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = if (agentPaused) tokens.warning else tokens.textPrimary,
+                    )
+                }
+            }
+
+            if (deepLinkCourse != null && dismissedDeepLinkSignal != deepLinkSignal) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(tokens.accent.copy(alpha = 0.12f))
+                        .border(0.8.dp, tokens.accent.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                        .clickable {
+                            dismissedDeepLinkSignal = deepLinkSignal
+                            onOpenCourse(deepLinkCourse.id)
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        "来自提醒 · 打开《${deepLinkCourse.name}》",
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = tokens.accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "关闭",
+                        fontSize = 11.5.sp,
+                        color = tokens.textSecondary,
+                        modifier = Modifier
+                            .clickable { dismissedDeepLinkSignal = deepLinkSignal }
+                            .padding(start = 10.dp),
                     )
                 }
             }
@@ -589,14 +639,22 @@ fun FeedTabView(
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             actionLogs.take(if (selectedFilter == 2) 20 else 5).forEach { log ->
+                                val isHighlighted = deepLinkSignal > 0 && !highlightLogId.isNullOrBlank() && log.id == highlightLogId
                                 val statusColor = if (log.undone) tokens.textTertiary else tokens.success
                                 val canUndo = !log.undone && log.actionType != "info" && !log.targetItemId.isNullOrBlank()
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clip(RoundedCornerShape(14.dp))
-                                        .background(tokens.background.copy(alpha = 0.58f))
-                                        .border(0.6.dp, tokens.border, RoundedCornerShape(14.dp))
+                                        .background(
+                                            if (isHighlighted) tokens.accent.copy(alpha = 0.10f)
+                                            else tokens.background.copy(alpha = 0.58f),
+                                        )
+                                        .border(
+                                            if (isHighlighted) 1.2.dp else 0.6.dp,
+                                            if (isHighlighted) tokens.accent else tokens.border,
+                                            RoundedCornerShape(14.dp),
+                                        )
                                         .padding(horizontal = 12.dp, vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -618,6 +676,21 @@ fun FeedTabView(
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = statusColor,
                                                 )
+                                            }
+                                            if (isHighlighted) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(DesignRadii.tag))
+                                                        .background(tokens.accent.copy(alpha = 0.16f))
+                                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                                ) {
+                                                    Text(
+                                                        "来自提醒",
+                                                        fontSize = 10.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = tokens.accent,
+                                                    )
+                                                }
                                             }
                                             Text(
                                                 log.timestampLabel,

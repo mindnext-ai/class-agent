@@ -97,6 +97,8 @@ fun ClassAgentComposeApp(
     onStopRecording: () -> Unit,
     openTabRequest: Int = -1,
     openTabSignal: Int = 0,
+    highlightLogId: String? = null,
+    deepLinkCourseId: String? = null,
     onRequestNotificationPermission: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -640,6 +642,9 @@ fun ClassAgentComposeApp(
                             onChangeAutonomyLevel = { autonomyLevel = it }, onSetAgentPaused = { agentPaused = it },
                             onAcceptedIncrement = { vm.incrementAccepted() }, onUndoActionLog = ::undoActionLog,
                             onShowToast = { topToastMessage = it },
+                            highlightLogId = highlightLogId,
+                            deepLinkCourseId = deepLinkCourseId,
+                            deepLinkSignal = openTabSignal,
                         )
                     }
                 }

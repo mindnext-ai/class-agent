@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from starlette.concurrency import run_in_threadpool
 
 from app.core.security import get_current_user_id
 from app.providers.registry import get_providers
 
 router = APIRouter(prefix="/asr", tags=["asr-offline"])
+_ASR_SEMAPHORE = asyncio.Semaphore(2)
 
 
 @router.get("/offline/status")
@@ -37,11 +40,13 @@ async def offline_asr_transcribe(
 
     hw_list = [w.strip() for w in hotwords.split(",") if w.strip()] or None
     try:
-        result = local.transcribe_wav_bytes(
-            raw,
-            hotwords=hw_list,
-            use_default_glossary=use_default_glossary,
-        )
+        async with _ASR_SEMAPHORE:
+            result = await run_in_threadpool(
+                local.transcribe_wav_bytes,
+                raw,
+                hotwords=hw_list,
+                use_default_glossary=use_default_glossary,
+            )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=f"Invalid audio file: {exc}") from exc
     except Exception as exc:

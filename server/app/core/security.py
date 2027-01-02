@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Optional
-from uuid import UUID
+from typing import Any, Optional
+from uuid import UUID, uuid4
 
 from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -34,11 +34,18 @@ def create_access_token(user_id: UUID | str, expires_minutes: Optional[int] = No
     expire = datetime.now(timezone.utc) + timedelta(
         minutes=expires_minutes if expires_minutes is not None else settings.jwt_expire_minutes
     )
-    payload = {"sub": str(user_id), "exp": expire, "session_version": SESSION_VERSION}
+    payload = {
+        "sub": str(user_id),
+        "exp": expire,
+        "session_version": SESSION_VERSION,
+        "jti": str(uuid4()),
+    }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)
 
 
-def decode_access_token(token: str) -> str:
+def decode_access_token_claims(token: str) -> dict[str, Any]:
+    from app.services.session_store import get_session_store
+
     settings = get_settings()
     try:
         payload = jwt.decode(token, settings.jwt_secret_key, algorithms=[settings.jwt_algorithm])
@@ -47,12 +54,24 @@ def decode_access_token(token: str) -> str:
         subject = payload.get("sub")
         if not subject:
             raise ValueError("Missing subject claim")
-        return str(subject)
+        jti = payload.get("jti")
+        if jti and get_session_store().is_jti_revoked(str(jti)):
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token has been revoked",
+            )
+        return payload
+    except HTTPException:
+        raise
     except (JWTError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired token",
         ) from exc
+
+
+def decode_access_token(token: str) -> str:
+    return str(decode_access_token_claims(token)["sub"])
 
 
 async def get_current_user_id(

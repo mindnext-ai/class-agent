@@ -26,6 +26,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 
 data class BackendHealth(
     val ok: Boolean,
@@ -87,7 +88,12 @@ object ClassAgentApiClient {
     private var installation: InstallationIdentity? = null
     private val initializationLock = Any()
 
-    private class Access(val base: String, val token: String, val expiresAt: Long)
+    private class Access(
+        val base: String,
+        val token: String,
+        val expiresAt: Long,
+        val refreshToken: String? = null,
+    )
 
     private var access: Access? = null
 
@@ -102,14 +108,65 @@ object ClassAgentApiClient {
         access = null
     }
 
-    // All callers use Dispatchers.IO. Only one login/register operation can be in flight.
+    @Synchronized
+    private fun clearExpiredAccessTokenKeepingRefresh() {
+        val current = access ?: return
+        access = if (!current.refreshToken.isNullOrBlank()) {
+            Access(current.base, "", 0L, current.refreshToken)
+        } else {
+            null
+        }
+    }
+
+    private fun saveAccessFromJson(
+        normalizedBase: String,
+        expectedUsername: String,
+        json: JSONObject,
+        now: Long,
+        fallbackRefreshToken: String? = null,
+    ): String? {
+        if (json.optBoolean("is_demo", true) || json.optString("username") != expectedUsername) return null
+        val token = json.optString("access_token").trim().takeIf { it.isNotEmpty() } ?: return null
+        val refresh = json.optString("refresh_token").trim().takeIf { it.isNotEmpty() } ?: fallbackRefreshToken
+        val ttl = json.optLong("expires_in", 300L).coerceIn(1L, 604800L)
+        access = Access(normalizedBase, token, now + (ttl - 30L).coerceAtLeast(0L) * 1000L, refresh)
+        return token
+    }
+
+    // All callers use Dispatchers.IO. Only one refresh/login/register operation can be in flight.
     @Synchronized
     private fun ensureAccessToken(baseUrl: String): String? {
         val normalizedBase = baseUrl.trimEnd('/')
         val now = android.os.SystemClock.elapsedRealtime()
-        access?.takeIf { it.base == normalizedBase && now < it.expiresAt }?.let { return it.token }
+        access?.takeIf { it.base == normalizedBase && it.token.isNotEmpty() && now < it.expiresAt }
+            ?.let { return it.token }
         return try {
             val identity = installation?.credentials(normalizedBase) ?: return null
+            val existingRefresh = access?.takeIf { it.base == normalizedBase }?.refreshToken
+            if (!existingRefresh.isNullOrBlank()) {
+                val conn = URL("$normalizedBase/auth/refresh").openConnection() as HttpURLConnection
+                try {
+                    conn.instanceFollowRedirects = false
+                    conn.requestMethod = "POST"
+                    conn.doOutput = true
+                    conn.connectTimeout = 5000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    val refreshPayload = JSONObject().put("refresh_token", existingRefresh)
+                    conn.outputStream.bufferedWriter().use { it.write(refreshPayload.toString()) }
+                    if (conn.responseCode in 200..299) {
+                        val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                        saveAccessFromJson(normalizedBase, identity.username, json, now, existingRefresh)
+                            ?.let { return it }
+                    }
+                    // Refresh failed or revoked; fall back to full credentials login below.
+                    access = null
+                } catch (_: Exception) {
+                    access = null
+                } finally {
+                    conn.disconnect()
+                }
+            }
             val payload = JSONObject()
                 .put("username", identity.username)
                 .put("password", identity.password)
@@ -127,11 +184,7 @@ object ClassAgentApiClient {
                     if (conn.responseCode == 401 && endpoint == "login") continue
                     if (conn.responseCode !in 200..299) return null
                     val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                    if (json.optBoolean("is_demo", true) || json.getString("username") != identity.username) return null
-                    val token = json.getString("access_token").trim().takeIf { it.isNotEmpty() } ?: return null
-                    val ttl = json.optLong("expires_in", 300L).coerceIn(1L, 604800L)
-                    access = Access(normalizedBase, token, now + (ttl - 30L).coerceAtLeast(0L) * 1000L)
-                    return token
+                    return saveAccessFromJson(normalizedBase, identity.username, json, now)
                 } finally {
                     conn.disconnect()
                 }
@@ -140,6 +193,35 @@ object ClassAgentApiClient {
         } catch (_: Exception) {
             // Corrupt credentials must not trigger a new account or an anonymous request.
             null
+        }
+    }
+
+    suspend fun logout(baseUrl: String = DEFAULT_BASE_URL): Boolean = withContext(Dispatchers.IO) {
+        val normalizedBase = baseUrl.trimEnd('/')
+        val current = synchronized(this@ClassAgentApiClient) {
+            val snapshot = access?.takeIf { it.base == normalizedBase }
+            access = null
+            snapshot
+        } ?: return@withContext true
+        if (current.token.isBlank()) return@withContext true
+        val conn = URL("$normalizedBase/auth/logout").openConnection() as HttpURLConnection
+        try {
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 5000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+            conn.setRequestProperty("Authorization", "Bearer ${current.token}")
+            val body = JSONObject().apply {
+                if (!current.refreshToken.isNullOrBlank()) put("refresh_token", current.refreshToken)
+            }
+            conn.outputStream.bufferedWriter().use { it.write(body.toString()) }
+            conn.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            conn.disconnect()
         }
     }
 
@@ -241,7 +323,7 @@ object ClassAgentApiClient {
                     }
                     val code = conn.responseCode
                     if (code == 401 && attempt == 0) {
-                        clearAccessToken()
+                        clearExpiredAccessTokenKeepingRefresh()
                         continue
                     }
                     if (code == 401) clearAccessToken()
@@ -341,8 +423,11 @@ object ClassAgentApiClient {
         baseUrl: String = DEFAULT_BASE_URL,
     ): Boolean = withContext(Dispatchers.IO) {
         if (documents.isEmpty() && replacePrefix.isNullOrBlank()) return@withContext true
-        // Never advertise a partial snapshot as a complete replacement.
-        if (documents.size > 200 || documents.any { it.content.length > 8000 }) return@withContext false
+        val chunked = RagChunker.chunkDocuments(documents)
+        val batches = RagChunker.partitionBatches(chunked)
+        // Fail closed if the payload exceeds server staging limits or lacks an atomic prefix.
+        if (batches.size > 50 || chunked.any { it.content.length > 8000 }) return@withContext false
+        if (batches.size > 1 && replacePrefix.isNullOrBlank()) return@withContext false
         var conn: HttpURLConnection? = null
         try {
             val revision = if (!replacePrefix.isNullOrBlank()) {
@@ -350,54 +435,65 @@ object ClassAgentApiClient {
             } else {
                 null
             }
-            val payload = JSONObject().apply {
-                if (!replacePrefix.isNullOrBlank()) {
-                    put("replace_prefix", replacePrefix)
-                    put("replace_revision", revision)
+            val batchId = if (batches.size > 1) UUID.randomUUID().toString() else null
+            for ((index, batchDocs) in batches.withIndex()) {
+                val payload = JSONObject().apply {
+                    if (!replacePrefix.isNullOrBlank()) {
+                        put("replace_prefix", replacePrefix)
+                        put("replace_revision", revision)
+                    }
+                    if (batchId != null) {
+                        put("batch_id", batchId)
+                        put("batch_index", index)
+                        put("batch_total", batches.size)
+                    }
+                    put(
+                        "documents",
+                        JSONArray().apply {
+                            batchDocs.forEach { d ->
+                                put(
+                                    JSONObject().apply {
+                                        put("doc_id", d.docId)
+                                        put("course_name", d.courseName)
+                                        put("source_kind", d.sourceKind)
+                                        put("title", d.title)
+                                        put("content", d.content)
+                                        put("citation_label", d.citationLabel)
+                                    },
+                                )
+                            }
+                        },
+                    )
                 }
-                put(
-                    "documents",
-                    JSONArray().apply {
-                        documents.forEach { d ->
-                            put(
-                                JSONObject().apply {
-                                    put("doc_id", d.docId)
-                                    put("course_name", d.courseName)
-                                    put("source_kind", d.sourceKind)
-                                    put("title", d.title)
-                                    put("content", d.content)
-                                    put("citation_label", d.citationLabel)
-                                },
-                            )
-                        }
-                    },
-                )
+                var batchOk = false
+                for (attempt in 0..1) {
+                    val token = ensureAccessToken(baseUrl) ?: return@withContext false
+                    conn = (URL("$baseUrl/rag/upsert").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        instanceFollowRedirects = false
+                        doOutput = true
+                        connectTimeout = 5000
+                        readTimeout = 15000
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                        setRequestProperty("Authorization", "Bearer $token")
+                    }
+                    OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                        writer.write(payload.toString())
+                    }
+                    val code = conn.responseCode
+                    conn.disconnect()
+                    conn = null
+                    if (code == 401 && attempt == 0) {
+                        clearExpiredAccessTokenKeepingRefresh()
+                        continue
+                    }
+                    if (code == 401) clearAccessToken()
+                    batchOk = code in 200..299
+                    break
+                }
+                if (!batchOk) return@withContext false
             }
-            for (attempt in 0..1) {
-                val token = ensureAccessToken(baseUrl) ?: return@withContext false
-                conn = (URL("$baseUrl/rag/upsert").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    instanceFollowRedirects = false
-                    doOutput = true
-                    connectTimeout = 5000
-                    readTimeout = 15000
-                    setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    setRequestProperty("Authorization", "Bearer $token")
-                }
-                OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                    writer.write(payload.toString())
-                }
-                val code = conn.responseCode
-                conn.disconnect()
-                conn = null
-                if (code == 401 && attempt == 0) {
-                    clearAccessToken()
-                    continue
-                }
-                if (code == 401) clearAccessToken()
-                return@withContext code in 200..299
-            }
-            false
+            true
         } catch (_: Exception) {
             false
         } finally {
@@ -475,7 +571,7 @@ object ClassAgentApiClient {
                 }
                 val code = conn.responseCode
                 if (code == 401 && attempt == 0) {
-                    clearAccessToken()
+                    clearExpiredAccessTokenKeepingRefresh()
                     conn.disconnect()
                     conn = null
                     continue

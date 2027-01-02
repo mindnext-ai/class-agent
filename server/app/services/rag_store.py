@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import math
 import re
@@ -153,13 +154,31 @@ class RagStore:
         self.db_path = Path(db_path) if db_path else _DEFAULT_DB_PATH
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
+        self._http_lock = threading.Lock()
+        self._http_client: Any = None
         self._conn = sqlite3.connect(str(self.db_path), check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._init_schema()
 
     def close(self) -> None:
+        with self._http_lock:
+            client = self._http_client
+            self._http_client = None
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
         with self._lock:
             self._conn.close()
+
+    def _get_http_client(self) -> Any:
+        import httpx
+
+        with self._http_lock:
+            if self._http_client is None:
+                self._http_client = httpx.Client(timeout=8.0)
+            return self._http_client
 
     def _init_schema(self) -> None:
         with self._lock:
@@ -169,6 +188,28 @@ class RagStore:
                 """CREATE TABLE IF NOT EXISTS rag_revisions (
                     user_id TEXT NOT NULL, prefix TEXT NOT NULL, revision INTEGER NOT NULL,
                     PRIMARY KEY (user_id, prefix)
+                )"""
+            )
+            self._conn.execute(
+                """CREATE TABLE IF NOT EXISTS rag_staging_batches (
+                    user_id TEXT NOT NULL,
+                    batch_id TEXT NOT NULL,
+                    batch_index INTEGER NOT NULL,
+                    batch_total INTEGER NOT NULL,
+                    replace_prefix TEXT NOT NULL,
+                    replace_revision INTEGER NOT NULL,
+                    created_at REAL NOT NULL,
+                    PRIMARY KEY (user_id, batch_id, batch_index)
+                )"""
+            )
+            self._conn.execute(
+                """CREATE TABLE IF NOT EXISTS rag_staging (
+                    user_id TEXT NOT NULL,
+                    batch_id TEXT NOT NULL,
+                    batch_index INTEGER NOT NULL,
+                    doc_id TEXT NOT NULL,
+                    payload_json TEXT NOT NULL,
+                    PRIMARY KEY (user_id, batch_id, batch_index, doc_id)
                 )"""
             )
             self._conn.execute(
@@ -223,21 +264,149 @@ class RagStore:
             return []
         url = settings.embedding_base_url.rstrip("/") + "/embeddings"
         try:
-            import httpx
-
-            with httpx.Client(timeout=8.0) as client:
-                resp = client.post(
-                    url,
-                    headers={"Authorization": f"Bearer {settings.embedding_api_key}"},
-                    json={"model": settings.embedding_model, "input": texts},
-                )
-                resp.raise_for_status()
-                data = resp.json().get("data", [])
-                data_sorted = sorted(data, key=lambda x: x.get("index", 0))
-                return [item["embedding"] for item in data_sorted]
+            client = self._get_http_client()
+            resp = client.post(
+                url,
+                headers={"Authorization": f"Bearer {settings.embedding_api_key}"},
+                json={"model": settings.embedding_model, "input": texts},
+            )
+            resp.raise_for_status()
+            data = resp.json().get("data", [])
+            data_sorted = sorted(data, key=lambda x: x.get("index", 0))
+            return [item["embedding"] for item in data_sorted]
         except Exception as exc:
             logger.warning("Embedding API call failed, falling back to FTS5 BM25: %s", exc)
             return None
+
+    def _fetch_embeddings_batched(
+        self, texts: list[str], batch_size: int = 64
+    ) -> Optional[list[list[float]]]:
+        if not texts:
+            return []
+        all_vecs: list[list[float]] = []
+        for start in range(0, len(texts), batch_size):
+            chunk = texts[start : start + batch_size]
+            vecs = self.fetch_embeddings_sync(chunk)
+            if not vecs or len(vecs) != len(chunk):
+                return None
+            all_vecs.extend(vecs)
+        return all_vecs
+
+    def _prune_expired_staging(self, now: float, ttl_seconds: float = 3600.0) -> None:
+        cutoff = now - ttl_seconds
+        self._conn.execute(
+            """DELETE FROM rag_staging
+               WHERE EXISTS (
+                   SELECT 1 FROM rag_staging_batches b
+                   WHERE b.user_id = rag_staging.user_id
+                     AND b.batch_id = rag_staging.batch_id
+                     AND b.batch_index = rag_staging.batch_index
+                     AND b.created_at < ?
+               )""",
+            (cutoff,),
+        )
+        self._conn.execute("DELETE FROM rag_staging_batches WHERE created_at < ?", (cutoff,))
+
+    def _precompute_embeddings(self, docs: list[RagDocument]) -> None:
+        missing_idx = [i for i, d in enumerate(docs) if d.embedding is None]
+        if missing_idx and self.embedding_enabled():
+            texts = [f"{docs[i].course_name} {docs[i].title}\n{docs[i].content}" for i in missing_idx]
+            embs = self._fetch_embeddings_batched(texts)
+            if embs and len(embs) == len(missing_idx):
+                for idx, vec in zip(missing_idx, embs):
+                    docs[idx].embedding = vec
+
+    def _apply_replace_and_upsert_locked(
+        self,
+        docs: list[RagDocument],
+        *,
+        owner: str,
+        now: float,
+        replace_prefix: Optional[str],
+        replace_revision: Optional[int],
+    ) -> tuple[int, int]:
+        settings = self.settings
+        deleted = 0
+        if replace_prefix is not None:
+            previous = self._conn.execute(
+                "SELECT revision FROM rag_revisions WHERE user_id = ? AND prefix = ?",
+                (owner, replace_prefix),
+            ).fetchone()
+            if previous and (replace_revision is None or replace_revision <= previous["revision"]):
+                raise StaleSnapshot("A newer or equal collection revision already exists")
+            if replace_revision is not None:
+                self._conn.execute(
+                    """INSERT INTO rag_revisions (user_id, prefix, revision) VALUES (?, ?, ?)
+                       ON CONFLICT(user_id, prefix) DO UPDATE SET revision = excluded.revision""",
+                    (owner, replace_prefix, replace_revision),
+                )
+            # Prefix is literal: %, _, case and backslash have no wildcard semantics.
+            prefix = f"{owner}::{replace_prefix}" if owner else replace_prefix
+            args = (owner, prefix, prefix)
+            match = "user_id = ? AND substr(doc_id, 1, length(?)) = ?"
+            self._conn.execute(
+                f"DELETE FROM rag_chunks_fts WHERE doc_id IN (SELECT doc_id FROM rag_chunks WHERE {match})",
+                args,
+            )
+            deleted = self._conn.execute(f"DELETE FROM rag_chunks WHERE {match}", args).rowcount
+        upserted = 0
+        for d in docs:
+            scoped_id = f"{owner}::{d.doc_id}" if owner else d.doc_id
+            emb_blob = _pack_embedding(d.embedding) if d.embedding else None
+            emb_model = settings.embedding_model if d.embedding else None
+            citation = d.citation_label or f"《{d.course_name}》· {d.title}" if d.course_name else d.title
+            cursor = self._conn.execute(
+                """
+                INSERT INTO rag_chunks (
+                    doc_id, user_id, scope_type, scope_id, course_name, source_kind,
+                    title, content, citation_label, embedding, embedding_model, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(doc_id) DO UPDATE SET
+                    scope_type=excluded.scope_type,
+                    scope_id=excluded.scope_id,
+                    course_name=excluded.course_name,
+                    source_kind=excluded.source_kind,
+                    title=excluded.title,
+                    content=excluded.content,
+                    citation_label=excluded.citation_label,
+                    embedding=excluded.embedding,
+                    embedding_model=excluded.embedding_model,
+                    updated_at=excluded.updated_at
+                WHERE rag_chunks.user_id = excluded.user_id
+                """,
+                (
+                    scoped_id,
+                    owner,
+                    d.scope_type,
+                    d.scope_id,
+                    d.course_name,
+                    d.source_kind,
+                    d.title,
+                    d.content,
+                    citation,
+                    emb_blob,
+                    emb_model,
+                    now,
+                ),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("Conflicting document ownership")
+            self._conn.execute("DELETE FROM rag_chunks_fts WHERE doc_id = ?", (scoped_id,))
+            self._conn.execute(
+                """
+                INSERT INTO rag_chunks_fts (doc_id, course_name_tok, title_tok, content_tok, source_kind)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (
+                    scoped_id,
+                    tokenize_zh_hybrid(d.course_name),
+                    tokenize_zh_hybrid(d.title),
+                    tokenize_zh_hybrid(d.content),
+                    d.source_kind,
+                ),
+            )
+            upserted += 1
+        return upserted, deleted
 
     def upsert_documents(self, docs: list[RagDocument], *, user_id: str = "", auto_embed: bool = True) -> int:
         count, _ = self.write_batch(docs, user_id=user_id, auto_embed=auto_embed)
@@ -262,101 +431,181 @@ class RagStore:
             raise ValueError("Duplicate document in batch")
         owner = str(user_id)
         now = time.time()
-        settings = self.settings
-        missing_idx = [i for i, d in enumerate(docs) if d.embedding is None]
-        if auto_embed and missing_idx and self.embedding_enabled():
-            texts = [f"{docs[i].course_name} {docs[i].title}\n{docs[i].content}" for i in missing_idx]
-            embs = self.fetch_embeddings_sync(texts)
-            if embs and len(embs) == len(missing_idx):
-                for idx, vec in zip(missing_idx, embs):
-                    docs[idx].embedding = vec
+        if auto_embed:
+            self._precompute_embeddings(docs)
 
-        upserted = 0
-        deleted = 0
         # sqlite3.Connection's context manager rolls back both on write failures
         # and on a failed COMMIT. Acquire the database write lock before reading
         # the revision, including when multiple API processes share a WAL.
         with self._lock, self._conn:
             self._conn.execute("BEGIN IMMEDIATE")
-            if replace_prefix is not None:
-                previous = self._conn.execute(
-                    "SELECT revision FROM rag_revisions WHERE user_id = ? AND prefix = ?",
-                    (owner, replace_prefix),
-                ).fetchone()
-                if previous and (replace_revision is None or replace_revision <= previous["revision"]):
-                    raise StaleSnapshot("A newer or equal collection revision already exists")
-                if replace_revision is not None:
-                    self._conn.execute(
-                        """INSERT INTO rag_revisions (user_id, prefix, revision) VALUES (?, ?, ?)
-                           ON CONFLICT(user_id, prefix) DO UPDATE SET revision = excluded.revision""",
-                        (owner, replace_prefix, replace_revision),
-                    )
-                # Prefix is literal: %, _, case and backslash have no wildcard semantics.
-                prefix = f"{owner}::{replace_prefix}" if owner else replace_prefix
-                args = (owner, prefix, prefix)
-                match = "user_id = ? AND substr(doc_id, 1, length(?)) = ?"
-                self._conn.execute(
-                    f"DELETE FROM rag_chunks_fts WHERE doc_id IN (SELECT doc_id FROM rag_chunks WHERE {match})",
-                    args,
-                )
-                deleted = self._conn.execute(f"DELETE FROM rag_chunks WHERE {match}", args).rowcount
+            return self._apply_replace_and_upsert_locked(
+                docs,
+                owner=owner,
+                now=now,
+                replace_prefix=replace_prefix,
+                replace_revision=replace_revision,
+            )
+
+    def stage_and_commit_batch(
+        self,
+        docs: list[RagDocument],
+        *,
+        user_id: str,
+        replace_prefix: Optional[str] = None,
+        replace_revision: Optional[int] = None,
+        batch_id: Optional[str] = None,
+        batch_index: int = 0,
+        batch_total: int = 1,
+        auto_embed: bool = True,
+    ) -> tuple[int, int, bool]:
+        """Stage multi-batch snapshot uploads and atomically commit on the final batch.
+
+        Returns (upserted, deleted, committed).
+        """
+        if batch_total == 1:
+            if batch_index != 0:
+                raise ValueError("batch_index must be 0 when batch_total is 1")
+            upserted, deleted = self.write_batch(
+                docs,
+                user_id=user_id,
+                auto_embed=auto_embed,
+                replace_prefix=replace_prefix,
+                replace_revision=replace_revision,
+            )
+            return upserted, deleted, True
+
+        if not batch_id or not batch_id.strip() or len(batch_id) > 64:
+            raise ValueError("batch_id is required for multi-batch sync")
+        if batch_total < 1 or batch_total > 50 or batch_index < 0 or batch_index >= batch_total:
+            raise ValueError("Invalid batch_index or batch_total")
+        if not replace_prefix or not replace_prefix.strip():
+            raise ValueError("replace_prefix is required for multi-batch sync")
+        if replace_revision is None or replace_revision < 1:
+            raise ValueError("replace_revision is required for multi-batch sync")
+        if any(not d.doc_id.startswith(replace_prefix) for d in docs):
+            raise ValueError("Out-of-collection document in batch")
+        if len({d.doc_id for d in docs}) != len(docs):
+            raise ValueError("Duplicate document in batch")
+
+        owner = str(user_id)
+        now = time.time()
+        clean_batch_id = batch_id.strip()
+
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            previous = self._conn.execute(
+                "SELECT revision FROM rag_revisions WHERE user_id = ? AND prefix = ?",
+                (owner, replace_prefix),
+            ).fetchone()
+            if previous and replace_revision <= previous["revision"]:
+                raise StaleSnapshot("A newer or equal collection revision already exists")
+            self._prune_expired_staging(now)
+            self._conn.execute(
+                "DELETE FROM rag_staging WHERE user_id = ? AND batch_id = ? AND batch_index = ?",
+                (owner, clean_batch_id, batch_index),
+            )
+            self._conn.execute(
+                """INSERT INTO rag_staging_batches (
+                       user_id, batch_id, batch_index, batch_total,
+                       replace_prefix, replace_revision, created_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(user_id, batch_id, batch_index) DO UPDATE SET
+                       batch_total=excluded.batch_total,
+                       replace_prefix=excluded.replace_prefix,
+                       replace_revision=excluded.replace_revision,
+                       created_at=excluded.created_at""",
+                (owner, clean_batch_id, batch_index, batch_total, replace_prefix, replace_revision, now),
+            )
             for d in docs:
-                scoped_id = f"{owner}::{d.doc_id}" if owner else d.doc_id
-                emb_blob = _pack_embedding(d.embedding) if d.embedding else None
-                emb_model = settings.embedding_model if d.embedding else None
-                citation = d.citation_label or f"《{d.course_name}》· {d.title}" if d.course_name else d.title
-                cursor = self._conn.execute(
-                    """
-                    INSERT INTO rag_chunks (
-                        doc_id, user_id, scope_type, scope_id, course_name, source_kind,
-                        title, content, citation_label, embedding, embedding_model, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON CONFLICT(doc_id) DO UPDATE SET
-                        scope_type=excluded.scope_type,
-                        scope_id=excluded.scope_id,
-                        course_name=excluded.course_name,
-                        source_kind=excluded.source_kind,
-                        title=excluded.title,
-                        content=excluded.content,
-                        citation_label=excluded.citation_label,
-                        embedding=excluded.embedding,
-                        embedding_model=excluded.embedding_model,
-                        updated_at=excluded.updated_at
-                    WHERE rag_chunks.user_id = excluded.user_id
-                    """,
-                    (
-                        scoped_id,
-                        owner,
-                        d.scope_type,
-                        d.scope_id,
-                        d.course_name,
-                        d.source_kind,
-                        d.title,
-                        d.content,
-                        citation,
-                        emb_blob,
-                        emb_model,
-                        now,
-                    ),
-                )
-                if cursor.rowcount != 1:
-                    raise ValueError("Conflicting document ownership")
-                self._conn.execute("DELETE FROM rag_chunks_fts WHERE doc_id = ?", (scoped_id,))
+                payload = {
+                    "doc_id": d.doc_id,
+                    "course_name": d.course_name,
+                    "source_kind": d.source_kind,
+                    "title": d.title,
+                    "content": d.content,
+                    "citation_label": d.citation_label,
+                    "scope_type": d.scope_type,
+                    "scope_id": d.scope_id,
+                }
                 self._conn.execute(
-                    """
-                    INSERT INTO rag_chunks_fts (doc_id, course_name_tok, title_tok, content_tok, source_kind)
-                    VALUES (?, ?, ?, ?, ?)
-                    """,
-                    (
-                        scoped_id,
-                        tokenize_zh_hybrid(d.course_name),
-                        tokenize_zh_hybrid(d.title),
-                        tokenize_zh_hybrid(d.content),
-                        d.source_kind,
-                    ),
+                    """INSERT INTO rag_staging (user_id, batch_id, batch_index, doc_id, payload_json)
+                       VALUES (?, ?, ?, ?, ?)""",
+                    (owner, clean_batch_id, batch_index, d.doc_id, json.dumps(payload, ensure_ascii=False)),
                 )
-                upserted += 1
-        return upserted, deleted
+
+        if batch_index < batch_total - 1:
+            return 0, 0, False
+
+        with self._lock:
+            meta_rows = self._conn.execute(
+                """SELECT batch_index, batch_total, replace_prefix, replace_revision
+                   FROM rag_staging_batches
+                   WHERE user_id = ? AND batch_id = ?
+                   ORDER BY batch_index ASC""",
+                (owner, clean_batch_id),
+            ).fetchall()
+            expected_indices = set(range(batch_total))
+            actual_indices = {int(r["batch_index"]) for r in meta_rows}
+            if actual_indices != expected_indices:
+                raise ValueError("Incomplete multi-batch upload: missing intermediate batches")
+            for r in meta_rows:
+                if (
+                    int(r["batch_total"]) != batch_total
+                    or r["replace_prefix"] != replace_prefix
+                    or int(r["replace_revision"]) != replace_revision
+                ):
+                    raise ValueError("Mismatched metadata across staged batches")
+            staged_rows = self._conn.execute(
+                """SELECT payload_json FROM rag_staging
+                   WHERE user_id = ? AND batch_id = ?
+                   ORDER BY batch_index ASC, doc_id ASC""",
+                (owner, clean_batch_id),
+            ).fetchall()
+
+        all_docs: list[RagDocument] = []
+        seen_ids: set[str] = set()
+        for r in staged_rows:
+            item = json.loads(r["payload_json"])
+            doc_id = item["doc_id"]
+            if doc_id in seen_ids:
+                raise ValueError("Duplicate document across staged batches")
+            seen_ids.add(doc_id)
+            all_docs.append(
+                RagDocument(
+                    doc_id=doc_id,
+                    course_name=item.get("course_name", ""),
+                    source_kind=item.get("source_kind", "note"),
+                    title=item.get("title", ""),
+                    content=item.get("content", ""),
+                    citation_label=item.get("citation_label", ""),
+                    scope_type=item.get("scope_type", "course"),
+                    scope_id=item.get("scope_id", ""),
+                )
+            )
+
+        if auto_embed:
+            self._precompute_embeddings(all_docs)
+
+        commit_time = time.time()
+        with self._lock, self._conn:
+            self._conn.execute("BEGIN IMMEDIATE")
+            upserted, deleted = self._apply_replace_and_upsert_locked(
+                all_docs,
+                owner=owner,
+                now=commit_time,
+                replace_prefix=replace_prefix,
+                replace_revision=replace_revision,
+            )
+            self._conn.execute(
+                "DELETE FROM rag_staging WHERE user_id = ? AND batch_id = ?",
+                (owner, clean_batch_id),
+            )
+            self._conn.execute(
+                "DELETE FROM rag_staging_batches WHERE user_id = ? AND batch_id = ?",
+                (owner, clean_batch_id),
+            )
+        return upserted, deleted, True
 
     def delete_by_prefix(self, doc_id_prefix: str, *, user_id: str = "") -> int:
         _, deleted = self.write_batch([], user_id=user_id, replace_prefix=doc_id_prefix)
@@ -384,7 +633,8 @@ class RagStore:
         bm25_scores: dict[str, float] = {}
         vec_ranks: dict[str, int] = {}
         vec_sims: dict[str, float] = {}
-        meta_by_id: dict[str, sqlite3.Row] = {}
+        meta_by_id: dict[str, dict[str, Any]] = {}
+        vec_candidates: list[dict[str, Any]] = []
 
         if query_embedding is None and self.embedding_enabled():
             embs = self.fetch_embeddings_sync([q])
@@ -402,6 +652,7 @@ class RagStore:
             scope_sql += " AND c.scope_type = ? AND c.scope_id = ?"
             scope_args.extend([scope_type, scope_id])
 
+        embedding_model = self.settings.embedding_model
         with self._lock:
             if fts_q:
                 try:
@@ -417,30 +668,35 @@ class RagStore:
                         (fts_q, *scope_args, max(top_k * 4, 20)),
                     ).fetchall()
                     for idx, r in enumerate(rows):
-                        doc_id = r["doc_id"]
+                        row_dict = dict(r)
+                        doc_id = row_dict["doc_id"]
                         bm25_ranks[doc_id] = idx + 1
-                        bm25_scores[doc_id] = float(r["rank_score"])
-                        meta_by_id[doc_id] = r
+                        bm25_scores[doc_id] = float(row_dict["rank_score"])
+                        meta_by_id[doc_id] = row_dict
                 except sqlite3.OperationalError as exc:
                     logger.warning("FTS5 query failed (%s): %s", fts_q, exc)
 
             if query_embedding:
                 vec_rows = self._conn.execute(
                     f"SELECT c.* FROM rag_chunks c WHERE {scope_sql} AND embedding IS NOT NULL AND embedding_model = ?",
-                    (*scope_args, self.settings.embedding_model),
+                    (*scope_args, embedding_model),
                 ).fetchall()
-                scored_vecs: list[tuple[float, sqlite3.Row]] = []
-                for r in vec_rows:
-                    vec = _unpack_embedding(r["embedding"])
-                    sim = _cosine_similarity(query_embedding, vec)
-                    if sim >= 0.48:
-                        scored_vecs.append((sim, r))
-                scored_vecs.sort(key=lambda x: x[0], reverse=True)
-                for idx, (sim, r) in enumerate(scored_vecs[: max(top_k * 4, 20)]):
-                    doc_id = r["doc_id"]
-                    vec_ranks[doc_id] = idx + 1
-                    vec_sims[doc_id] = sim
-                    meta_by_id[doc_id] = r
+                vec_candidates = [dict(r) for r in vec_rows]
+
+        # Run vector unpacking, cosine similarity, and sorting outside the SQLite lock.
+        if query_embedding and vec_candidates:
+            scored_vecs: list[tuple[float, dict[str, Any]]] = []
+            for row_dict in vec_candidates:
+                vec = _unpack_embedding(row_dict["embedding"])
+                sim = _cosine_similarity(query_embedding, vec)
+                if sim >= 0.48:
+                    scored_vecs.append((sim, row_dict))
+            scored_vecs.sort(key=lambda x: x[0], reverse=True)
+            for idx, (sim, row_dict) in enumerate(scored_vecs[: max(top_k * 4, 20)]):
+                doc_id = row_dict["doc_id"]
+                vec_ranks[doc_id] = idx + 1
+                vec_sims[doc_id] = sim
+                meta_by_id[doc_id] = row_dict
 
         # Reciprocal Rank Fusion (RRF, k=60)
         all_ids = set(bm25_ranks.keys()) | set(vec_ranks.keys())

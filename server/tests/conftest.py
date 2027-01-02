@@ -20,6 +20,19 @@ def isolated_rag_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     try:
         yield test_store
     finally:
-        with test_store._lock:
-            test_store._conn.close()
+        test_store.close()
         monkeypatch.setattr(rag_mod, "_store_instance", None)
+
+
+@pytest.fixture(autouse=True)
+def isolated_session_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Redirect singleton SessionStore to a temporary SQLite DB so tests never pollute server/data/auth_sessions.db."""
+    import app.services.session_store as session_mod
+
+    test_store = session_mod.SessionStore(db_path=tmp_path / "test_sessions.db")
+    monkeypatch.setattr(session_mod, "_store_instance", test_store)
+    try:
+        yield test_store
+    finally:
+        test_store.close()
+        monkeypatch.setattr(session_mod, "_store_instance", None)

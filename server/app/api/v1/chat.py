@@ -28,6 +28,51 @@ _QUIZ_INTENT_RE = re.compile(
     r"(选择题|出题|出.{0,14}题|出一套|来.{0,10}题|做.{0,10}题|给.{0,14}题|测试一下|测一下|考考我|随堂测|小测|quiz|测验|练习题|刷题|巩固题|计算题|证明题|解答题)",
     re.IGNORECASE,
 )
+_EXCERPT_ASCII_RE = re.compile(r"[a-z0-9_+#'.-]{2,}")
+_EXCERPT_CJK_RE = re.compile(r"[\u4e00-\u9fff]+")
+
+
+def _extract_relevant_excerpt(content: str, query: str, max_chars: int = 1200) -> str:
+    """Return a query-centered excerpt bounded by max_chars for long RAG chunks."""
+    if len(content) <= max_chars:
+        return content
+    lower_query = query.lower()
+    lower_content = content.lower()
+    terms: list[str] = []
+    for m in _EXCERPT_ASCII_RE.finditer(lower_query):
+        tok = m.group(0).strip(".,;:")
+        if len(tok) >= 2 and tok not in terms:
+            terms.append(tok)
+    for m in _EXCERPT_CJK_RE.finditer(lower_query):
+        run = m.group(0)
+        if len(run) >= 2:
+            if run not in terms:
+                terms.append(run)
+            for i in range(len(run) - 1):
+                bg = run[i : i + 2]
+                if bg not in terms:
+                    terms.append(bg)
+    # Prefer longer, more specific query terms when centering the window.
+    terms.sort(key=len, reverse=True)
+    best_pos = -1
+    best_len = 0
+    for term in terms:
+        pos = lower_content.find(term)
+        if pos != -1:
+            best_pos = pos
+            best_len = len(term)
+            break
+    if best_pos == -1:
+        return content[: max_chars - 1].rstrip() + "…"
+    center = best_pos + best_len // 2
+    half = max_chars // 2
+    start = max(0, center - half)
+    end = min(len(content), start + max_chars)
+    start = max(0, end - max_chars)
+    excerpt = content[start:end]
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(content) else ""
+    return f"{prefix}{excerpt}{suffix}"
 
 
 class ChatHistoryTurn(BaseModel):
@@ -342,7 +387,7 @@ async def agent_chat_stream(
             rag_block = ""
             if rag_hits:
                 joined = "\n".join(
-                    f"- [{h.citation_label}] {h.title}：{h.content[:360]}"
+                    f"- [{h.citation_label}] {h.title}：{_extract_relevant_excerpt(h.content, payload.question, max_chars=1200)}"
                     for h in rag_hits
                 )
                 rag_block = (

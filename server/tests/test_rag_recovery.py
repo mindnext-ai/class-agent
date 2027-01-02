@@ -110,6 +110,103 @@ class RagRecoveryTest(unittest.TestCase):
         self.store.upsert_documents([doc("one", "new")], user_id="alpha")
         self.assertFalse(self.hits("absent", query_embedding=[1., 0.]))
 
+    def test_p1_26_multibatch_atomic_commit_250_docs(self):
+        self.replace(1, doc("hub:old", "legacy"))
+        batch0 = [doc(f"hub:{i:03d}", f"topic_zero_{i}") for i in range(150)]
+        batch1 = [doc(f"hub:{i:03d}", f"topic_one_{i}") for i in range(150, 250)]
+
+        up0, del0, committed0 = self.store.stage_and_commit_batch(
+            batch0,
+            user_id="alpha",
+            replace_prefix="hub:",
+            replace_revision=2,
+            batch_id="batch-250",
+            batch_index=0,
+            batch_total=2,
+        )
+        self.assertFalse(committed0)
+        self.assertEqual((up0, del0), (0, 0))
+        # Live index must remain completely untouched before the final batch commits.
+        self.assertEqual(self.hits("legacy"), {"hub:old"})
+        self.assertFalse(self.hits("topic_zero_0"))
+
+        up1, del1, committed1 = self.store.stage_and_commit_batch(
+            batch1,
+            user_id="alpha",
+            replace_prefix="hub:",
+            replace_revision=2,
+            batch_id="batch-250",
+            batch_index=1,
+            batch_total=2,
+        )
+        self.assertTrue(committed1)
+        self.assertEqual((up1, del1), (250, 1))
+        self.assertFalse(self.hits("legacy"))
+        self.assertEqual(self.hits("topic_zero_0"), {"hub:000"})
+        self.assertEqual(self.hits("topic_one_249"), {"hub:249"})
+        self.assertEqual(self.store.stats(user_id="alpha")["document_count"], 250)
+        staging_left = self.store._conn.execute("SELECT COUNT(*) FROM rag_staging").fetchone()[0]
+        batch_meta_left = self.store._conn.execute("SELECT COUNT(*) FROM rag_staging_batches").fetchone()[0]
+        self.assertEqual((staging_left, batch_meta_left), (0, 0))
+
+    def test_p1_26_incomplete_multibatch_and_stale_revision_preserve_snapshot(self):
+        self.replace(5, doc("hub:keep", "stable"))
+        # Stale revision rejected even on first intermediate batch.
+        with self.assertRaises(StaleSnapshot):
+            self.store.stage_and_commit_batch(
+                [doc("hub:stale", "stale")],
+                user_id="alpha",
+                replace_prefix="hub:",
+                replace_revision=5,
+                batch_id="stale-b",
+                batch_index=0,
+                batch_total=2,
+            )
+        # Missing intermediate batch_index=0 rejected on final batch.
+        with self.assertRaises(ValueError):
+            self.store.stage_and_commit_batch(
+                [doc("hub:last", "orphan")],
+                user_id="alpha",
+                replace_prefix="hub:",
+                replace_revision=6,
+                batch_id="missing-b0",
+                batch_index=1,
+                batch_total=2,
+            )
+        self.restart()
+        self.assertEqual(self.hits("stable"), {"hub:keep"})
+        self.assertFalse(self.hits("orphan"))
+
+    def test_p1_26_query_centered_excerpt_surfaces_deep_keyword(self):
+        from app.api.v1.chat import _extract_relevant_excerpt
+
+        prefix = "普通背景说明。" * 700  # ~4900 chars
+        target = "拉格朗日中值定理要求函数在闭区间连续且在开区间可导。"
+        suffix = "后续补充内容。" * 150
+        full_text = prefix + target + suffix
+        self.assertGreater(len(full_text), 5500)
+        excerpt = _extract_relevant_excerpt(full_text, "请解释拉格朗日中值定理的条件", max_chars=1200)
+        self.assertLessEqual(len(excerpt), 1202)  # allow up to 2 ellipsis chars
+        self.assertIn("拉格朗日中值定理", excerpt)
+        self.assertTrue(excerpt.startswith("…"))
+        self.assertTrue(excerpt.endswith("…"))
+
+    def test_p1_28_search_releases_lock_and_close_cleans_http_client(self):
+        self.store.upsert_documents([doc("vec:1", "vector", embedding=[1.0, 0.0])], user_id="alpha")
+        self.assertEqual(self.hits("absent", query_embedding=[1.0, 0.0]), {"vec:1"})
+        closed = {"called": False}
+
+        class DummyClient:
+            def close(self):
+                closed["called"] = True
+
+        self.store._http_client = DummyClient()
+        self.store.close()
+        self.assertTrue(closed["called"])
+        self.assertIsNone(self.store._http_client)
+        # Re-open so tearDown cleanup remains clean.
+        self.store = RagStore(self.db_path, settings=self.settings)
+
 
 class DeploymentTest(unittest.TestCase):
     def test_p0_10_compose_persists_entire_sqlite_directory(self):

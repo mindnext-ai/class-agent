@@ -1,5 +1,9 @@
 package com.classagent.app.data
 
+import com.classagent.app.domain.model.CourseHub
+import com.classagent.app.domain.model.CourseMindMapNode
+import com.classagent.app.domain.model.CourseNoteItem
+import com.classagent.app.domain.model.buildRagDocsFromCourses
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -67,5 +71,28 @@ class RagChunkerTest {
     @Test(expected = IllegalArgumentException::class)
     fun splitTextRejectsNonPositiveMaxChars() {
         RagChunker.splitText("abc", maxChars = 0)
+    }
+
+    @Test
+    fun buildRagDocsPopulatesScopeIdAndChunkingPreservesIt() {
+        val course = CourseHub(
+            id = "course-spring-2026",
+            name = "高等数学",
+            teacher = "张老师",
+            room = "A101",
+            scheduleDay = 1,
+            startSlot = 1,
+            endSlot = 2,
+            timeRange = "08:20-09:55",
+            credit = "4.0 学分",
+            notes = listOf(CourseNoteItem("n1", "中值定理", "证明推导过程。".repeat(250), "今天")),
+            mindMap = CourseMindMapNode("mm1", "高等数学"),
+        )
+        val docs = buildRagDocsFromCourses(listOf(course))
+        assertTrue(docs.isNotEmpty())
+        assertTrue(docs.all { it.scopeId == "course-spring-2026" && it.scopeType == "course" })
+        val chunked = RagChunker.chunkDocuments(docs, maxChars = 800, overlap = 100)
+        assertTrue(chunked.size > docs.size)
+        assertTrue(chunked.all { it.scopeId == "course-spring-2026" && it.scopeType == "course" })
     }
 }

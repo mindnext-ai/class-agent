@@ -95,6 +95,7 @@ class AgentChatRequest(BaseModel):
     study_mode: bool = False
     feynman_mode: bool = False
     focused_course_name: Optional[str] = Field(default=None, max_length=128)
+    focused_course_id: Optional[str] = Field(default=None, max_length=128)
     course_context: str = Field(default="", max_length=4000)
 
 
@@ -373,10 +374,13 @@ async def agent_chat_stream(
                 )
             )
             # L1 (exact structured course context) + L2 (Hybrid SQLite FTS5 + Vector + RRF RAG)
+            scope_id = (payload.focused_course_id or "").strip() or None
             rag_hits = get_rag_store().search(
                 payload.question,
                 user_id=str(_user_id),
-                course_name=payload.focused_course_name,
+                course_name=None if scope_id else payload.focused_course_name,
+                scope_type="course" if scope_id else None,
+                scope_id=scope_id,
                 top_k=4,
             )
             citation_label = (
@@ -396,7 +400,7 @@ async def agent_chat_stream(
                 )
             course_block = ""
             if payload.course_context.strip() and (
-                payload.focused_course_name or intent == "planning_progress"
+                scope_id or payload.focused_course_name or intent == "planning_progress"
             ):
                 course_block = (
                     "\n\n【用户当前课程结构化状态（L1 精确数据，包含进度/待办/薄弱知识点）】\n"

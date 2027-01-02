@@ -741,11 +741,34 @@ fun ClassAgentComposeApp(
                         if (isRecording || !RecordingFiles.removeAll(context.noBackupFilesDir)) {
                             topToastMessage = "原音清理未完成，请确认已停录后重试"
                         } else {
+                            val previousOrigin = bundle.recordingPipeline.cloudOrigin
                             bundle.courseHubs.clear(); bundle.courses.clear(); bundle.memories.clear(); bundle.archives.clear()
                             bundle.recordingPipeline.clear()
+                            bundle.agentEventBus.clear()
                             bundle.reviewQueue.clear(); bundle.wrongQuestions.clear(); bundle.actionLogs.clear()
                             bundle.feed.removeAll { it.id.startsWith("asr-rec-") }
-                            topToastMessage = "本地课程列表和录音已清空"
+                            if (previousOrigin.isNotBlank()) {
+                                topToastMessage = "本地数据已清空，正在同步清理云端索引…"
+                                scope.launch {
+                                    val hubOk = ClassAgentApiClient.syncRagDocuments(
+                                        documents = emptyList(),
+                                        replacePrefix = "hub:",
+                                        baseUrl = previousOrigin,
+                                    )
+                                    val txOk = ClassAgentApiClient.syncRagDocuments(
+                                        documents = emptyList(),
+                                        replacePrefix = "transcript:",
+                                        baseUrl = previousOrigin,
+                                    )
+                                    topToastMessage = if (hubOk && txOk) {
+                                        "本地数据与云端索引已清空"
+                                    } else {
+                                        "本地已清空，但云端索引清理未完成，请检查网络后重试"
+                                    }
+                                }
+                            } else {
+                                topToastMessage = "本地课程、感知库与录音已清空"
+                            }
                         }
                     },
                     showAttachMenu = showAttachMenu, attachMenuAnchorBounds = attachMenuAnchorBounds,

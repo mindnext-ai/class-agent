@@ -155,3 +155,91 @@ def test_agent_chat_stream_emits_error_on_midstream_failure(monkeypatch) -> None
     assert any(e["type"] == "delta" and e["text"] == "前半段回答" for e in events)
     assert any(e["type"] == "error" and e["code"] == "stream_interrupted" for e in events)
     assert all(e["type"] != "done" for e in events)
+
+
+def test_agent_chat_stream_scopes_rag_by_focused_course_id(monkeypatch) -> None:
+    import json
+    import app.api.v1.chat as chat_mod
+    from app.core.config import Settings
+    from app.services.rag_store import RagDocument, get_rag_store
+
+    captured_prompts: list[str] = []
+
+    class _CapturingLlm:
+        last_model = "fake-flash"
+
+        async def stream_chat_text(self, *, system_prompt: str, **_kwargs):
+            captured_prompts.append(system_prompt)
+            yield "ok"
+
+    class _FakeProviders:
+        llm_fast = _CapturingLlm()
+        llm_strong = _CapturingLlm()
+
+    monkeypatch.setattr(
+        chat_mod,
+        "get_settings",
+        lambda: Settings(
+            jwt_secret_key="k" * 32,
+            cors_origins=["https://test.example.com"],
+            llm_fast_base_url="https://fast.example.com/v1",
+            llm_fast_api_key="sk-fast-mock",
+            llm_fast_model="fake-flash",
+            llm_strong_base_url="https://strong.example.com/v1",
+            llm_strong_api_key="sk-strong-mock",
+        ),
+    )
+    monkeypatch.setattr(chat_mod, "get_providers", lambda: _FakeProviders())
+
+    user_id = uuid4()
+    token = create_access_token(user_id)
+    headers = {"Host": "localhost", "Authorization": f"Bearer {token}"}
+    store = get_rag_store()
+    store.upsert_documents(
+        [
+            RagDocument(
+                doc_id="hub:fall-2025:note:1",
+                course_name="高等数学",
+                source_kind="note",
+                title="2025秋笔记",
+                content="拉格朗日中值定理秋季独有暗号 FALL_ONLY_991",
+                citation_label="《高等数学》2025秋",
+                scope_type="course",
+                scope_id="fall-2025",
+            ),
+            RagDocument(
+                doc_id="hub:spring-2026:note:1",
+                course_name="高等数学",
+                source_kind="note",
+                title="2026春笔记",
+                content="拉格朗日中值定理春季独有暗号 SPRING_ONLY_228",
+                citation_label="《高等数学》2026春",
+                scope_type="course",
+                scope_id="spring-2026",
+            ),
+        ],
+        user_id=str(user_id),
+        auto_embed=False,
+    )
+
+    client = TestClient(app)
+    resp = client.post(
+        "/api/v1/agent/chat/stream",
+        headers=headers,
+        json={
+            "question": "拉格朗日中值定理",
+            "focused_course_name": "高等数学",
+            "focused_course_id": "spring-2026",
+        },
+    )
+    assert resp.status_code == 200
+    events = [
+        json.loads(line[5:].strip())
+        for line in resp.text.splitlines()
+        if line.startswith("data:")
+    ]
+    assert events[0]["type"] == "meta"
+    assert events[0]["citation_label"] == "《高等数学》2026春"
+    assert captured_prompts
+    assert "SPRING_ONLY_228" in captured_prompts[0]
+    assert "FALL_ONLY_991" not in captured_prompts[0]

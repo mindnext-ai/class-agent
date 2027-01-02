@@ -475,6 +475,7 @@ fun buildRagDocsFromCourses(courses: List<CourseHub>): List<com.classagent.app.d
                     title = kp.title,
                     content = "${kp.summary}（当前掌握度：${kp.mastery.label}）",
                     citationLabel = "《${c.name}》· 知识点",
+                    scopeId = c.id,
                 ),
             )
         }
@@ -487,6 +488,7 @@ fun buildRagDocsFromCourses(courses: List<CourseHub>): List<com.classagent.app.d
                     title = t.title,
                     content = "截止：${t.dueLabel}，状态：${if (t.done) "已完成" else "未完成"}，来源：${t.sourceHint}",
                     citationLabel = "《${c.name}》· 待办",
+                    scopeId = c.id,
                 ),
             )
         }
@@ -499,6 +501,7 @@ fun buildRagDocsFromCourses(courses: List<CourseHub>): List<com.classagent.app.d
                     title = n.title,
                     content = n.content,
                     citationLabel = "《${c.name}》· 笔记",
+                    scopeId = c.id,
                 ),
             )
         }
@@ -518,6 +521,7 @@ fun buildRagDocsFromCourses(courses: List<CourseHub>): List<com.classagent.app.d
                     title = "${c.name} 知识思维导图",
                     content = flatMap,
                     citationLabel = "《${c.name}》· 思维导图",
+                    scopeId = c.id,
                 ),
             )
         }

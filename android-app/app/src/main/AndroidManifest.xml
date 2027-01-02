@@ -11,7 +11,7 @@
 
     <application
         android:label="Class Agent"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:networkSecurityConfig="@xml/network_security_config"

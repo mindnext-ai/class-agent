@@ -49,6 +49,8 @@ data class RagDocPayload(
     val title: String,
     val content: String,
     val citationLabel: String,
+    val scopeType: String = "course",
+    val scopeId: String = "",
 )
 
 data class BackendChatReply(
@@ -459,6 +461,8 @@ object ClassAgentApiClient {
                                         put("title", d.title)
                                         put("content", d.content)
                                         put("citation_label", d.citationLabel)
+                                        put("scope_type", d.scopeType)
+                                        put("scope_id", d.scopeId)
                                     },
                                 )
                             }
@@ -509,6 +513,7 @@ object ClassAgentApiClient {
         studyMode: Boolean = false,
         feynmanMode: Boolean = false,
         focusedCourseName: String? = null,
+        focusedCourseId: String? = null,
         courseContext: String = "",
         baseUrl: String = DEFAULT_BASE_URL,
     ): Flow<ChatStreamEvent> = flow {
@@ -520,6 +525,9 @@ object ClassAgentApiClient {
                 put("feynman_mode", feynmanMode)
                 if (!focusedCourseName.isNullOrBlank()) {
                     put("focused_course_name", focusedCourseName)
+                }
+                if (!focusedCourseId.isNullOrBlank()) {
+                    put("focused_course_id", focusedCourseId)
                 }
                 if (courseContext.isNotBlank()) {
                     put("course_context", courseContext.take(3800))

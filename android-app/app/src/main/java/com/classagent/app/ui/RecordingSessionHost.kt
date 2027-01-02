@@ -331,7 +331,7 @@ internal fun dispatchUserChatMessage(
     feed.add(ChatEntry.UserMessage("u-${System.currentTimeMillis()}", q, "现在", attached?.label))
 
     if (CreativeIntentHelpers.wantsWeeklyReport(q)) {
-        val note = "${state.soul.userCallName}，这周已记录 ${archives.size} 节课堂、攒下 ${memories.size} 条长期记忆，当前默契 ${rapport.score} 分（${rapport.level}）。${if (wrongQuestions.isNotEmpty()) "还有 ${wrongQuestions.size} 道错题在错题本里等你重练，晚上状态最好时顺手清掉吧。" else "错题本目前清零，状态超稳！"}"
+        val note = "${state.soul.userCallName}，累计已记录 ${archives.size} 节课堂、攒下 ${memories.size} 条长期记忆，当前默契 ${rapport.score} 分（${rapport.level}）。${if (wrongQuestions.isNotEmpty()) "还有 ${wrongQuestions.size} 道错题在错题本里等你重练，晚上状态最好时顺手清掉吧。" else "错题本目前清零，状态超稳！"}"
         feed.add(ChatEntry.WeeklyReportCard("wk-${System.currentTimeMillis()}", state.soul.agentName, rapport.score, archives.size, memories.size, wrongQuestions.size, note))
         scope.launch { listState.animateScrollToItem(feed.lastIndex) }
         return
@@ -407,6 +407,7 @@ internal fun dispatchUserChatMessage(
                 studyMode = state.studyModeEnabled,
                 feynmanMode = state.feynmanModeEnabled,
                 focusedCourseName = focusedCourse,
+                focusedCourseId = state.selectedCourseHubId,
                 courseContext = l1Context,
                 baseUrl = state.backendBaseUrl,
             ).collect { event ->

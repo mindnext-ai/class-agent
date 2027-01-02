@@ -88,7 +88,9 @@ fun SoulAndMemoryCards(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("已记住 ${rapport.totalMemories} 条", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
                 Text("已学习惯 ${rapport.habitCount} 条", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
-                Text("建议采纳率 ${rapport.acceptanceRatePercent}%", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
+                if (rapport.hasFeedback) {
+                    Text("建议采纳率 ${rapport.acceptanceRatePercent}%", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
+                }
             }
         }
     }
@@ -104,7 +106,7 @@ fun SoulAndMemoryCards(
 
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 InlineEditField(
-                    label = "Agent 名字",
+                    label = "助手名字",
                     value = soul.agentName,
                     onValueChange = { onSoulChange(soul.copy(agentName = it.replace(Regex("[\\r\\n]+"), ""))) },
                     inkColor = inkColor,
@@ -157,7 +159,7 @@ fun SoulAndMemoryCards(
             Text(soul.preset.description, fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor)
 
             InlineEditField(
-                label = "专属灵魂规则（可自由书写）",
+                label = "专属灵魂规则",
                 value = soul.customPrompt,
                 onValueChange = { onSoulChange(soul.copy(customPrompt = it)) },
                 inkColor = inkColor,
@@ -175,7 +177,7 @@ fun SoulAndMemoryCards(
         cornerRadius = DesignRadii.card,
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("长期记忆（可查看、置顶与忘记）", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
+            Text("长期记忆", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip("全部", filterType == null, accentColor, subInkColor) { filterType = null }

@@ -118,7 +118,7 @@ fun LibraryTabView(
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text("资料", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                     Text(
-                        "${allNotes.size} 份笔记文档 · ${archives.size} 节课堂录音 · RAG 混合检索就绪",
+                        "${allNotes.size} 份笔记 · ${archives.size} 节录音 · 智能检索已就绪",
                         fontSize = MaterialTheme.typography.bodySmall.fontSize,
                         color = tokens.textSecondary,
                         maxLines = 1,
@@ -168,7 +168,7 @@ fun LibraryTabView(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        Text("录入课程资料（自动同步云端 RAG）", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
+                        Text("录入课程资料", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -222,213 +222,234 @@ fun LibraryTabView(
                 }
             }
 
-            // 2-segment capsule pill switcher ("文件 | 影音内容")
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(DesignRadii.pill))
-                    .background(tokens.background)
-                    .border(0.8.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
-                    .padding(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                listOf("文件 (${filteredNotes.size})", "影音内容 (${filteredArchives.size})").forEachIndexed { idx, label ->
-                    val active = segment == idx
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(38.dp)
-                            .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(if (active) tokens.surface else Color.Transparent)
-                            .clickable { segment = idx },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            label,
-                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) tokens.textPrimary else tokens.textSecondary,
-                        )
-                    }
-                }
-            }
-
-            // Course filter chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                LibraryFilterChip("全部课程", selectedCourseId == null, tokens) { selectedCourseId = null }
-                courseHubs.forEach { hub ->
-                    LibraryFilterChip(hub.name, selectedCourseId == hub.id, tokens) {
-                        selectedCourseId = if (selectedCourseId == hub.id) null else hub.id
-                    }
-                }
-            }
-
-            // Content list
-            if (segment == 0) {
-                if (filteredNotes.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("暂无匹配的课程文档，点右上角「+ 新增」录入。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
-                    }
-                } else {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        filteredNotes.forEachIndexed { idx, item ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable {
-                                        onAskAiAboutItem(
-                                            item.courseId,
-                                            "请结合《${item.courseName}》的笔记「${item.note.title}」帮我梳理重点并出 2 道巩固题",
-                                        )
-                                    }
-                                    .padding(horizontal = 4.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(tokens.surfaceElevated)
-                                        .border(0.6.dp, tokens.border, RoundedCornerShape(10.dp)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text("MD", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Bold, color = tokens.textSecondary)
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(
-                                        item.note.title,
-                                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = tokens.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        item.note.content.ifBlank { "点击让小研结合该资料展开梳理" },
-                                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                        color = tokens.textSecondary,
-                                        lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        "${item.courseName} · ${item.note.dateLabel}",
-                                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                        color = tokens.textTertiary,
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(DesignRadii.pill))
-                                        .background(tokens.accent.copy(alpha = 0.12f))
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                ) {
-                                    Text("问小研", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.accent)
-                                }
-                            }
-                            if (idx < filteredNotes.lastIndex) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(start = 54.dp)
-                                        .height(0.6.dp)
-                                        .background(tokens.border),
-                                )
-                            }
+            // Hide switcher, filter chips, and file list while the add form is expanded
+            if (!showAddDoc) {
+                // 2-segment capsule pill switcher ("文件 | 影音内容")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(DesignRadii.pill))
+                        .background(tokens.background)
+                        .border(0.8.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+                        .padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    listOf("文件 (${filteredNotes.size})", "影音内容 (${filteredArchives.size})").forEachIndexed { idx, label ->
+                        val active = segment == idx
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(38.dp)
+                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                .background(if (active) tokens.surface else Color.Transparent)
+                                .clickable { segment = idx },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                label,
+                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (active) tokens.textPrimary else tokens.textSecondary,
+                            )
                         }
                     }
                 }
-            } else {
-                if (filteredArchives.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 36.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text("暂无匹配的课堂录音档案。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+
+                // Course filter chips
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    LibraryFilterChip("全部课程", selectedCourseId == null, tokens) { selectedCourseId = null }
+                    courseHubs.forEach { hub ->
+                        LibraryFilterChip(hub.name, selectedCourseId == hub.id, tokens) {
+                            selectedCourseId = if (selectedCourseId == hub.id) null else hub.id
+                        }
                     }
-                } else {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        filteredArchives.forEachIndexed { idx, item ->
-                            val linkedCourseId = courseHubs.firstOrNull { it.name == item.courseName }?.id
-                            Row(
+                }
+
+                // Content list
+                if (segment == 0) {
+                    if (filteredNotes.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(TablerIcons.Folder, contentDescription = null, tint = tokens.textTertiary, modifier = Modifier.size(32.dp))
+                            Text("暂无课程资料", style = MaterialTheme.typography.bodyLarge, color = tokens.textSecondary)
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .clickable { onOpenArchive(item) }
-                                    .padding(horizontal = 4.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    .clip(RoundedCornerShape(DesignRadii.pill))
+                                    .background(tokens.surfaceElevated)
+                                    .border(0.6.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+                                    .clickable { showAddDoc = true }
+                                    .padding(horizontal = 20.dp, vertical = 10.dp),
                             ) {
-                                Box(
+                                Text(
+                                    "新增资料",
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = tokens.textPrimary,
+                                )
+                            }
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            filteredNotes.forEachIndexed { idx, item ->
+                                Row(
                                     modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(tokens.accent.copy(alpha = 0.14f)),
-                                    contentAlignment = Alignment.Center,
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            onAskAiAboutItem(
+                                                item.courseId,
+                                                "请结合《${item.courseName}》的笔记「${item.note.title}」帮我梳理重点并出 2 道巩固题",
+                                            )
+                                        }
+                                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    Icon(
-                                        TablerIcons.Microphone,
-                                        contentDescription = null,
-                                        tint = tokens.accent,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        item.topic,
-                                        fontSize = MaterialTheme.typography.bodyLarge.fontSize,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = tokens.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        "${item.courseName} · ${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记",
-                                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                        color = tokens.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (item.hasPendingTodo) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(tokens.surfaceElevated)
+                                            .border(0.6.dp, tokens.border, RoundedCornerShape(10.dp)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text("MD", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.Bold, color = tokens.textSecondary)
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(
+                                            item.note.title,
+                                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = tokens.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            item.note.content.ifBlank { "点击让小研结合该资料展开梳理" },
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                                            color = tokens.textSecondary,
+                                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${item.courseName} · ${item.note.dateLabel}",
+                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                            color = tokens.textTertiary,
+                                        )
+                                    }
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(DesignRadii.pill))
-                                            .background(tokens.warning.copy(alpha = 0.16f))
-                                            .clickable {
-                                                onAskAiAboutItem(
-                                                    linkedCourseId,
-                                                    "请根据《${item.courseName}》「${item.topic}」的录音标记帮我整理待办清单",
-                                                )
-                                            }
+                                            .background(tokens.surfaceElevated)
                                             .padding(horizontal = 10.dp, vertical = 5.dp),
                                     ) {
-                                        Text("待办", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.warning)
+                                        Text("问小研", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
                                     }
                                 }
+                                if (idx < filteredNotes.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 54.dp)
+                                            .height(0.6.dp)
+                                            .background(tokens.border),
+                                    )
+                                }
                             }
-                            if (idx < filteredArchives.lastIndex) {
-                                Box(
+                        }
+                    }
+                } else {
+                    if (filteredArchives.isEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 48.dp, horizontal = 24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(TablerIcons.Microphone, contentDescription = null, tint = tokens.textTertiary, modifier = Modifier.size(32.dp))
+                            Text("暂无课堂录音", style = MaterialTheme.typography.bodyLarge, color = tokens.textSecondary)
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            filteredArchives.forEachIndexed { idx, item ->
+                                val linkedCourseId = courseHubs.firstOrNull { it.name == item.courseName }?.id
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 54.dp)
-                                        .height(0.6.dp)
-                                        .background(tokens.border),
-                                )
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onOpenArchive(item) }
+                                        .padding(horizontal = 4.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(38.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(tokens.surfaceElevated),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            TablerIcons.Microphone,
+                                            contentDescription = null,
+                                            tint = tokens.textPrimary,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            item.topic,
+                                            fontSize = MaterialTheme.typography.bodyLarge.fontSize,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = tokens.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            "${item.courseName} · ${item.dateLabel} · ${item.durationLabel} · ${item.markerCount} 个标记",
+                                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                                            color = tokens.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    if (item.hasPendingTodo) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                                .background(tokens.warning.copy(alpha = 0.16f))
+                                                .clickable {
+                                                    onAskAiAboutItem(
+                                                        linkedCourseId,
+                                                        "请根据《${item.courseName}》「${item.topic}」的录音标记帮我整理待办清单",
+                                                    )
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                        ) {
+                                            Text("待办", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.warning)
+                                        }
+                                    }
+                                }
+                                if (idx < filteredArchives.lastIndex) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 54.dp)
+                                            .height(0.6.dp)
+                                            .background(tokens.border),
+                                    )
+                                }
                             }
                         }
                     }

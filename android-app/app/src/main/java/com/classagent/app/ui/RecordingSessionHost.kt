@@ -418,11 +418,11 @@ internal fun dispatchUserChatMessage(
                         timeLabel = when {
                             !event.citationLabel.isNullOrBlank() -> "已参考 ${event.citationLabel} · 生成中"
                             isCloud -> event.model
-                            else -> "后端联调"
+                            else -> "云端同步"
                         }
                         if (isCloud) {
                             vm.incrementMonthlyCloudCalls()
-                            vm.setBackendHealth(BackendHealth(ok = true, modelSummary = "FastAPI 在线 · ${event.model}"))
+                            vm.setBackendHealth(BackendHealth(ok = true, modelSummary = "云端服务已连接"))
                         }
                         if (!receivedAny) updateReply("▍")
                     }

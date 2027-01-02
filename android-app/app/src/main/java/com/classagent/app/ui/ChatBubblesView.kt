@@ -91,9 +91,13 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -344,6 +348,7 @@ internal fun UserBubble(entry: ChatEntry.UserMessage, darkTheme: Boolean) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun AgentBubble(
     entry: ChatEntry.AgentText,
@@ -362,123 +367,163 @@ internal fun AgentBubble(
     // Neutral mist-gray AI bubble surface
     val bubbleBg = if (darkTheme) Color(0xFF242424) else Color(0xFFF3F4F6)
     val hairline = if (darkTheme) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.04f)
+    val haptic = LocalHapticFeedback.current
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    var showActionMenu by remember { mutableStateOf(false) }
+    val isStreaming = entry.text.endsWith("▍")
     // Rich, multi-line, or code/UI-card replies expand full content width
     // so cards & code blocks breathe comfortably; short 1-line replies wrap naturally.
-    val isRichOrLong = entry.text.endsWith("▍") || entry.text.contains("```") || entry.text.contains('\n') || entry.text.length > 26
+    val isRichOrLong = isStreaming || entry.text.contains("```") || entry.text.contains('\n') || entry.text.length > 26
+    val hasLongPressActions = !isStreaming && entry.failedRetryPrompt == null
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
-        Box(
-            modifier = Modifier
-                .then(if (isRichOrLong) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
-                .clip(RoundedCornerShape(20.dp))
-                .background(bubbleBg)
-                .border(0.5.dp, hairline, RoundedCornerShape(20.dp))
-                .padding(
-                    horizontal = if (isRichOrLong) 20.dp else 18.dp,
-                    vertical = if (isRichOrLong) 16.dp else 14.dp,
-                ),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                MarkdownText(
-                    markdown = entry.text,
-                    textColor = inkColor,
-                    accentColor = accentColor,
-                    darkTheme = darkTheme,
-                    onUiNodeClick = onUiNodeClick,
-                )
-                val isStreaming = entry.text.endsWith("▍")
-                val audioEv = if (!isStreaming) entry.audioEvidence else null
-                if (audioEv != null && onPlayAudioEvidence != null) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.11f))
-                            .border(0.9.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(DesignRadii.pill))
-                            .clickable { onPlayAudioEvidence(audioEv) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            TablerIcons.PlayerPlay,
-                            contentDescription = "跳听原声",
-                            tint = accentColor,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            "跳听录音 ${audioEv.timestampLabel}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = accentColor,
-                        )
-                        Text(
-                            "· ${audioEv.courseName}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = subInkColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-                if (isStreaming || entry.citationLabel != null || entry.failedRetryPrompt != null || (onShare != null && entry.text.length > 18)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        if (isStreaming) {
+        Box {
+            Box(
+                modifier = Modifier
+                    .then(if (isRichOrLong) Modifier.fillMaxWidth() else Modifier.wrapContentWidth())
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(bubbleBg)
+                    .border(0.5.dp, hairline, RoundedCornerShape(20.dp))
+                    .then(
+                        if (hasLongPressActions) {
+                            Modifier.combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showActionMenu = true
+                                },
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .padding(
+                        horizontal = if (isRichOrLong) 20.dp else 18.dp,
+                        vertical = if (isRichOrLong) 16.dp else 14.dp,
+                    ),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MarkdownText(
+                        markdown = entry.text,
+                        textColor = inkColor,
+                        accentColor = accentColor,
+                        darkTheme = darkTheme,
+                        onUiNodeClick = onUiNodeClick,
+                    )
+                    val audioEv = if (!isStreaming) entry.audioEvidence else null
+                    if (audioEv != null && onPlayAudioEvidence != null) {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(DesignRadii.pill))
+                                .background(if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f))
+                                .clickable { onPlayAudioEvidence(audioEv) }
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(
+                                TablerIcons.PlayerPlay,
+                                contentDescription = "跳听原声",
+                                tint = inkColor,
+                                modifier = Modifier.size(14.dp),
+                            )
                             Text(
-                                entry.timeLabel,
+                                "跳听录音 ${audioEv.timestampLabel}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = inkColor,
+                            )
+                            Text(
+                                "· ${audioEv.courseName}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = subInkColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        } else if (entry.citationLabel != null) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(TablerIcons.WaveSine, contentDescription = null, tint = subInkColor, modifier = Modifier.size(14.dp))
-                                Text("出处 · ${entry.citationLabel}", style = MaterialTheme.typography.labelSmall, color = subInkColor)
-                            }
                         }
-                        Spacer(Modifier.weight(1f))
-                        if (entry.failedRetryPrompt != null && onRetry != null) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(accentColor.copy(alpha = 0.14f))
-                                    .clickable { onRetry(entry.failedRetryPrompt) }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(TablerIcons.Refresh, contentDescription = "重试", tint = accentColor, modifier = Modifier.size(13.dp))
-                                Text("重试", style = MaterialTheme.typography.labelSmall, color = accentColor)
-                            }
-                        }
-                        if (onSaveToCourse != null && !isStreaming && entry.text.length > 18) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onSaveToCourse() }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(TablerIcons.BookmarkPlus, contentDescription = "存入课程", tint = accentColor, modifier = Modifier.size(13.dp))
-                                Text("存入课程", style = MaterialTheme.typography.labelSmall, color = accentColor)
-                            }
-                        }
-                        if (onShare != null && !isStreaming && entry.text.length > 18) {
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { onShare() }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(TablerIcons.Share, contentDescription = "导出笔记", tint = subInkColor, modifier = Modifier.size(13.dp))
-                                Text("导出", style = MaterialTheme.typography.labelSmall, color = subInkColor)
+                    }
+                    if (isStreaming || entry.citationLabel != null || entry.failedRetryPrompt != null) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (isStreaming) {
+                                Text(
+                                    entry.timeLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = subInkColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else if (entry.failedRetryPrompt != null && onRetry != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(if (darkTheme) Color.White.copy(alpha = 0.10f) else Color.Black.copy(alpha = 0.06f))
+                                        .clickable { onRetry(entry.failedRetryPrompt) }
+                                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(TablerIcons.Refresh, contentDescription = "重试", tint = inkColor, modifier = Modifier.size(13.dp))
+                                    Text("重试", style = MaterialTheme.typography.labelSmall, color = inkColor)
+                                }
+                            } else if (entry.citationLabel != null) {
+                                Text(
+                                    "出处 · ${entry.citationLabel}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = subInkColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
                 }
+            }
+
+            DropdownMenu(
+                expanded = showActionMenu,
+                onDismissRequest = { showActionMenu = false },
+            ) {
+                if (onSaveToCourse != null) {
+                    DropdownMenuItem(
+                        text = { Text("存入课程", style = MaterialTheme.typography.bodySmall) },
+                        onClick = {
+                            showActionMenu = false
+                            onSaveToCourse()
+                        },
+                    )
+                }
+                if (onShare != null) {
+                    DropdownMenuItem(
+                        text = { Text("导出", style = MaterialTheme.typography.bodySmall) },
+                        onClick = {
+                            showActionMenu = false
+                            onShare()
+                        },
+                    )
+                }
+                DropdownMenuItem(
+                    text = { Text("复制", style = MaterialTheme.typography.bodySmall) },
+                    onClick = {
+                        showActionMenu = false
+                        clipboard.setText(AnnotatedString(entry.text))
+                        Toast.makeText(context, "已复制", Toast.LENGTH_SHORT).show()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("朗读", style = MaterialTheme.typography.bodySmall) },
+                    onClick = {
+                        showActionMenu = false
+                        val ev = entry.audioEvidence
+                        if (ev != null && onPlayAudioEvidence != null) {
+                            onPlayAudioEvidence(ev)
+                        } else {
+                            Toast.makeText(context, "暂无可朗读语音", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                )
             }
         }
     }
@@ -521,8 +566,8 @@ internal fun ComposerBar(
             backdrop = backdrop,
             modifier = Modifier
                 .weight(1f)
-                .height(50.dp)
-                .border(0.5.dp, barBorder, RoundedCornerShape(25.dp))
+                .height(52.dp)
+                .border(0.5.dp, barBorder, RoundedCornerShape(26.dp))
                 .combinedClickable(
                     onClick = {},
                     onLongClick = {
@@ -530,7 +575,7 @@ internal fun ComposerBar(
                         onLongPressVoiceQuery()
                     },
                 ),
-            shape = { PrismalRoundedRectangle(25.dp) },
+            shape = { PrismalRoundedRectangle(26.dp) },
             blurRadius = 28.dp,
             tint = barTint,
             tintAlpha = if (darkTheme) 0.84f else 0.82f,
@@ -539,26 +584,33 @@ internal fun ComposerBar(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(start = 10.dp, end = 6.dp),
+                    .padding(start = 2.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                // Left '+' button: pick image, take photo, or attach file (anchors popover above)
+                // Left '+' button: 48dp touch target wrapping 32dp visual circle
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .prismalMenuAnchor { onAttachAnchorChanged(it) }
                         .clip(CircleShape)
-                        .background(if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6))
                         .clickable { onOpenAttachMenu() },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        imageVector = TablerIcons.Plus,
-                        contentDescription = "添加图片/文件/拍照",
-                        tint = inkColor,
-                        modifier = Modifier.size(18.dp),
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(if (darkTheme) Color(0xFF2C2C2E) else Color(0xFFF3F4F6)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = TablerIcons.Plus,
+                            contentDescription = "添加附件",
+                            tint = inkColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
 
                 Box(

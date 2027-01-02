@@ -2,7 +2,10 @@ package com.classagent.app.ui
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.classagent.app.domain.model.AgentSoulConfig
+import com.classagent.app.domain.model.AgentSoulEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -35,5 +38,19 @@ class ClassAgentTypographyTest {
         assertEquals(24.sp, ClassAgentTypography.bodyLarge.lineHeight)
         assertEquals(13.sp, ClassAgentTypography.bodySmall.fontSize)
         assertEquals(12.sp, ClassAgentTypography.labelSmall.fontSize)
+    }
+
+    @Test
+    fun newUserRapportStartsAtZeroWithNoFeedback() {
+        val rapport = AgentSoulEngine.computeRapport(emptyList(), accepted = 0, undone = 0, dismissed = 0)
+        assertEquals(0, rapport.score)
+        assertEquals(0, rapport.acceptanceRatePercent)
+        assertFalse(rapport.hasFeedback)
+    }
+
+    @Test
+    fun offlineFallbackCopyIsDeclarativeWithoutTemplateGreeting() {
+        val reply = AgentSoulEngine.craftReply("测试", AgentSoulConfig(userCallName = "小明"), emptyList())
+        assertEquals("暂时连不上云端服务，检查网络后重试", reply.first)
     }
 }

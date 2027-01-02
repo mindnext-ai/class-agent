@@ -135,6 +135,20 @@ private fun slotPairFor(slot: Int): Pair<Int, Int> = when (slot) {
     else -> 9 to 10
 }
 
+private fun nextSlotPairFor(nowMinutes: Int): Pair<Int, Int> {
+    for (pair in SLOT_PAIR_OPTIONS) {
+        val start = PERIOD_SLOTS.firstOrNull { it.slot == pair.first }?.start ?: continue
+        val startMin = parseTimeRangeMinutes("$start-23:59")?.first ?: continue
+        if (startMin > nowMinutes) return pair
+    }
+    return SLOT_PAIR_OPTIONS.first()
+}
+
+private fun String.cleanScheduleMeta(): String? {
+    val trimmed = trim()
+    return if (trimmed.isBlank() || trimmed == "待补充" || trimmed == "教室待定" || trimmed == "任课教师" || trimmed == "待定") null else trimmed
+}
+
 private fun currentDayIndex1Based(): Int {
     val cal = Calendar.getInstance()
     return when (cal.get(Calendar.DAY_OF_WEEK)) {
@@ -288,7 +302,7 @@ fun ScheduleTabView(
 
     val outerBg = if (darkTheme) tokens.pageBackdrop else Color(0xFFF2F3F5)
     val sheetBg = if (darkTheme) tokens.surface else tokens.background
-    val gridLine = if (darkTheme) Color.White.copy(alpha = 0.045f) else Color(0xFFF6F6F6)
+    val gridLine = if (darkTheme) Color.White.copy(alpha = 0.12f) else Color(0xFFE5E7EB)
     val glassTint = if (darkTheme) Color(0xFF363739) else Color.White
     val glassAlpha = if (darkTheme) 0.72f else 0.74f
     val rowHeight = 64.dp
@@ -304,13 +318,13 @@ fun ScheduleTabView(
                 .fillMaxSize()
                 .widthIn(max = 720.dp),
         ) {
-            // Compact Top Bar (zero dead top void — sits cleanly below status bar)
+            // Compact Top Bar with breathing room
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = topPadding, bottom = 6.dp, start = 16.dp, end = 12.dp),
+                    .padding(top = topPadding + 4.dp, bottom = 10.dp, start = 16.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -344,15 +358,15 @@ fun ScheduleTabView(
                     }
                 }
 
-                // Compact 5/7 column toggle pill (Liquid Glass)
+                // Compact 5/7 column toggle pill (neutral Liquid Glass; text color shows active state)
                 PrismalGlassSurface(
                     backdrop = backdrop,
                     onClick = { showWeekend = !showWeekend },
                     modifier = Modifier.height(DesignTouchTargets.minTouch),
                     shape = { PrismalRoundedRectangle(22.dp) },
                     blurRadius = 10.dp,
-                    tint = if (showWeekend) tokens.accent else glassTint,
-                    tintAlpha = if (showWeekend) 0.90f else glassAlpha,
+                    tint = glassTint,
+                    tintAlpha = glassAlpha,
                     chromaticAberration = chromatic,
                 ) {
                     Box(
@@ -366,18 +380,18 @@ fun ScheduleTabView(
                             text = if (showWeekend) "7天" else "5天",
                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (showWeekend) tokens.onAccent else tokens.textPrimary,
+                            color = if (showWeekend) tokens.accent else tokens.textPrimary,
                         )
                     }
                 }
 
-                // 44dp Liquid Glass '+' button (unified with Tab 0 search button)
+                // 44dp Liquid Glass '+' button (defaults to today + next upcoming slot)
                 PrismalGlassSurface(
                     backdrop = backdrop,
                     onClick = {
                         editingCourse = null
-                        prefillDay = 5
-                        prefillSlotPair = 1 to 2
+                        prefillDay = todayDay
+                        prefillSlotPair = nextSlotPairFor(nowMinutes)
                         showAddSheet = true
                     },
                     modifier = Modifier.size(DesignTouchTargets.minTouch),
@@ -444,7 +458,7 @@ fun ScheduleTabView(
                                 append(if (isLive) "上课中 · " else "下节 · ")
                                 append("《${bannerBlock.course.name}》 ")
                                 append("${WEEKDAYS.getOrElse(bannerBlock.day - 1) { "周一" }} ${bannerBlock.timeRange}")
-                                if (bannerBlock.room.isNotBlank()) append(" · ${bannerBlock.room}")
+                                bannerBlock.room.cleanScheduleMeta()?.let { append(" · $it") }
                             },
                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
                             fontWeight = FontWeight.Medium,
@@ -650,9 +664,9 @@ fun ScheduleTabView(
                                                         maxLines = 3,
                                                         overflow = TextOverflow.Ellipsis,
                                                     )
-                                                    if (block.room.isNotBlank()) {
+                                                    block.room.cleanScheduleMeta()?.let { cleanRoom ->
                                                         Text(
-                                                            text = block.room,
+                                                            text = cleanRoom,
                                                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                                             color = fg,
                                                             lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
@@ -660,15 +674,17 @@ fun ScheduleTabView(
                                                             overflow = TextOverflow.Ellipsis,
                                                         )
                                                     }
-                                                    if (course.teacher.isNotBlank() && span >= 2) {
-                                                        Text(
-                                                            text = course.teacher,
-                                                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                                                            color = fg,
-                                                            lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
+                                                    course.teacher.cleanScheduleMeta()?.let { cleanTeacher ->
+                                                        if (span >= 2) {
+                                                            Text(
+                                                                text = cleanTeacher,
+                                                                fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                                                                color = fg,
+                                                                lineHeight = MaterialTheme.typography.labelSmall.lineHeight,
+                                                                maxLines = 1,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -895,8 +911,12 @@ private fun CourseDetailBottomSheet(
                     color = tokens.textSecondary,
                 )
                 Text(course.weekRange, fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
-                Text("教室：${course.room.ifBlank { "待定" }}", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
-                Text("教师：${course.teacher.ifBlank { "待定" }}", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+                course.room.cleanScheduleMeta()?.let { cleanRoom ->
+                    Text("教室：$cleanRoom", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+                }
+                course.teacher.cleanScheduleMeta()?.let { cleanTeacher ->
+                    Text("教师：$cleanTeacher", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+                }
 
                 Spacer(Modifier.height(4.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1093,7 +1113,7 @@ private fun AddOrEditCourseSheet(
                                 CourseHub(
                                     id = "course-${System.currentTimeMillis()}",
                                     name = name.trim(),
-                                    teacher = teacher.trim().ifBlank { "任课教师" },
+                                    teacher = teacher.trim(),
                                     room = room.trim(),
                                     scheduleDay = day,
                                     startSlot = slotPair.first,

@@ -39,6 +39,7 @@ data class RapportMetrics(
     val acceptanceRatePercent: Int,
     val totalMemories: Int,
     val habitCount: Int,
+    val hasFeedback: Boolean = false,
 )
 
 object AgentSoulEngine {
@@ -61,12 +62,12 @@ object AgentSoulEngine {
         dismissed: Int,
     ): RapportMetrics {
         val totalFeedback = accepted + undone + dismissed
-        val rate = if (totalFeedback > 0) accepted.toFloat() / totalFeedback else 1f
+        val rate = if (totalFeedback > 0) accepted.toFloat() / totalFeedback else 0f
         val habitCount = memories.count { it.type == MemoryType.HABIT }
         val score = (
             minOf(memories.size * 6, 40) +
                 minOf(habitCount * 10, 25) +
-                if (totalFeedback > 0) (rate * 35).toInt() else 10
+                if (totalFeedback > 0) (rate * 35).toInt() else 0
             ).coerceIn(0, 100)
         val level = when {
             score >= 80 -> "心有灵犀"
@@ -77,19 +78,19 @@ object AgentSoulEngine {
         return RapportMetrics(
             score = score,
             level = level,
-            acceptanceRatePercent = (rate * 100).toInt(),
+            acceptanceRatePercent = if (totalFeedback > 0) (rate * 100).toInt() else 0,
             totalMemories = memories.size,
             habitCount = habitCount,
+            hasFeedback = totalFeedback > 0,
         )
     }
 
-    /** Returns an honest degraded message when cloud LLM service is unreachable. */
+    /** Returns an honest degraded message when cloud service is unreachable. */
     fun craftReply(
         @Suppress("UNUSED_PARAMETER") question: String,
-        soul: AgentSoulConfig,
+        @Suppress("UNUSED_PARAMETER") soul: AgentSoulConfig,
         @Suppress("UNUSED_PARAMETER") memories: List<MemoryItem>,
     ): Pair<String, String?> {
-        val call = soul.userCallName.ifBlank { "你" }
-        return "${call}，当前无法连接云端智能体服务，暂时无法结合真实课堂记录回答。请检查网络或服务状态后点击「重试」。" to null
+        return "暂时连不上云端服务，检查网络后重试" to null
     }
 }

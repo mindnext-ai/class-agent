@@ -238,15 +238,12 @@ object ClassAgentApiClient {
             val text = BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
             conn.disconnect()
             if (code == 200) {
-                val json = JSONObject(text)
-                val ai = json.optJSONObject("ai")
-                val model = ai?.optString("llm_strong_model", "agnes") ?: "agnes"
-                BackendHealth(ok = true, modelSummary = "FastAPI 在线 · LLM: $model")
+                BackendHealth(ok = true, modelSummary = "云端服务已连接")
             } else {
-                BackendHealth(ok = false, modelSummary = "HTTP $code")
+                BackendHealth(ok = false, modelSummary = "云端服务未连接")
             }
         } catch (e: Exception) {
-            BackendHealth(ok = false, modelSummary = "未连接后端（使用本地演示）")
+            BackendHealth(ok = false, modelSummary = "云端服务未连接")
         }
     }
 

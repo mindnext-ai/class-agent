@@ -2,26 +2,37 @@ package com.classagent.app.ui
 
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.classagent.app.agent.perception.AgentEvent
@@ -92,6 +103,95 @@ internal fun ChatTabView(
             ),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            if (feed.size <= 2) {
+                item(key = "today-briefing-card") {
+                    val cal = Calendar.getInstance()
+                    val todayDay = when (cal.get(Calendar.DAY_OF_WEEK)) {
+                        Calendar.MONDAY -> 1
+                        Calendar.TUESDAY -> 2
+                        Calendar.WEDNESDAY -> 3
+                        Calendar.THURSDAY -> 4
+                        Calendar.FRIDAY -> 5
+                        Calendar.SATURDAY -> 6
+                        Calendar.SUNDAY -> 7
+                        else -> 1
+                    }
+                    val nextCourse = courseHubs
+                        .filter { it.scheduleEnabled && it.scheduleDay == todayDay }
+                        .minByOrNull { it.startSlot }
+                    val pendingReviewCount = reviewQueue.count { it.stageIndex < 3 }
+                    val cardBg = if (darkTheme) Color(0xFF1C1C1E) else Color(0xFFF3F4F6)
+                    val hairline = if (darkTheme) Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.05f)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(cardBg)
+                            .border(0.5.dp, hairline, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            text = "今日简报",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = inkColor,
+                        )
+                        Text(
+                            text = if (nextCourse != null) {
+                                "下节课 · ${nextCourse.name}（${nextCourse.timeRange}）"
+                            } else {
+                                "下节课 · 今日无排课"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = subInkColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = "待复习 · $pendingReviewCount 项",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = subInkColor,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+            if (feed.isEmpty()) {
+                item(key = "chat-empty-state") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 48.dp, horizontal = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            TablerIcons.MessageCircle,
+                            contentDescription = null,
+                            tint = subInkColor,
+                            modifier = Modifier.size(32.dp),
+                        )
+                        Text(
+                            text = "直接提问或开始记录本节课",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = subInkColor,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(accentColor)
+                                .clickable { onSendUserMessage("帮我梳理今天的课程重点") }
+                                .padding(horizontal = 20.dp, vertical = 10.dp),
+                        ) {
+                            Text(
+                                text = "梳理今日重点",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = Color.White,
+                            )
+                        }
+                    }
+                }
+            }
             items(feed, key = { it.id }) { entry ->
                 when (entry) {
                     is ChatEntry.UserMessage -> UserBubble(entry, darkTheme)

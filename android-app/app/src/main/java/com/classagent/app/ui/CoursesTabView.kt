@@ -164,8 +164,8 @@ fun CoursesTabView(
                     modifier = Modifier.height(DesignTouchTargets.minTouch),
                     shape = { PrismalRoundedRectangle(22.dp) },
                     blurRadius = 10.dp,
-                    tint = if (showAddForm) (if (darkTheme) Color(0xFF363739) else Color.White) else tokens.accent,
-                    tintAlpha = if (showAddForm) 0.78f else 0.90f,
+                    tint = if (showAddForm || courseHubs.isEmpty()) (if (darkTheme) Color(0xFF363739) else Color.White) else tokens.accent,
+                    tintAlpha = if (showAddForm || courseHubs.isEmpty()) 0.78f else 0.90f,
                     chromaticAberration = chromatic,
                 ) {
                     Row(
@@ -176,14 +176,14 @@ fun CoursesTabView(
                         Icon(
                             if (showAddForm) TablerIcons.X else TablerIcons.Plus,
                             contentDescription = "新建课程",
-                            tint = if (showAddForm) tokens.textPrimary else tokens.onAccent,
+                            tint = if (showAddForm || courseHubs.isEmpty()) tokens.textPrimary else tokens.onAccent,
                             modifier = Modifier.size(15.dp),
                         )
                         Text(
                             if (showAddForm) "收起" else "新建课程",
                             fontSize = MaterialTheme.typography.bodySmall.fontSize,
                             fontWeight = FontWeight.SemiBold,
-                            color = if (showAddForm) tokens.textPrimary else tokens.onAccent,
+                            color = if (showAddForm || courseHubs.isEmpty()) tokens.textPrimary else tokens.onAccent,
                         )
                     }
                 }
@@ -199,13 +199,13 @@ fun CoursesTabView(
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text("添加新课程", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
-                        StyledInlineInput(newName, { newName = it }, "课程名称（如：概率论与数理统计）", tokens)
+                        StyledInlineInput(newName, { newName = it }, "课程名称", tokens)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Box(Modifier.weight(1f)) {
-                                StyledInlineInput(newTeacher, { newTeacher = it }, "任课教师（选填）", tokens)
+                                StyledInlineInput(newTeacher, { newTeacher = it }, "任课教师", tokens)
                             }
                             Box(Modifier.weight(1f)) {
-                                StyledInlineInput(newRoom, { newRoom = it }, "教室（选填）", tokens)
+                                StyledInlineInput(newRoom, { newRoom = it }, "教室", tokens)
                             }
                         }
                         Row(
@@ -239,7 +239,7 @@ fun CoursesTabView(
                                 .clip(RoundedCornerShape(DesignRadii.control))
                                 .background(if (newName.isNotBlank()) tokens.accent else tokens.surfaceElevated)
                                 .clickable(enabled = newName.isNotBlank()) {
-                                    onAddCourse(newName.trim(), newTeacher.trim().ifBlank { "任课教师" }, newRoom.trim(), newDay)
+                                    onAddCourse(newName.trim(), newTeacher.trim(), newRoom.trim(), newDay)
                                     newName = ""
                                     newTeacher = ""
                                     newRoom = ""
@@ -299,7 +299,7 @@ fun CoursesTabView(
 
             // Course Hub Cards
             Text(
-                "在修课程（点进查看待办 / 知识点 / 进度 / 思维导图）",
+                "在修课程",
                 fontSize = MaterialTheme.typography.bodySmall.fontSize,
                 fontWeight = FontWeight.SemiBold,
                 color = tokens.textSecondary,
@@ -307,19 +307,26 @@ fun CoursesTabView(
             )
 
             if (courseHubs.isEmpty()) {
-                ContentSurfaceCard(tokens = tokens, modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp, horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(TablerIcons.Book, contentDescription = null, tint = tokens.textTertiary, modifier = Modifier.size(32.dp))
+                    Text("暂无在修课程", style = MaterialTheme.typography.bodyLarge, color = tokens.textSecondary)
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(tokens.accent)
+                            .clickable { showAddForm = true }
+                            .padding(horizontal = 20.dp, vertical = 10.dp),
                     ) {
-                        Icon(TablerIcons.Book, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(30.dp))
-                        Text("还没有在修课程", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
                         Text(
-                            "点击右上角「+ 新建课程」或在课程表页导入 .ics 课表，小研即可开始课前预习提醒与课后自动整理。",
-                            fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                            color = tokens.textSecondary,
-                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                            "新建课程",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = tokens.onAccent,
                         )
                     }
                 }
@@ -352,9 +359,17 @@ fun CoursesTabView(
                                     fontWeight = FontWeight.Bold,
                                     color = tokens.textPrimary,
                                 )
+                                val metaParts = buildList {
+                                    course.teacher.cleanMeta()?.let(::add)
+                                    course.room.cleanMeta()?.let(::add)
+                                    if (course.scheduleEnabled) {
+                                        add("${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange}")
+                                    } else {
+                                        add("原课次已撤销")
+                                    }
+                                }
                                 Text(
-                                    if (course.scheduleEnabled) "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange}"
-                                    else "${course.teacher} · 原课次已撤销",
+                                    metaParts.joinToString(" · "),
                                     fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                     color = tokens.textSecondary,
                                     maxLines = 1,
@@ -427,7 +442,7 @@ fun CoursesTabView(
                             .padding(vertical = 22.dp, horizontal = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("暂无录音档案，回到「对话」页点「录音」开始记录。", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
+                        Text("暂无录音档案", fontSize = MaterialTheme.typography.bodySmall.fontSize, color = tokens.textSecondary)
                     }
                 }
             } else {
@@ -567,11 +582,18 @@ private fun CourseDetailView(
                     ) {
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(course.name, fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
-                            Text(
-                                "${course.teacher} · ${course.room.ifBlank { "教室待定" }} · ${course.credit}",
-                                fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                                color = tokens.textSecondary,
-                            )
+                            val detailMetaParts = buildList {
+                                course.teacher.cleanMeta()?.let(::add)
+                                course.room.cleanMeta()?.let(::add)
+                                course.credit.cleanMeta()?.let(::add)
+                            }
+                            if (detailMetaParts.isNotEmpty()) {
+                                Text(
+                                    detailMetaParts.joinToString(" · "),
+                                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                                    color = tokens.textSecondary,
+                                )
+                            }
                             Text(
                                 if (course.scheduleEnabled) "${COURSE_WEEKDAYS.getOrElse(course.scheduleDay - 1) { "周一" }} ${course.timeRange} · ${course.semester}"
                                 else "原课次已撤销 · ${course.semester}",
@@ -599,7 +621,7 @@ private fun CourseDetailView(
                                 color = tokens.textPrimary,
                             )
                             Text(
-                                "${course.progressPercent}%（${course.chapters.count { it.completed }}/${course.chapters.size} 章）",
+                                "${course.progressPercent}% · ${course.chapters.count { it.completed }}/${course.chapters.size} 章",
                                 fontSize = MaterialTheme.typography.labelSmall.fontSize,
                                 fontWeight = FontWeight.SemiBold,
                                 color = tokens.accent,
@@ -672,7 +694,7 @@ private fun CourseDetailView(
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("章节进度（勾选即可自动更新「学到哪里」）", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
+                            Text("章节进度", fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = tokens.textSecondary)
                             course.chapters.forEach { ch ->
                                 val isCurrent = !ch.completed && ch.id == course.chapters.firstOrNull { !it.completed }?.id
                                 Row(
@@ -1678,6 +1700,11 @@ private fun StyledInlineInput(
             modifier = Modifier.fillMaxWidth(),
         )
     }
+}
+
+private fun String.cleanMeta(): String? {
+    val trimmed = trim()
+    return if (trimmed.isBlank() || trimmed == "待补充" || trimmed == "教室待定" || trimmed == "任课教师" || trimmed == "待定") null else trimmed
 }
 
 private fun masteryColor(mastery: KnowledgeMastery, tokens: DesignColorTokens): Color = when (mastery) {

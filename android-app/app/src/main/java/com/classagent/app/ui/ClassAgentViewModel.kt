@@ -62,7 +62,7 @@ data class ClassAgentUiState(
     val backendBaseUrl: String = ClassAgentApiClient.DEFAULT_BASE_URL,
     val selectedArchiveDetail: ClassArchiveItem? = null,
     val activeAudioEvidence: Pair<ClassArchiveItem, Int>? = null,
-    val backendHealth: BackendHealth = BackendHealth(ok = false, modelSummary = "正在检测后端……"),
+    val backendHealth: BackendHealth = BackendHealth(ok = false, modelSummary = "云端服务未连接"),
     val acceptedCount: Int = 0,
     val undoneCount: Int = 0,
     val dismissedCount: Int = 0,

@@ -659,11 +659,11 @@ fun ClassAgentComposeApp(
                     studyModeEnabled = studyModeEnabled, feynmanModeEnabled = feynmanModeEnabled, isMuted = isMuted,
                     showModeMenu = showModeMenu, modeMenuAnchorBounds = modeMenuAnchorBounds,
                     onModeMenuAnchorChanged = { modeMenuAnchorBounds = it }, onOpenSearch = { showSearchDialog = true },
-                    onTapAvatar = { selectedTab = 2 }, onOpenModeMenu = { showModeMenu = true },
+                    onTapAvatar = { showSettingsOverlay = true }, onOpenModeMenu = { showModeMenu = true },
                     onDismissModeMenu = { showModeMenu = false },
                     onSelectMode = { study, feynman, toast -> studyModeEnabled = study; feynmanModeEnabled = feynman; showModeMenu = false; topToastMessage = toast },
                     onOpenSettings = { showSettingsOverlay = true },
-                    onToggleMute = { isMuted = !isMuted; topToastMessage = if (isMuted) "已开启课堂静音播报" else "已恢复声音提醒" },
+                    onToggleMute = { isMuted = !isMuted; topToastMessage = if (isMuted) "已开启课堂静音" else "已恢复声音提醒" },
                     onExpandLiveSheet = { showLiveSheet = true },
                     onMarkConfused = {
                         RecordingMarkerBus.mark()
@@ -721,7 +721,7 @@ fun ClassAgentComposeApp(
                             if (cleaned != backendBaseUrl) bundle.recordingPipeline.setCloudOrigin("")
                             backendBaseUrl = cleaned
                             scope.launch { backendHealth = ClassAgentApiClient.checkHealth(cleaned) }
-                            Toast.makeText(context, "已保存后端地址并重连", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "已保存服务地址并重连", Toast.LENGTH_SHORT).show()
                         } else Toast.makeText(context, "为保障传输安全，地址需以 https:// 开头", Toast.LENGTH_SHORT).show()
                     },
                     onRecheckBackend = { scope.launch { backendHealth = ClassAgentApiClient.checkHealth(backendBaseUrl) } },
@@ -839,8 +839,8 @@ fun ClassAgentComposeApp(
                             CourseHub(
                                 id = "course-${System.currentTimeMillis()}",
                                 name = name,
-                                teacher = "待补充",
-                                room = "待补充",
+                                teacher = "",
+                                room = "",
                                 scheduleDay = dayOfWeek.coerceIn(1, 7),
                                 startSlot = startSlot,
                                 endSlot = endSlot,

@@ -375,78 +375,40 @@ internal fun ProfileTab(
     ) {
         Text("我的", fontSize = MaterialTheme.typography.titleMedium.fontSize, fontWeight = FontWeight.Bold, color = inkColor)
 
-        var editingUrl by remember { mutableStateOf(false) }
+        var showDeveloperOptions by remember { mutableStateOf(false) }
         var draftUrl by remember(backendBaseUrl) { mutableStateOf(backendBaseUrl) }
         val cardBg = if (darkTheme) Color(0xFF1E293B) else Color(0xFFF3F4F6)
         val hairline = if (darkTheme) Color.White.copy(alpha = 0.06f) else Color.Black.copy(alpha = 0.04f)
 
-        // Unified calm dual-tone backend status + editable URL card (great for real-phone LAN testing)
+        // Cloud connection status card (no URLs or technical jargon)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(cardBg)
                 .border(0.5.dp, hairline, RoundedCornerShape(18.dp))
-                .clickable { if (!editingUrl) onRecheckBackend() }
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .clickable { onRecheckBackend() }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .clip(CircleShape)
-                            .background(if (backendHealth.ok) accentColor else subInkColor.copy(alpha = 0.5f)),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(backendHealth.modelSummary, fontSize = MaterialTheme.typography.bodySmall.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
-                        Text("点击重连 · $backendBaseUrl", fontSize = MaterialTheme.typography.labelSmall.fontSize, color = subInkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(if (backendHealth.ok) accentColor else subInkColor.copy(alpha = 0.5f)),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (editingUrl) "收起" else "地址",
-                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                        fontWeight = FontWeight.SemiBold,
-                        color = accentColor,
-                        modifier = Modifier.clickable { editingUrl = !editingUrl },
+                        if (backendHealth.ok) "云端服务已连接" else "云端服务未连接",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = inkColor,
                     )
-                }
-                if (editingUrl) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (darkTheme) Color(0xFF141416) else Color.White)
-                                .border(0.5.dp, hairline, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                        ) {
-                            BasicTextField(
-                                value = draftUrl,
-                                onValueChange = { draftUrl = it },
-                                singleLine = true,
-                                textStyle = TextStyle(color = inkColor, fontSize = MaterialTheme.typography.labelSmall.fontSize),
-                                cursorBrush = SolidColor(accentColor),
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(accentColor.copy(alpha = if (darkTheme) 0.22f else 0.12f))
-                                .clickable {
-                                    onUpdateBackendUrl(draftUrl)
-                                    editingUrl = false
-                                }
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
-                            Text("保存", fontSize = MaterialTheme.typography.labelSmall.fontSize, fontWeight = FontWeight.SemiBold, color = accentColor)
-                        }
-                    }
+                    Text(
+                        "点击重试",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = subInkColor,
+                    )
                 }
             }
         }
@@ -485,7 +447,7 @@ internal fun ProfileTab(
             cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("外观与渲染（PrismalAGSL ${PrismalGlass.pipeline}）", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("外观与显示", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = inkColor)
                 SettingToggleRow("深色外观", darkTheme, onToggleDark, backdrop, subInkColor)
                 SettingToggleRow("RGB 棱镜色散", chromaticEnabled, onToggleChromatic, backdrop, subInkColor)
             }
@@ -497,7 +459,7 @@ internal fun ProfileTab(
             cornerRadius = DesignRadii.card,
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Agent 主动动作日志", fontSize = MaterialTheme.typography.bodyLarge.fontSize, fontWeight = FontWeight.SemiBold, color = inkColor)
+                Text("小研动作记录", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = inkColor)
                 if (actionLogs.isEmpty()) {
                     Text(
                         text = "暂无主动执行记录，触发日程或待办后会记录在这里，支持一键撤销。",
@@ -539,6 +501,67 @@ internal fun ProfileTab(
             onExportAllData = onExportAllData,
             onDeleteAllData = onDeleteAllData,
         )
+
+        // Developer options (collapsed by default so service URLs stay out of normal UI)
+        ContentSurfaceCard(
+            tokens = tokens,
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = DesignRadii.card,
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDeveloperOptions = !showDeveloperOptions },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("开发者选项", style = MaterialTheme.typography.bodySmall, color = subInkColor)
+                    Text(
+                        if (showDeveloperOptions) "收起" else "展开",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = subInkColor,
+                    )
+                }
+                if (showDeveloperOptions) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (darkTheme) Color(0xFF141416) else Color.White)
+                                .border(0.5.dp, hairline, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                        ) {
+                            BasicTextField(
+                                value = draftUrl,
+                                onValueChange = { draftUrl = it },
+                                singleLine = true,
+                                textStyle = MaterialTheme.typography.labelSmall.copy(color = inkColor),
+                                cursorBrush = SolidColor(accentColor),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(tokens.surfaceElevated)
+                                .clickable {
+                                    onUpdateBackendUrl(draftUrl)
+                                    showDeveloperOptions = false
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Text("保存", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = inkColor)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

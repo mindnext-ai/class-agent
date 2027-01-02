@@ -394,8 +394,8 @@ object IcsScheduleParser {
                     CourseHub(
                         id = stableId,
                         name = title,
-                        teacher = "待补充",
-                        room = primary.room.ifBlank { "待补充" },
+                        teacher = "",
+                        room = primary.room,
                         scheduleDay = primary.day,
                         startSlot = primary.startSlot,
                         endSlot = primary.endSlot,

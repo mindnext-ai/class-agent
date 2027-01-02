@@ -201,12 +201,14 @@ internal fun BoxScope.ClassAgentTopHeader(
                 ) {
                     Box(contentAlignment = Alignment.BottomCenter) {
                         CompositionLocalProvider(LocalDensity provides chromeDensity) {
-                            Box(
+                            Row(
                                 modifier = Modifier
                                     .shadow(3.dp, RoundedCornerShape(999.dp))
                                     .clip(RoundedCornerShape(999.dp))
                                     .background(if (darkTheme) Color(0xFF333436) else Color.White)
                                     .padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                             ) {
                                 Text(
                                     text = pillText,
@@ -214,6 +216,14 @@ internal fun BoxScope.ClassAgentTopHeader(
                                     color = if (effectiveAvatarState == AgentAvatarState.IDLE) inkColor else accentColor,
                                     maxLines = 1,
                                 )
+                                if (effectiveAvatarState == AgentAvatarState.IDLE && (studyModeEnabled || feynmanModeEnabled)) {
+                                    Text(
+                                        text = if (feynmanModeEnabled) "费曼" else "陪学",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = accentColor,
+                                        maxLines = 1,
+                                    )
+                                }
                             }
                         }
                         Box(
@@ -377,16 +387,6 @@ internal fun BoxScope.ClassAgentTopHeader(
             textColor = menuTextColor,
             selectedColor = accentColor,
             onClick = { onSelectMode(false, true, "已开启费曼教学模式") },
-        )
-        PrismalGlassMenuDivider()
-        PrismalGlassMenuItem(
-            text = "灵魂与记忆设置",
-            textColor = menuTextColor,
-            selectedColor = accentColor,
-            onClick = {
-                onDismissModeMenu()
-                onOpenSettings()
-            },
         )
     }
 }

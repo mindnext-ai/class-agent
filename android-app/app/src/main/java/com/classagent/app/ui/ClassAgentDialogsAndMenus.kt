@@ -4,6 +4,9 @@ import android.content.Context
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,7 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -157,7 +162,7 @@ internal fun BoxScope.ClassAgentOverlaysHost(
         }
         androidx.compose.material3.AlertDialog(
             onDismissRequest = ::dismissDelete,
-            title = { Text(if (item == null) "清空本地资料？" else "删除本机录音？") },
+            title = { Text(if (item == null) "清空本地资料" else "删除本机录音") },
             text = {
                 Text(
                     if (item == null) {
@@ -284,37 +289,63 @@ internal fun BoxScope.ClassAgentOverlaysHost(
             dialogWindow?.setDimAmount(0f)
         }
         val menuTextColor = if (darkTheme) Color.White else Color(0xFF0F172A)
-        PrismalGlassMenuItem(
-            text = "相机",
-            textColor = menuTextColor,
-            selectedColor = accentColor,
-            leadingIcon = { Icon(TablerIcons.Camera, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
-            onClick = {
-                onDismissAttachMenu()
-                runCatching { onLaunchCamera() }
-                    .onFailure { Toast.makeText(context, "当前设备无法打开相机", Toast.LENGTH_SHORT).show() }
+        val menuScale = remember(showAttachMenu) { Animatable(0.86f) }
+        val menuAlpha = remember(showAttachMenu) { Animatable(0f) }
+        LaunchedEffect(showAttachMenu) {
+            if (showAttachMenu) {
+                menuAlpha.animateTo(1f, tween(110))
+            }
+        }
+        LaunchedEffect(showAttachMenu) {
+            if (showAttachMenu) {
+                menuScale.animateTo(
+                    1f,
+                    spring(
+                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                        stiffness = Spring.StiffnessMedium,
+                    ),
+                )
+            }
+        }
+        Column(
+            modifier = Modifier.graphicsLayer {
+                scaleX = menuScale.value
+                scaleY = menuScale.value
+                alpha = menuAlpha.value
             },
-        )
-        PrismalGlassMenuItem(
-            text = "照片",
-            textColor = menuTextColor,
-            selectedColor = accentColor,
-            leadingIcon = { Icon(TablerIcons.Photo, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
-            onClick = {
-                onDismissAttachMenu()
-                onLaunchPhotoPicker()
-            },
-        )
-        PrismalGlassMenuItem(
-            text = "文件",
-            textColor = menuTextColor,
-            selectedColor = accentColor,
-            leadingIcon = { Icon(TablerIcons.Paperclip, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
-            onClick = {
-                onDismissAttachMenu()
-                onLaunchFilePicker()
-            },
-        )
+        ) {
+            PrismalGlassMenuItem(
+                text = "相机",
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                leadingIcon = { Icon(TablerIcons.Camera, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    onDismissAttachMenu()
+                    runCatching { onLaunchCamera() }
+                        .onFailure { Toast.makeText(context, "当前设备无法打开相机", Toast.LENGTH_SHORT).show() }
+                },
+            )
+            PrismalGlassMenuItem(
+                text = "照片",
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                leadingIcon = { Icon(TablerIcons.Photo, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    onDismissAttachMenu()
+                    onLaunchPhotoPicker()
+                },
+            )
+            PrismalGlassMenuItem(
+                text = "文件",
+                textColor = menuTextColor,
+                selectedColor = accentColor,
+                leadingIcon = { Icon(TablerIcons.Paperclip, contentDescription = null, tint = menuTextColor, modifier = Modifier.size(20.dp)) },
+                onClick = {
+                    onDismissAttachMenu()
+                    onLaunchFilePicker()
+                },
+            )
+        }
     }
 
     topToastMessage?.let { msg ->

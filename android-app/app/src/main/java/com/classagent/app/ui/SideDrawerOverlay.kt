@@ -124,7 +124,47 @@ fun GlassSideDrawerContent(
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(14.dp))
+
+            // Top search bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(surfaceControl)
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(TablerIcons.Search, contentDescription = null, tint = subInkColor, modifier = Modifier.size(18.dp))
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (searchQuery.isEmpty()) {
+                        Text("搜索", style = MaterialTheme.typography.bodyLarge, color = subInkColor)
+                    }
+                    BasicTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        singleLine = true,
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = inkColor),
+                        cursorBrush = SolidColor(accentColor),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (searchQuery.isNotEmpty()) {
+                    Icon(
+                        TablerIcons.X,
+                        contentDescription = "清除",
+                        tint = subInkColor,
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable { onSearchQueryChange("") },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
 
             // Scrollable nav + shortcuts + live search matches
             Column(
@@ -227,43 +267,28 @@ fun GlassSideDrawerContent(
                     DrawerShortcutRow(TablerIcons.User, "灵魂与记忆设置", inkColor) {
                         onOpenSettings(); onDismiss()
                     }
-                    DrawerShortcutRow(TablerIcons.Book, "错题本重练（$wrongCount）", inkColor) {
-                        onQuickAction("retry_wrong"); onDismiss()
-                    }
-                    DrawerShortcutRow(TablerIcons.ChartLine, "本周学习周报", inkColor) {
-                        onQuickAction("weekly_report"); onDismiss()
-                    }
-                    DrawerShortcutRow(TablerIcons.Sparkles, "OpenUI 互动看板", inkColor) {
-                        onQuickAction("openui_dashboard"); onDismiss()
-                    }
-                    DrawerShortcutRow(TablerIcons.Clock, "25 分钟番茄钟", inkColor) {
+                    DrawerShortcutRow(TablerIcons.Clock, "番茄钟", inkColor) {
                         onQuickAction("pomodoro"); onDismiss()
                     }
-                    DrawerShortcutRow(TablerIcons.Topology, "思维导图梳理", inkColor) {
+                    DrawerShortcutRow(TablerIcons.Topology, "思维导图", inkColor) {
                         onQuickAction("mindmap"); onDismiss()
                     }
-                    DrawerShortcutRow(TablerIcons.HelpSquare, "随堂小测 · Python", inkColor) {
+                    DrawerShortcutRow(TablerIcons.HelpSquare, "随堂小测", inkColor) {
                         onQuickAction("quiz_python"); onDismiss()
-                    }
-                    DrawerShortcutRow(TablerIcons.Brain, "陪学引导模式", inkColor) {
-                        onQuickAction("study_mode"); onDismiss()
-                    }
-                    DrawerShortcutRow(TablerIcons.Message2, "费曼教学模式", inkColor) {
-                        onQuickAction("feynman_mode"); onDismiss()
                     }
                 }
             }
 
             Spacer(Modifier.height(10.dp))
 
-            // Bottom docked bar: 46dp Settings | 46dp Search pill | 46dp Compose
+            // Bottom quick icons (search moved to top)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .imePadding()
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Box(
                     modifier = Modifier
@@ -274,42 +299,6 @@ fun GlassSideDrawerContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(TablerIcons.Settings, contentDescription = "设置", tint = inkColor, modifier = Modifier.size(22.dp))
-                }
-
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(46.dp)
-                        .clip(RoundedCornerShape(23.dp))
-                        .background(surfaceControl)
-                        .padding(horizontal = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(TablerIcons.Search, contentDescription = null, tint = subInkColor, modifier = Modifier.size(20.dp))
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (searchQuery.isEmpty()) {
-                            Text("搜索", fontSize = MaterialTheme.typography.bodyLarge.fontSize, color = subInkColor)
-                        }
-                        BasicTextField(
-                            value = searchQuery,
-                            onValueChange = onSearchQueryChange,
-                            singleLine = true,
-                            textStyle = TextStyle(color = inkColor, fontSize = MaterialTheme.typography.bodyLarge.fontSize),
-                            cursorBrush = SolidColor(accentColor),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    if (searchQuery.isNotEmpty()) {
-                        Icon(
-                            TablerIcons.X,
-                            contentDescription = "清除",
-                            tint = subInkColor,
-                            modifier = Modifier
-                                .size(16.dp)
-                                .clickable { onSearchQueryChange("") },
-                        )
-                    }
                 }
 
                 Box(

@@ -158,14 +158,14 @@ fun FeedTabView(
             )
         }
 
-        // Study method references (no unverified numerical gain claims or fake timestamps)
+        // Study method references (plain user language, no technical jargon)
         list += LearningFeedItem(
             id = "news-rag-study",
             category = FeedCategory.FRONTIER,
-            title = "混合检索（FTS5 + 向量 RRF）在课程问答中的应用",
-            body = "针对中文理工科术语，结合字符二元全文检索与向量语义召回，可以同时兼顾公式/专有名词精确匹配与语义相似查询。",
+            title = "关键词与语义结合查找课件",
+            body = "同时匹配课程中的专业术语、公式与相近语义表达，查笔记和复习重点更准确。",
             timeAgo = "方法参考",
-            discussPrompt = "用通俗例子讲讲 BM25 + 向量 RRF 融合排序为什么适合查课件？",
+            discussPrompt = "怎么更快找到之前记在课程笔记里的重点内容？",
         )
 
         list += LearningFeedItem(
@@ -216,24 +216,47 @@ fun FeedTabView(
                         color = if (agentPaused) tokens.warning else tokens.textSecondary,
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(DesignRadii.pill))
-                        .background(if (agentPaused) tokens.warning.copy(alpha = 0.16f) else tokens.surface)
-                        .border(
-                            0.8.dp,
-                            if (agentPaused) tokens.warning.copy(alpha = 0.55f) else tokens.border,
-                            RoundedCornerShape(DesignRadii.pill),
-                        )
-                        .clickable { onToggleAgentPaused(!agentPaused) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        if (agentPaused) "恢复行动" else "一键暂停",
-                        fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (agentPaused) tokens.warning else tokens.textPrimary,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(tokens.surface)
+                            .border(0.8.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
+                            .clickable {
+                                onDiscussInChat(null, "帮我定制我的每日学习动态，重点关注专业课程和学习兴趣")
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            TablerIcons.Plus,
+                            contentDescription = "定制动态",
+                            tint = tokens.textPrimary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(DesignRadii.pill))
+                            .background(if (agentPaused) tokens.warning.copy(alpha = 0.16f) else tokens.surface)
+                            .border(
+                                0.8.dp,
+                                if (agentPaused) tokens.warning.copy(alpha = 0.55f) else tokens.border,
+                                RoundedCornerShape(DesignRadii.pill),
+                            )
+                            .clickable { onToggleAgentPaused(!agentPaused) }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    ) {
+                        Text(
+                            if (agentPaused) "恢复行动" else "一键暂停",
+                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (agentPaused) tokens.warning else tokens.textPrimary,
+                        )
+                    }
                 }
             }
 
@@ -272,7 +295,7 @@ fun FeedTabView(
                 }
             }
 
-            // Three-tier Autonomy selector: 安静 / 标准 / 放手
+            // Three-tier Autonomy selector: 安静 / 标准 / 放手 (neutral segmented bar, no extra blue fill)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -288,7 +311,7 @@ fun FeedTabView(
                         modifier = Modifier
                             .weight(1f)
                             .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(if (active) tokens.accent else tokens.surface)
+                            .background(if (active) tokens.background else tokens.surface)
                             .clickable { onChangeAutonomyLevel(level) }
                             .padding(vertical = 6.dp),
                         contentAlignment = Alignment.Center,
@@ -296,58 +319,41 @@ fun FeedTabView(
                         Text(
                             level.shortLabel,
                             fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) tokens.onAccent else tokens.textSecondary,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            color = if (active) tokens.accent else tokens.textSecondary,
                         )
                     }
                 }
             }
 
-            // Customization prompt bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(DesignRadii.pill))
-                    .background(tokens.surface)
-                    .border(0.8.dp, tokens.border, RoundedCornerShape(DesignRadii.pill))
-                    .clickable {
-                        onDiscussInChat(null, "帮我定制我的每日学习动态，重点关注数据结构、高数、AI 工具和学科竞赛")
-                    }
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(TablerIcons.Sparkles, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(16.dp))
-                Text(
-                    "为我打造一个关于专业与兴趣的动态板块…",
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                    color = tokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            // Category filter pills
+            // Category filter text tabs
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 listOf("全部", "遗忘曲线", "小研动作", "小研点子", "学科前沿").forEachIndexed { idx, label ->
                     val active = selectedFilter == idx
-                    Box(
+                    Column(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(DesignRadii.pill))
-                            .background(if (active) tokens.accent else tokens.surface)
                             .clickable { selectedFilter = idx }
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
+                            .padding(vertical = 6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Text(
                             label,
-                            fontSize = MaterialTheme.typography.labelSmall.fontSize,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                            color = if (active) tokens.onAccent else tokens.textSecondary,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                            ),
+                            color = if (active) tokens.accent else tokens.textSecondary,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .height(2.dp)
+                                .fillMaxWidth()
+                                .background(if (active) tokens.accent else androidx.compose.ui.graphics.Color.Transparent),
                         )
                     }
                 }
@@ -355,15 +361,18 @@ fun FeedTabView(
 
             if (showAuditSection) {
                 val enabled = cloudOrigin == backendUrl && backendUrl.isNotBlank()
-                ContentSurfaceCard(tokens = tokens, cornerRadius = 18.dp) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("云端索引与规划", color = tokens.textPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(
-                            "开启后将课程笔记、转写原文、知识点和待办同步到 $backendUrl，向规划服务提供学习统计。关闭后停止后续同步。原音另行授权。",
-                            fontSize = MaterialTheme.typography.labelSmall.fontSize, color = tokens.textSecondary,
-                        )
-                        androidx.compose.material3.TextButton(onClick = { onCloudChange(!enabled) }) {
-                            Text(if (enabled) "停止后续同步" else "同意并开启")
+                if (!enabled) {
+                    ContentSurfaceCard(tokens = tokens, cornerRadius = 18.dp) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("云端同步与智能规划", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = tokens.textPrimary)
+                            Text(
+                                "开启后将课程笔记、知识点和待办同步至云端服务。关闭后停止同步。",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = tokens.textSecondary,
+                            )
+                            androidx.compose.material3.TextButton(onClick = { onCloudChange(true) }) {
+                                Text("同意并开启")
+                            }
                         }
                     }
                 }
@@ -407,8 +416,24 @@ fun FeedTabView(
                 }
             }
 
-            // SECTION A: Ebbinghaus Spaced-Repetition Review Loop (1d → 3d → 7d)
+            // SECTION A: Ebbinghaus Spaced-Repetition Review Loop (collapses to 1 row when all zero)
             if (showReviewSection) {
+                if (pendingCount == 0 && masteredCount == 0 && reviewQueue.isEmpty()) {
+                    ContentSurfaceCard(tokens = tokens, cornerRadius = 16.dp) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(TablerIcons.Brain, contentDescription = null, tint = tokens.textTertiary, modifier = Modifier.size(16.dp))
+                            Text(
+                                "遗忘曲线 · 暂无待复习项",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = tokens.textSecondary,
+                            )
+                        }
+                    }
+                } else {
                 ContentSurfaceCard(tokens = tokens, cornerRadius = 20.dp) {
                     Column(
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
@@ -596,6 +621,7 @@ fun FeedTabView(
                     }
                     }
                 }
+                }
             }
 
             // SECTION B: Proactive Action Audit Log & Real One-Tap Undo ("小研做了什么")
@@ -616,7 +642,7 @@ fun FeedTabView(
                         ) {
                             Icon(TablerIcons.Clock, contentDescription = null, tint = tokens.accent, modifier = Modifier.size(17.dp))
                             Text(
-                                "小研做了什么 · 审计与撤销",
+                                "小研动作记录",
                                 fontSize = MaterialTheme.typography.bodyLarge.fontSize,
                                 fontWeight = FontWeight.Bold,
                                 color = tokens.textPrimary,

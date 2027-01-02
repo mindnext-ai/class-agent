@@ -162,7 +162,13 @@ class ClassAgentViewModel(
     fun setAutonomyLevel(level: AutonomyLevel) = _uiState.update { it.copy(autonomyLevel = level) }
     fun setAgentPaused(paused: Boolean) = _uiState.update { it.copy(agentPaused = paused) }
     fun completeOnboarding() = _uiState.update { it.copy(onboardingCompleted = true) }
-    fun incrementMonthlyCloudCalls() = _uiState.update { it.copy(monthlyCloudCalls = it.monthlyCloudCalls + 1) }
+    fun incrementMonthlyCloudCalls(nowMonthKey: String = defaultMonthKey()) = _uiState.update { state ->
+        if (state.cloudCallsMonthKey != nowMonthKey) {
+            state.copy(monthlyCloudCalls = 1, cloudCallsMonthKey = nowMonthKey)
+        } else {
+            state.copy(monthlyCloudCalls = state.monthlyCloudCalls + 1)
+        }
+    }
 
     fun updateBackendBaseUrl(rawUrl: String): Boolean {
         val cleaned = rawUrl.trim().trimEnd('/')

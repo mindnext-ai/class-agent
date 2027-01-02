@@ -137,7 +137,7 @@ internal fun BoxScope.ClassAgentOverlaysHost(
     onboardingCompleted: Boolean,
     autonomyLevel: AutonomyLevel,
     onImportIcs: () -> Unit,
-    onQuickAddCourse: (String, String) -> Unit,
+    onQuickAddCourse: (String, Int, String) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onSelectAutonomy: (AutonomyLevel) -> Unit,
     onFinishOnboarding: () -> Unit,

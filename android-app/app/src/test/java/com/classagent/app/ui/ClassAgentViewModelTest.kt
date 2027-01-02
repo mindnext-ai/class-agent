@@ -104,6 +104,19 @@ class ClassAgentViewModelTest {
     }
 
     @Test
+    fun incrementMonthlyCloudCallsResetsOnMonthRollover() {
+        val vm = ClassAgentViewModel()
+        vm.incrementMonthlyCloudCalls("2026-12")
+        vm.incrementMonthlyCloudCalls("2026-12")
+        assertEquals(2, vm.current.monthlyCloudCalls)
+        assertEquals("2026-12", vm.current.cloudCallsMonthKey)
+
+        vm.incrementMonthlyCloudCalls("2027-01")
+        assertEquals(1, vm.current.monthlyCloudCalls)
+        assertEquals("2027-01", vm.current.cloudCallsMonthKey)
+    }
+
+    @Test
     fun toastAndOverlayFlagsUpdateAndClear() {
         val vm = ClassAgentViewModel()
         vm.showToast("保存成功")

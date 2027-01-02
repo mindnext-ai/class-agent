@@ -299,11 +299,14 @@ fun ClassAgentComposeApp(
                 if (parsed.isNotEmpty()) {
                     bundle.courses.clear()
                     bundle.courses.addAll(parsed)
+                    val mergedHubs = IcsScheduleParser.mergeIntoCourseHubs(bundle.courseHubs.toList(), parsed)
+                    bundle.courseHubs.clear()
+                    bundle.courseHubs.addAll(mergedHubs)
                     val briefIdx = bundle.feed.indexOfFirst { it is ChatEntry.ProactiveCard && it.kind == AgentCardKind.DAILY_BRIEF }
                     val newBrief = IcsScheduleParser.buildDynamicBriefCard(parsed)
                     if (briefIdx >= 0) bundle.feed[briefIdx] = newBrief else bundle.feed.add(0, newBrief)
-                    bundle.actionLogs.add(0, ActionLogItem("ics-${System.currentTimeMillis()}", "导入课程表（.ics）", "共同步 ${parsed.size} 节课程"))
-                    Toast.makeText(context, "已导入 ${parsed.size} 节课程，今日简报已更新", Toast.LENGTH_SHORT).show()
+                    bundle.actionLogs.add(0, ActionLogItem("ics-${System.currentTimeMillis()}", "导入课程表（.ics）", "共同步 ${parsed.size} 节课程至课表（${mergedHubs.size} 门课程）"))
+                    Toast.makeText(context, "已导入 ${parsed.size} 节课程并合并至课表", Toast.LENGTH_SHORT).show()
                 } else {
                     Toast.makeText(context, "未在文件中识别到课程事件（VEVENT）", Toast.LENGTH_SHORT).show()
                 }
@@ -799,9 +802,23 @@ fun ClassAgentComposeApp(
                     onDismissLiveSheet = { showLiveSheet = false }, onStopRecording = ::stopRecordingFlow,
                     onboardingCompleted = onboardingCompleted, autonomyLevel = autonomyLevel,
                     onImportIcs = { icsPickerLauncher.launch(arrayOf("text/calendar", "*/*")) },
-                    onQuickAddCourse = { name, timeRange ->
-                        val isoDay = com.classagent.app.agent.runtime.ClockScheduleCalculator.calendarDayToIso(Calendar.getInstance().get(Calendar.DAY_OF_WEEK))
-                        bundle.courseHubs.add(0, CourseHub("course-${System.currentTimeMillis()}", name, "待补充", "待补充", isoDay, 1, 2, timeRange, "3.0 学分", mindMap = CourseMindMapNode("mm-${System.currentTimeMillis()}", "$name 知识框架")))
+                    onQuickAddCourse = { name, dayOfWeek, timeRange ->
+                        val (startSlot, endSlot) = IcsScheduleParser.inferSlotPair(timeRange)
+                        bundle.courseHubs.add(
+                            0,
+                            CourseHub(
+                                id = "course-${System.currentTimeMillis()}",
+                                name = name,
+                                teacher = "待补充",
+                                room = "待补充",
+                                scheduleDay = dayOfWeek.coerceIn(1, 7),
+                                startSlot = startSlot,
+                                endSlot = endSlot,
+                                timeRange = timeRange,
+                                credit = "3.0 学分",
+                                mindMap = CourseMindMapNode("mm-${System.currentTimeMillis()}", "$name 知识框架"),
+                            ),
+                        )
                         topToastMessage = "已添加课程《$name》"
                     },
                     onRequestNotificationPermission = onRequestNotificationPermission,

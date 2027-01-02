@@ -46,8 +46,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Make gradlew executable
         run: chmod +x gradlew
-      - name: Run ktlint, unit tests, and slim debug build
-        run: ./gradlew --continue testSlimDebugUnitTest assembleSlimDebug ktlintCheck --console=plain
+      - name: Run ktlint, unit tests, and slim debug/release smoke builds
+        run: ./gradlew --continue testSlimDebugUnitTest assembleSlimDebug assembleSlimRelease -PsmokeTestDebugSign=true ktlintCheck --console=plain
       - name: Publish Android unit test reports
         if: always()
         uses: actions/upload-artifact@v4

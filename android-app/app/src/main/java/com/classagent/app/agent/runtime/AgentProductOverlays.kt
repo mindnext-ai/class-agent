@@ -51,14 +51,22 @@ fun AgentOnboardingOverlay(
     tokens: DesignColorTokens,
     selectedAutonomy: AutonomyLevel,
     onImportIcs: () -> Unit,
-    onQuickAddCourse: (name: String, timeRange: String) -> Unit,
+    onQuickAddCourse: (name: String, dayOfWeek: Int, timeRange: String) -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onSelectAutonomy: (AutonomyLevel) -> Unit,
     onFinish: () -> Unit,
 ) {
     var step by remember { mutableIntStateOf(0) }
     var courseName by remember { mutableStateOf("") }
-    var courseTime by remember { mutableStateOf("14:00-15:40") }
+    var courseTime by remember { mutableStateOf("14:30-16:05") }
+    var selectedDay by remember {
+        mutableIntStateOf(
+            ClockScheduleCalculator.calendarDayToIso(
+                java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK),
+            ),
+        )
+    }
+    val dayLabels = remember { listOf("一", "二", "三", "四", "五", "六", "日") }
 
     Box(
         modifier = Modifier
@@ -134,6 +142,29 @@ fun AgentOnboardingOverlay(
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                dayLabels.forEachIndexed { idx, label ->
+                                    val dayValue = idx + 1
+                                    val selected = selectedDay == dayValue
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (selected) tokens.accent else tokens.background)
+                                            .border(0.6.dp, if (selected) tokens.accent else tokens.border, RoundedCornerShape(10.dp))
+                                            .clickable { selectedDay = dayValue }
+                                            .padding(vertical = 8.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                            color = if (selected) tokens.onAccent else tokens.textSecondary,
+                                        )
+                                    }
+                                }
+                            }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                                 Box(
                                     modifier = Modifier
@@ -153,7 +184,11 @@ fun AgentOnboardingOverlay(
                                         .background(tokens.accent)
                                         .clickable {
                                             if (courseName.isNotBlank()) {
-                                                onQuickAddCourse(courseName.trim(), courseTime.trim().ifBlank { "14:00-15:40" })
+                                                onQuickAddCourse(
+                                                    courseName.trim(),
+                                                    selectedDay,
+                                                    courseTime.trim().ifBlank { "14:30-16:05" },
+                                                )
                                             }
                                             step = 1
                                         }

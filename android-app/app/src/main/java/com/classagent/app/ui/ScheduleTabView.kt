@@ -209,8 +209,15 @@ fun ScheduleTabView(
     onDeleteCourse: (String) -> Unit = {},
     onModalSheetVisibleChanged: (Boolean) -> Unit = {},
 ) {
-    val todayDay = remember { currentDayIndex1Based() }
-    val nowMinutes = remember { currentMinutesOfDay() }
+    var todayDay by remember { mutableIntStateOf(currentDayIndex1Based()) }
+    var nowMinutes by remember { mutableIntStateOf(currentMinutesOfDay()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            todayDay = currentDayIndex1Based()
+            nowMinutes = currentMinutesOfDay()
+        }
+    }
     var currentWeek by remember { mutableIntStateOf(16) }
     val weekDates = remember(currentWeek) { weekDatesForOffset(currentWeek - 16) }
 
